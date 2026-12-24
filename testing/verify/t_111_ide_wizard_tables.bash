@@ -152,13 +152,15 @@ generate_pages "${APP_ID}" zz_wiz_kept both "Kept"
 open_pages
 sql "insert into zz_wiz_kept values (0, E'two\\nlines', '', '  ', '', '{ab,cd}', '101', 1.50, '2024-01-02', 7)" > /dev/null
 KEPT="select title = E'two\\nlines', blank = '', spaces = '  ', must = '', words, flags, price, day, big_id from zz_wiz_kept where id = 0"
-SAME=("title=twolines" "blank=" "spaces=  " "must=" "words={ab,cd}" "flags=101" "price=1.50" "day=2024-01-02" "big_id=7")
+SAME=($'title=two\nlines' "blank=" "spaces=  " "must=" "words={ab,cd}" "flags=101" "price=1.50" "day=2024-01-02" "big_id=7")
 post "id=0" "${SAME[@]}" "Update=Update"
 assert_eq "Update without changes is accepted" "302" "${RESPONSE_CODE}"
 assert_sql "and changes nothing" "t|t|t|t|{ab,cd}|101|1.50|2024-01-02|7" "${KEPT}"
-post "id=0" "${SAME[@]/title=twolines/title=two lines}" "Update=Update"
+post "id=0" "title=twolines" "${SAME[@]:1}" "Update=Update"
+assert_sql "removing the line break is a change" "twolines" "select title from zz_wiz_kept where id = 0"
+post "id=0" "title=two lines" "${SAME[@]:1}" "Update=Update"
 assert_sql "an edited value is stored" "two lines" "select title from zz_wiz_kept where id = 0"
-post "id=0" "${SAME[@]/title=twolines/title=}" "Update=Update"
+post "id=0" "title=" "${SAME[@]:1}" "Update=Update"
 assert_contains "a required value cannot be cleared" '<div class="summit-error">Title is required.</div>'
 http_get "${FORM}?id="
 assert_contains "a generated key 0 does not get in the way of creating a row" 'name="Save"'

@@ -23,6 +23,7 @@ sql "create table zz_wiz_customer (id serial primary key, name varchar(60) not n
        active boolean not null default true, credit numeric(8,2), born date, seen timestamp);
      create table zz_wiz_order (id bigint generated always as identity primary key,
        customer_id int not null references zz_wiz_customer(id), qty int);
+     comment on column zz_wiz_customer.credit is 'In <euros>.';
      create table zz_wiz_link (a int, b int, note text, primary key (a, b));" > /dev/null
 
 echo "Entry points"
@@ -104,9 +105,13 @@ assert_not_contains "Update hidden" 'name="Update"'
 assert_not_contains "Delete hidden" 'name="Delete"'
 assert_contains "Cancel returns to the report" "location.href='${REPORT}';"
 assert_contains "required column has a mandatory label" '>Name</label>'
-assert_sql "label types follow the not-null constraints" "active:LEFT_MAND,born:LEFT_OPT,credit:LEFT_OPT,email:LEFT_OPT,name:LEFT_MAND,notes:LEFT_OPT,seen:LEFT_OPT" \
+assert_sql "label types follow the not-null constraints, except for a checkbox" "active:LEFT_OPT,born:LEFT_OPT,credit:LEFT_OPT,email:LEFT_OPT,name:LEFT_MAND,notes:LEFT_OPT,seen:LEFT_OPT" \
   "select string_agg(f.name || ':' || l.label_type_code, ',' order by f.name) from region_field rf join field f on f.id = rf.field_id join field_label fl on fl.field_id = f.id join label l on l.id = fl.label_id where rf.region_id = ${F_REGION}"
-assert_contains "column default preselected" '<option selected="selected" value="true">Yes</option>'
+assert_contains "column default preselected, in a checkbox" 'value="true" checked="checked"'
+assert_sql "input items follow the types and names of the columns" "active:-67,born:-65,credit:-74,email:-72,name:-61,notes:-64,seen:-66" \
+  "select string_agg(f.name || ':' || f.template_id, ',' order by f.name) from region_field rf join field f on f.id = rf.field_id join field_label fl on fl.field_id = f.id where rf.region_id = ${F_REGION}"
+assert_contains "a comment on a column is the help text" '>In &lt;euros&gt;.</div>'
+assert_contains "typing stops at the length of the column" 'maxlength="60"'
 assert_contains "text column without a length is a textarea" '<textarea name="notes"'
 
 post_customer() { # <button> <id> <name> <email> <credit> <born> <seen> [active]
@@ -122,6 +127,8 @@ for message in "Name is required." "Active is required." "Credit is not a valid 
   assert_contains "${message}" "<div class=\"summit-error\">${message}</div>"
 done
 assert_contains "submitted value kept" 'value="2026-02-30"'
+post_customer Save "" "Ann" "" "" "" "" "perhaps"
+assert_contains "a checkbox value made by hand is checked" '<div class="summit-error">Active is not a valid'
 post_customer Save "" "$(printf 'n%.0s' {1..61})" "" "1234567.89" "" ""
 assert_contains "length checked" '<div class="summit-error">Name can be at most 60 characters.</div>'
 assert_contains "number range checked" '<div class="summit-error">Credit is not a valid number.</div>'

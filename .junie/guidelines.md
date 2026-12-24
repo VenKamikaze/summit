@@ -82,10 +82,13 @@ Summit uses a metadata-driven approach where the application structure is define
   - Field item Text, template ID: -61
   - Field item Number, template ID: -62
   - Field item DropDown, template ID: -63
+  - Date -65, date and time -66, checkbox -67, radio group -68, display only -69, password -71, email -72, URL -73, decimal number -74
   - DropDown Option Item, template ID: -1063
   - Label, template ID: -1000
   - Field item - Submit Button, template ID: -80
   - Field item - Submit Button with confirmation (e.g. Delete), template ID: -83
+  - Field item - Submit Button, secondary look, template ID: -84
+  - Field item - Help text (no input), template ID: -90
   - Field item - Javascript Button, template ID: -81
   - Field item - Javascript Submit Button, template ID: -82
 

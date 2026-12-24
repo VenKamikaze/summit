@@ -9,7 +9,12 @@ const FIELD = '/run/-20000/-24100?pageParams=id:-21002';
 // One of every kind of page: reports and forms, few and many fields, long texts, errors.
 const PAGES = [LIST, APP, '/run/-20000/-20002?pageParams=applicationId:-20000', '/run/-20000/-20102?pageParams=id:-21000',
   '/run/-20000/-23000?pageParams=pageId:-21000', REGION, '/run/-20000/-24000?pageParams=regionId:-21000', FIELD,
+  '/run/-20000/-28000?pageParams=id:-21100', '/run/-20000/-28100?pageParams=id:-21101', '/run/-20000/-28200?pageParams=id:-21100',
+  '/run/-20000/-28300?pageParams=applicationId:-20000', '/run/-20000/-28400?pageParams=id:-30000',
   '/run/-20000/-26200', '/run/-20000/-26000?pageParams=applicationId:-19000', '/run/-20000/-26100?pageParams=applicationId:-19000',
+  '/run/-20000/-24100?pageParams=id:0,regionId:-21000', '/run/-20000/-28000?id=-21000', '/run/-20000/-28100?id=0&pageId=-21000',
+  '/run/-20000/-28200?id=0&pageId=-21000', '/run/-20000/-28300?applicationId=-20000', '/run/-20000/-28400?id=0&applicationId=-20000',
+  '/run/-10000/-30210?pageParams=id:0', // every input item
   '/run/-19000/-19001', '/run/-19000/-19002'];
 
 const trail = (page) => page.getByRole('navigation', { name: 'Breadcrumb' });
@@ -28,7 +33,7 @@ run('Page shell in the browser', {
     'the breadcrumb leads back up from a field to the applications': async (t) => {
       const page = await t.open(FIELD);
       const steps = await trail(page).getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-      t.eq('steps above a field', 7, steps.length);
+      t.eq('steps above a field', 6, steps.length);
       for (let i = steps.length - 1; i >= 0; i -= 1) {
         await trail(page).getByRole('link').nth(i).click();
         await page.waitForURL((url) => url.pathname + url.search === steps[i]);

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.awiki.kamikaze.summit.dto.render.PageItem;
+import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.springframework.jdbc.core.SqlParameter;
 import org.springframework.util.MultiValueMap;
@@ -26,6 +27,14 @@ public interface BindVarService
    * @return List<BindVar> (each of Type varchar)
    */
   public List<BindVar> createVarcharBindVarsFromParameterMap(final String query, final MultiValueMap<String, String> parameterMap);
+  
+  /**
+   * The bind variables of the source of a field, which runs before the fields have their values: they come
+   * from the request parameters, else from the values that page processing selected for a field, else they are null.
+   * @return List<BindVar> (each of Type varchar), one for every bind variable in the query
+   */
+  public List<BindVar> createBindVarsForFieldSource(final String query, final Map<String, PageProcessingSourceSelectDto> populatedFields,
+          final MultiValueMap<String, String> parameterMap);
   
   /**
    * @param fields that have already been processed and have PostProcessed values.

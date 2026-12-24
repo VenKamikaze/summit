@@ -13,7 +13,7 @@ public interface ValidationService
    * validation_num order. Each validation is skipped if its conditional
    * (typically on :REQUEST) fails. Runs ALL applicable validations so the
    * user sees every problem at once, APEX-style.
-   * @return the error messages of the failed validations, empty when all passed
+   * @return the failed validations, empty when all passed
    */
-  public List<String> validate(final Collection<ValidationDto> validations, final MultiValueMap<String, String> parameterMap);
+  public List<ValidationDto> validate(final Collection<ValidationDto> validations, final MultiValueMap<String, String> parameterMap);
 }

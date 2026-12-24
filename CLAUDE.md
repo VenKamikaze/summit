@@ -84,7 +84,7 @@ Conventions (`.junie/guidelines.md`): hand-authored metadata IDs live in
 -40000..-20000 (IDE app itself is -20000; its pages use blocks: -21000 list,
 -21100 app form, -20002 pages report, -20102 page-form stub). Default templates:
 page -100, report region -200, form region -103, hidden field -60, text -61,
-number -62, dropdown -63, submit button -80, JS button -81, submit with confirmation -83, label -1000,
+number -62, dropdown -63, textarea -64, date and other items -65..-74, submit button -80, JS button -81, submit with confirmation -83, label -1000,
 report row-link -50.
 
 ## Request flow
@@ -172,7 +172,13 @@ report row-link -50.
 
 - Field values from request parameters or page processing are DATA: the formatter
   HTML-escapes them and does not substitute `##__VAR__##` inside them. Field sources and
-  default sources are authored metadata: substituted, not escaped.
+  default sources are authored metadata if static: substituted, and escaped only as the value of an
+  input. The result of a query is data.
+- `InputValue` fits a value to its input type: what a date, date-time or number input cannot hold is shown in a
+  text input, because a browser would blank it, change it or refuse to submit it. A list gets an extra option
+  for an unknown value. `ValueComparison`: `t` is the option `true`, and `1.00` is `1`.
+- Only the first value of a parameter counts: a hidden companion of a checkbox or radio group goes after it.
+- A failed validation marks the field named by VALIDATION.FIELD_NAME (`##__FIELD-ERROR__##`, `aria-invalid`).
 - Request parameters never override buttons (-80..-89) or row links (-50).
 - On POST only the body counts; query-string values are dropped. The no-branch
   redirect carries the form data without the CSRF token, form id and button.
@@ -185,13 +191,15 @@ report row-link -50.
 - Page-processing sources (dml_selrow/dml_modify) and PAGE_PROCESSING conditionals
   get binds from the parameter map / submitted form — ALWAYS VARCHAR. Compare
   numeric columns with `CAST(col as VARCHAR) = :bind`; numeric DML values need
-  `CAST(:bind as NUMERIC)`.
+  `CAST(NULLIF(:bind, '') as NUMERIC)`, or a blank input fails.
 - A page parameter that was not passed binds as NULL in render processing (blank form),
   but fails a submit ("No value supplied for the SQL parameter"). "Create" links pass
   `pageParams=id:0` (id 0 never exists → blank form, NOTEXISTS → Save).
-- The bind scraper regex (`BindVarServiceImpl`) SKIPS a bind if a later quoted
-  literal starts with a non-word char: `NULLIF(:x, '')` hides `:x`;
-  `:REQUEST = 'Save'` is fine. Avoid `''` literals after binds.
+- Field sources, default sources and dropdown options (since 2026-12-24): binds come from the
+  request parameters, else the values RENDER_PG1 selected, ALWAYS VARCHAR; unknown → NULL.
+- `BindVarServiceImpl` finds binds with a tokenizer: `:x` in literals, comments and `::casts` is not a
+  bind. `summit_ide_sql_tokens` (p8-1) must agree with it.
+- Empty inputs submit `''`: use `CAST(NULLIF(:x, '') as DATE)`.
 - An empty pageParams value (`id:`) is an empty string; a blank NUMBER field binds as
   SQL NULL. Create links should still pass `id:0`, see above.
 - Fields are only visible as binds to sources in the SAME region — duplicate
@@ -304,8 +312,7 @@ id onto :id, and each form gained a Save-gated branch to its own page with
 `?id=:id` (the old report-page branch is re-gated to Update/Delete). Save now
 lands on the new row's edit page with the 'created' flash. All verified
 (t_040–t_070; suite green). Next agreed scope: none yet — candidates are the
-deferred items: IDE
-maintenance pages for processing/branch/validation/conditional metadata,
+deferred items:
 Oracle pagination ordering; `dto/edit` + `PageEditController` are an older
 abandoned approach (`Old*` services too) — ignore them.
 
@@ -319,3 +326,14 @@ pages use the helpers `summit_clean_input`, `summit_valid_input` and
 in `summit_ide_tables()`, or the wizard offers them. Verified by t_110-t_112.
 Line breaks in submitted values are normalised to LF, and textarea template -64 starts
 with a line break of its own (`ddl-textarea-template-20261224.sql`).
+
+**2026-12-24**: IDE pages for what a page does (`summitdev-20261224-ide-p8-*.sql`, ids -28000..-28499,
+t_130–t_133): page overview (-28000, target of the pages report), processing form (-28100), validation
+form (-28200), navigation report and form (-28300, -28400). The field form also maintains label, dropdown
+options and display condition. The forms call PL/pgSQL functions `summit_ide_*`; `p8-1-functions.sql` has
+the shared ones. `summit_ide_sql_error` checks SQL by creating a function with it that is rolled back, so
+it is never executed; never replace that by EXPLAIN or PREPARE with the text concatenated. `Save without
+checking` skips the check. A SOURCE, CONDITIONAL or LABEL that others use too is copied, not changed.
+The IDE forms must write only what was edited: an unedited Update leaves every metadata row as it is, with
+its id (t_133 submits all forms of all applications). So a dropdown always lists the current value too, and
+save functions compare with what the form showed (`summit_ide_same`).

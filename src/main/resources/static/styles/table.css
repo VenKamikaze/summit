@@ -79,6 +79,10 @@
   gap: 0.75rem;
 }
 
+.regionContent[id^="regionFields"] > .field-help {
+  flex: 1 0 100%;
+}
+
 .regionContent[id^="regionFields"]:has(.field) {
   padding: 1rem 1.25rem;
   border-bottom: 1px solid var(--summit-line);
@@ -293,7 +297,11 @@ th[aria-sort="descending"] .report-sort::after {
   .report-empty,
   .report-loading,
   .report-error,
-  .regionContent[id^="regionFields"]:has(.field) {
+  .regionContent[id^="regionFields"] > .field-help {
+  flex: 1 0 100%;
+}
+
+.regionContent[id^="regionFields"]:has(.field) {
     padding-inline: 1rem;
   }
 

@@ -19,14 +19,17 @@ public interface FieldMapper
 
   /**
    * Field processors and formatters are dispatched on the DTO class canonical
-   * name, so DROPDOWN fields must map to the DropDownFieldDto subclass or they
-   * fall through to SimpleFieldProcessorServiceImpl, which cannot process a
-   * tabular (dml_select) field source.
+   * name, so fields with a list of options must map to the DropDownFieldDto
+   * subclass or they fall through to SimpleFieldProcessorServiceImpl, which
+   * cannot process a tabular (dml_select) field source. The template decides as
+   * well as the type: a radio group can have the field type NUMBER or TEXT.
    */
   @ObjectFactory
   default FieldDto createFieldDto(Field field) {
-    if (field != null && field.getCodeFieldType() != null
-        && DROPDOWN_FIELD_TYPE_CODE.equals(field.getCodeFieldType().getCode())) {
+    if (field != null && (field.getCodeFieldType() != null
+        && DROPDOWN_FIELD_TYPE_CODE.equals(field.getCodeFieldType().getCode())
+        || field.getTemplate() != null
+        && DropDownFieldDto.class.getCanonicalName().equals(field.getTemplate().getClassName()))) {
       return new DropDownFieldDto();
     }
     return new FieldDto();
@@ -37,6 +40,7 @@ public interface FieldMapper
   @Mapping(source = "codeFieldSourceTypeByDefaultValueType.code", target = "codeFieldDefaultValueSourceType")
   @Mapping(target = "postProcessedSource", ignore = true)
   @Mapping(target = "postProcessedDefaultValue", ignore = true)
+  @Mapping(target = "errors", ignore = true)
   @Mapping(target = "childPageItems", ignore = true)
   @Mapping(target = "customReplacementVariables", ignore = true)
   @Mapping(target = "regionFields", ignore = true) // leads to the other regions that use this field
@@ -51,6 +55,7 @@ public interface FieldMapper
   @Mapping(source = "codeFieldSourceTypeByDefaultValueType.code", target = "codeFieldDefaultValueSourceType")
   @Mapping(target = "postProcessedSource", ignore = true)
   @Mapping(target = "postProcessedDefaultValue", ignore = true)
+  @Mapping(target = "errors", ignore = true)
   @Mapping(target = "childPageItems", ignore = true)
   @Mapping(target = "customReplacementVariables", ignore = true)
   @Mapping(target = "regionFields", ignore = true) // leads to the other regions that use this field

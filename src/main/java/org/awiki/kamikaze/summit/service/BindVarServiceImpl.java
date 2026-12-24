@@ -3,14 +3,17 @@ package org.awiki.kamikaze.summit.service;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.MapUtils;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
+import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.mapper.BindVarMapper;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,23 +27,38 @@ public class BindVarServiceImpl implements BindVarService
 {
   private BindVarMapper mapper;
   
-  //  https://stackoverflow.com/questions/2309970/named-parameters-in-jdbc for regex
-  static Pattern bindParameters = Pattern.compile("(?!\\B'[^']*):(\\w+)(?![^']*'\\B)", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
+  /**
+   * Skips over what cannot contain a bind variable (string literals, quoted identifiers,
+   * comments and ::casts), so a match is only a bind variable if it has a group 1.
+   */
+  private static final Pattern SQL_TOKENS = Pattern.compile("'(?:[^']|'')*+'|\"[^\"]*+\"|--[^\\n]*+|/\\*.*?\\*/|::|:(\\w+)", Pattern.DOTALL);
 
   @Autowired
   public void setMapper(BindVarMapper mapper) {
     this.mapper = mapper;
   }
 
+  /**
+   * @return the names of the bind variables in a SQL statement, in order of first use.
+   */
+  static Set<String> findBindVarNames(final String sql) {
+    final Set<String> names = new LinkedHashSet<>();
+    final Matcher m = SQL_TOKENS.matcher(sql);
+    while(m.find()) {
+      if(m.group(1) != null) {
+        names.add(m.group(1));
+      }
+    }
+    return names;
+  }
+
   @Override
   public List<BindVar> createBindVarsFromFields(String regionQuery, final Map<String, PageItem<String>> fields) {
-    final Matcher m = bindParameters.matcher(regionQuery);
-    
     Map<String, PageItem<String>> fieldsForBinding = new HashMap<String, PageItem<String>>();
     
-    while(m.find()) {
-      if (fields.containsKey(m.group(1))) {
-        fieldsForBinding.put(m.group(1), fields.get(m.group(1)));
+    for(final String name : findBindVarNames(regionQuery)) {
+      if (fields.containsKey(name)) {
+        fieldsForBinding.put(name, fields.get(name));
       }
     }
     
@@ -49,16 +67,28 @@ public class BindVarServiceImpl implements BindVarService
 
   @Override
   public List<BindVar> createVarcharBindVarsFromParameterMap(String regionQuery, final MultiValueMap<String, String> parameterMap) {
-    final Matcher m = bindParameters.matcher(regionQuery);
-    
     final List<BindVar> bindVars = new ArrayList<>(parameterMap.size());
     
-    while(m.find()) {
-      if (parameterMap.containsKey(m.group(1))) {
-        bindVars.add(new BindVar(parameterMap.get(m.group(1)).get(0), java.sql.Types.VARCHAR, m.group(1))); // TODO FIXME: work with multiple values!
+    for(final String name : findBindVarNames(regionQuery)) {
+      if (parameterMap.containsKey(name)) {
+        bindVars.add(new BindVar(parameterMap.get(name).get(0), java.sql.Types.VARCHAR, name)); // TODO FIXME: work with multiple values!
       }
     }
     
+    return bindVars;
+  }
+
+  @Override
+  public List<BindVar> createBindVarsForFieldSource(final String query, final Map<String, PageProcessingSourceSelectDto> populatedFields,
+          final MultiValueMap<String, String> parameterMap) {
+    final List<BindVar> bindVars = new ArrayList<>();
+    for(final String name : findBindVarNames(query)) {
+      String value = parameterMap.getFirst(name);
+      if(value == null && populatedFields != null && populatedFields.containsKey(name)) {
+        value = populatedFields.get(name).getFieldValue().getResultValue();
+      }
+      bindVars.add(new BindVar(value, java.sql.Types.VARCHAR, name));
+    }
     return bindVars;
   }
 

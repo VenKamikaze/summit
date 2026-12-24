@@ -95,7 +95,7 @@ insert into region_field (id, region_id, field_id, field_num)
 values (-20104, -20000, -20103, 3);
 
 insert into source (id, "source")
-values (-20103, '##__CONTEXTPATH__##/run/-20000/-20102?pageParams=id:');
+values (-20103, '##__CONTEXTPATH__##/run/-20000/-28000?pageParams=id:');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-20103, -20103, -20103, 'Y');
