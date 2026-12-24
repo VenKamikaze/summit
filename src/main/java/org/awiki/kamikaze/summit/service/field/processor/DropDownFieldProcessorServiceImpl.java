@@ -24,6 +24,8 @@ import org.awiki.kamikaze.summit.repository.FieldRepository;
 import org.awiki.kamikaze.summit.service.BindVarService;
 import org.awiki.kamikaze.summit.service.field.TemplateFetchForKeyValuePairItemClosure;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
+import org.awiki.kamikaze.summit.service.processor.SQLQuerySourceProcessorServiceImpl;
+import org.awiki.kamikaze.summit.service.processor.SingularSourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.TabularQuerySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
 import org.awiki.kamikaze.summit.util.component.CycleAvoidingMappingContext;
@@ -93,11 +95,7 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
     // Default value is optional, if set, then it is the selected option unless there is an actual value below
     if(fieldDto.getDefaultValueSource() != null && fieldDto.getDefaultValueSource().size() > 0)
     {
-      List<DropDownOptionItemDto> defaultOption = processSource(fieldDto.getDefaultValueSource(), fieldDto.getCodeFieldDefaultValueSourceType(), fieldsToPopulate, parameterMap);
-      if(ListUtils.emptyIfNull(defaultOption).size() == 1)
-      {
-        dropdown.setKeyAsSelected(defaultOption.get(0).getKey());
-      }
+      dropdown.setKeyAsSelected(dropdown.findKey(processDefault(fieldDto, fieldsToPopulate, parameterMap)));
     }
 
     // Then check if any pre-region processing if exists - set the option item to selected that corresponds to this
@@ -126,10 +124,11 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
     final String value = StringUtils.defaultString(currentValue);
     // A radio group can have no selection
     final boolean needsOption = ! value.isEmpty() || StringUtils.contains(dropdown.getTemplate().getSource(), "<select");
-    if(needsOption && ! dropdown.containsKey(value)) {
+    final String key = dropdown.findKey(value);
+    if(key == null && needsOption) {
       dropdown.addOption(new DropDownOptionItemDto(value, value));
     }
-    dropdown.setKeyAsSelected(value);
+    dropdown.setKeyAsSelected(key == null ? value : key);
   }
 
   /**
@@ -147,6 +146,26 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
     }
   }
   
+  /**
+   * @return the key of the default option: the text of a static source, the value of a query for a single
+   *   value, or the first column of a query for an option; null if there is none.
+   */
+  private String processDefault(final FieldDto fieldDto, final Map<String, PageProcessingSourceSelectDto> fieldsToPopulate,
+          final MultiValueMap<String, String> parameterMap)
+  {
+    final String sourceType = fieldDto.getCodeFieldDefaultValueSourceType();
+    if(SQLQuerySourceProcessorServiceImpl.RESPONSIBILITIES.contains(sourceType)) {
+      final List<DropDownOptionItemDto> options = processSource(fieldDto.getDefaultValueSource(), sourceType, fieldsToPopulate, parameterMap);
+      return options.size() == 1 ? options.get(0).getKey() : null;
+    }
+    final SingularSourceProcessorService processor = sourceProcessors.getSingularSourceProcessorService(sourceType);
+    final String source = fieldDto.getDefaultValueSource().get(0).getSource();
+    final String value = processor.processSource(source, sourceType,
+            bindVarService.createBindVarsForFieldSource(source, fieldsToPopulate, parameterMap)).getResultValue();
+    // An authored text can end in a line break, and no key does
+    return SingularSourceProcessorService.BUILT_IN_STATIC_TEXT_TYPE.equals(sourceType) ? StringUtils.trim(value) : value;
+  }
+
   private List<DropDownOptionItemDto> processSource(final List<SourceDto> sourceToProcess, final String sourceType,
           final Map<String, PageProcessingSourceSelectDto> fieldsToPopulate, final MultiValueMap<String, String> parameterMap)
   {

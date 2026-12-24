@@ -6,9 +6,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -163,6 +165,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       throw pageNotFound(applicationId, pageId);
     }
     PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    separateRepeatedFields(pageDto);
     setFieldErrors(pageDto, parameterMap.getFirst(FieldService.FIELD_SUBMITTED_FORM_NAME), fieldErrors);
     if(! isError) { // otherwise this shows a refused submit again, possibly because of that very value
       final Collection<String> invalidNumbers = findInvalidNumbers(pageDto, parameterMap).values();
@@ -172,6 +175,22 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     }
     pageDto.setShellVariables(navigationService.getShellVariables(appPage.getApplication(), pageDto, parameterMap));
     return substituteNotification(renderPageItems(pageDto, parameterMap, isError), notificationMessages, isError);
+  }
+
+  /**
+   * A field can be in several regions of the page. The first keeps the element ID that scripts
+   * know, which is the ID of the field; any further one is a copy with an ID of its own.
+   */
+  private static void separateRepeatedFields(final PageDto pageDto) {
+    final Set<Long> fieldIds = new HashSet<>();
+    for(final PageRegionDto pageRegion : pageDto.getPageRegions()) {
+      final RegionDto region = pageRegion.getRegionDto();
+      for(final RegionFieldDto regionField : region.getRegionFields()) {
+        if(! fieldIds.add(regionField.getField().getId())) {
+          regionField.setField(regionField.getField().copyForRegion(region.getId()));
+        }
+      }
+    }
   }
 
   /** Marks the fields of the submitted form only: other forms on the page can have fields of the same name. */
@@ -205,6 +224,9 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     for(final String message : messages) {
       html.append("<div class=\"").append(cssClass).append("\">")
           .append(StringEscapeUtils.escapeHtml4(message)).append("</div>");
+    }
+    if(isError) {
+      html.insert(0, "<div role=\"alert\">").append("</div>");
     }
     return renderedPage.replace(NOTIFICATION_VAR, html.toString());
   }
@@ -483,6 +505,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
             .forEach(failed -> refused.addError(failed.getErrorMessage(), failed.getFieldName()));
       }
       if(refused.hasErrors()) {
+        askForPasswordsAgain(pageDto, submittedFormParams, refused);
         return refused; // no processing, no branch: the controller re-renders the page with the errors.
       }
 
@@ -498,7 +521,21 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       log.error("Submit of page " + pageDto.getId() + " failed and was rolled back", e);
       final PageSubmitResult result = new PageSubmitResult();
       result.getErrors().add(errorDescriber.describeFailedSubmit(e));
+      askForPasswordsAgain(pageDto, submittedFormParams, result);
       return result;
+    }
+  }
+
+  /**
+   * The page never shows a password, also not the one of the refused submit. Without a message,
+   * it would get lost: for many forms a blank one means to keep the current password.
+   */
+  private void askForPasswordsAgain(final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams, final PageSubmitResult refused) {
+    final RegionDto region = getRegionWithFormId(pageDto, submittedFormParams.getFirst(FieldService.FIELD_SUBMITTED_FORM_NAME));
+    if(region != null) {
+      region.getRegionFields().stream().map(RegionFieldDto::getField)
+          .filter(field -> InputValue.isPassword(field.getTemplate()) && StringUtils.isNotEmpty(submittedFormParams.getFirst(field.getName())))
+          .forEach(field -> refused.addFieldError("Enter the password again.", field.getName()));
     }
   }
 

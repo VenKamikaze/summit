@@ -78,6 +78,14 @@ class FieldDtoTest {
         "0,     0,     1,     true,  1",      // inverted: checked means 0
         "1,     0,     1,     false, 1",
         "Y,     yes,   Y,     false, Y",
+        "t,     1,     0,     true,  0",
+        "1.00,  1,     0,     true,  0",      // decimal column
+        "0.00,  1,     0,     false, 0",
+        "1,     null,  null,  false, 1",      // other words for true and false in a text column: kept
+        "yes,   null,  null,  false, yes",
+        "y,     null,  null,  false, y",
+        "n,     null,  null,  false, n",
+        "t,     open,  shut,  false, t",
     })
     void checkboxStates(String value, String checkedValue, String uncheckedValue, boolean checked, String submittedIfUnchecked) {
         setValue(value);
@@ -86,6 +94,29 @@ class FieldDtoTest {
 
         assertEquals(checked ? "checked=\"checked\"" : "", variable("CHECKED"));
         assertEquals(submittedIfUnchecked, variable("UNCHECKED-VALUE"));
+    }
+
+    @Test
+    void aCopyForAnotherRegionHasItsOwnElementsAndState() {
+        LabelDto label = new LabelDto(7, "Label", field);
+        label.setCodeLabelType("LEFT_OPT");
+        field.setLabel(label);
+        field.setHelpText("help");
+        FieldDto copy = field.copyForRegion(-3L);
+        copy.setErrors(List.of("error"));
+
+        assertEquals("-5", field.getElementId());
+        assertEquals("label-7", variable("LABEL-ID"));
+        assertEquals(" aria-describedby=\"-5-help\"", variable("ATTRIBUTES"));
+        assertEquals("for=\"-5\"", field.getLabel().getLabelFor());
+
+        field = copy;
+        assertEquals("-3_-5", field.getElementId());
+        assertEquals(-5L, field.getId());
+        assertEquals("label--3_-5", variable("LABEL-ID"));
+        assertEquals(" aria-invalid=\"true\" aria-describedby=\"-3_-5-error -3_-5-help\"", variable("ATTRIBUTES"));
+        assertEquals("for=\"-3_-5\"", field.getLabel().getLabelFor());
+        assertEquals(DropDownFieldDto.class, new DropDownFieldDto().copyForRegion(1L).getClass());
     }
 
     @Test

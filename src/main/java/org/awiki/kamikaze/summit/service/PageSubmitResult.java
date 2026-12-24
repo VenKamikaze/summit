@@ -38,12 +38,20 @@ public class PageSubmitResult
   {
     errors.add(message);
     if(fieldName != null) {
-      fieldErrors.computeIfAbsent(fieldName, name -> new ArrayList<>()).add(message);
+      addFieldError(message, fieldName);
     }
   }
 
   /**
-   * @return the errors that are about a field, by field name. They are in getErrors() as well.
+   * Adds something to correct in a field that is not a reason for refusing the submit.
+   */
+  public void addFieldError(String message, String fieldName)
+  {
+    fieldErrors.computeIfAbsent(fieldName, name -> new ArrayList<>()).add(message);
+  }
+
+  /**
+   * @return the errors that are about a field, by field name. Those that refused the submit are in getErrors() as well.
    */
   public Map<String, List<String>> getFieldErrors()
   {

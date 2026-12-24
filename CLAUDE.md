@@ -158,7 +158,8 @@ report row-link -50.
   default sources are authored metadata if static: substituted, and escaped only as the value of an
   input. The result of a query is data.
 - `InputValue` fits a value to its input type: what a date, date-time or number input cannot hold is shown in a
-  text input, because a browser would blank it. A list gets an extra option for an unknown value.
+  text input, because a browser would blank it, change it or refuse to submit it. A list gets an extra option
+  for an unknown value. `ValueComparison`: `t` is the option `true`, and `1.00` is `1`.
 - Only the first value of a parameter counts: a hidden companion of a checkbox or radio group goes after it.
 - A failed validation marks the field named by VALIDATION.FIELD_NAME (`##__FIELD-ERROR__##`, `aria-invalid`).
 - Request parameters never override buttons (-80..-89) or row links (-50).

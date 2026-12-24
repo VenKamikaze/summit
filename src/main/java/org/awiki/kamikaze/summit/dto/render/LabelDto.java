@@ -182,14 +182,15 @@ public class LabelDto implements PageItem<String>
   
   /** Labels and fields can have the same ID, so this must differ from the element ID of a field. */
   String getElementId() {
-    return "label-" + getId();
+    return "label-" + (linkedField == null || linkedField.getElementId().equals(String.valueOf(linkedField.getId()))
+            ? getId() : linkedField.getElementId());
   }
 
   public String getLabelFor() {
     if(linkedField != null) {
       StringBuilder labelFor = new StringBuilder(45);
       labelFor.append(LABEL_FOR).append("=\"");
-      labelFor.append(linkedField.getId().toString());
+      labelFor.append(linkedField.getElementId());
       labelFor.append("\"");
       return labelFor.toString();
     }

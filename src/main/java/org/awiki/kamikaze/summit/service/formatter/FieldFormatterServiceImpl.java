@@ -174,7 +174,7 @@ public class FieldFormatterServiceImpl implements FieldFormatterService
       templateSource = StringUtils.replace(templateSource, kvp.getKey(), kvp.getValue());
     }
     templateSource = StringUtils.replace(templateSource, REPLACEMENT_NAME_VARIABLE.toString(), item.getName() );
-    return StringUtils.replace(templateSource, REPLACEMENT_ID_VARIABLE.toString(), item.getId().toString());
+    return StringUtils.replace(templateSource, REPLACEMENT_ID_VARIABLE.toString(), ((FieldDto) item).getElementId());
   }
   
   String replaceApplicationVariables(String templateSource, Map<String,String> replacementVariables) {

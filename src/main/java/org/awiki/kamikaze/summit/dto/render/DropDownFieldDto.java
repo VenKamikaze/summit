@@ -33,13 +33,12 @@ public class DropDownFieldDto extends FieldDto {
     options.add(StringUtils.isEmpty(option.getKey()) ? 0 : options.size(), option);
   }
 
-  public boolean containsKey(String key) {
-    for(PageItem<String> item : options) {
-      if(key.equals( ((DropDownOptionItemDto) item).getKey() ) ) {
-        return true;
-      }
-    }
-    return false;
+  /**
+   * @return the key of the option for this value, which is written differently if the value comes
+   *   from a boolean or numeric column; null if there is no such option.
+   */
+  public String findKey(String value) {
+    return ValueComparison.findSame(value, options.stream().map(item -> ((DropDownOptionItemDto) item).getKey()).toList());
   }
   
   @Override

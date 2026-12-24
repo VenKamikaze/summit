@@ -27,6 +27,9 @@ class InputValueTest {
         "number, -12.50, -12.50",
         "number, 1e3, 1e3",
         "text, anything, anything",
+        "email, first.last+tag@mail.example.com, first.last+tag@mail.example.com",
+        "url, https://example.com/a?b=c&d=1#e, https://example.com/a?b=c&d=1#e",
+        "url, mailto:a@example.com, mailto:a@example.com",
     })
     void convertsWhatTheInputCanHold(String type, String value, String expected) {
         assertEquals(new InputValue(template(type), expected), InputValue.fit(template(type), value));
@@ -54,6 +57,15 @@ class InputValueTest {
         "datetime-local, 2027-01-15 25:30",
         "number, NaN",
         "number, twelve",
+        "email, ' a@example.com'",           // the browser would cut off the space
+        "email, ann",                        // the browser would not submit the form
+        "email, Ann <a@example.com>",
+        "email, a@-example.com",
+        "url, 'https://example.com '",
+        "url, www.example.com",
+        "url, https://",
+        "url, https://exa mple.com",
+        "url, https://example.com:99999",
     })
     void showsAnyOtherValueAsText(String type, String value) {
         assertEquals(new InputValue(template("text"), value), InputValue.fit(template(type), value));
@@ -63,6 +75,15 @@ class InputValueTest {
     @ValueSource(strings = {"date", "datetime-local", "number"})
     void blankStaysBlank(String type) {
         assertEquals(new InputValue(template(type), ""), InputValue.fit(template(type), ""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"text", "email", "url", "date"})
+    void lineBreaksNeedATextarea(String type) {
+        String template = "<input type=\"" + type + "\" name=\"##__NAME__##\" value=\"##__DATA__##\"##__ATTRIBUTES__## />";
+        assertEquals(new InputValue("<textarea rows=\"3\" name=\"##__NAME__##\"##__ATTRIBUTES__## >\n##__DATA__##</textarea>", "\na\nb"),
+                InputValue.fit(template, "\na\nb"));
+        assertEquals(new InputValue("<textarea>##__DATA__##</textarea>", "a\nb"), InputValue.fit("<textarea>##__DATA__##</textarea>", "a\nb"));
     }
 
     @Test

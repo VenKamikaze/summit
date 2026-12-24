@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size;
 
 import org.apache.commons.lang3.StringUtils;
 import org.awiki.kamikaze.summit.service.formatter.FormatEnums;
+import org.springframework.beans.BeanUtils;
 import jakarta.validation.constraints.NotBlank;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -43,6 +44,9 @@ public class FieldDto implements PageItem<String> {
   private List<String>          errors = Collections.emptyList(); // of failed validations, unescaped
 
   @JsonIgnore
+  private String                elementId; // if it is not the ID of the field
+
+  @JsonIgnore
   private Set<RegionFieldDto>   regionFields = new HashSet<>(0);
   
   @JsonIgnore
@@ -58,13 +62,31 @@ public class FieldDto implements PageItem<String> {
   public static final String DEFAULT_CHECKED_VALUE = "Y";
   public static final String DEFAULT_UNCHECKED_VALUE = "N";
 
-  // What PostgreSQL accepts as booleans
-  private static final Set<String> TRUE_VALUES = Set.of("t", "true", "y", "yes", "on", "1");
-  private static final Set<String> FALSE_VALUES = Set.of("f", "false", "n", "no", "off", "0");
-
   public Long getId() {
     return id;
   }
+
+  /** @return the ID of the element in the page, which its label, help and error refer to. */
+  public String getElementId() {
+    return elementId == null ? String.valueOf(id) : elementId;
+  }
+
+  /**
+   * A copy for showing a field again in another region of the same page: with its own value and
+   * errors, and with element IDs that are unique in the page.
+   */
+  public FieldDto copyForRegion(final Long regionId) {
+    final FieldDto copy = BeanUtils.instantiateClass(getClass());
+    BeanUtils.copyProperties(this, copy);
+    copy.elementId = regionId + "_" + id;
+    if(label != null) {
+      copy.label = new LabelDto();
+      BeanUtils.copyProperties(label, copy.label);
+      copy.label.setField(copy);
+    }
+    return copy;
+  }
+
   public void setId(Long id) {
     this.id = id;
   }
@@ -300,12 +322,12 @@ public class FieldDto implements PageItem<String> {
 
   private String getHelpElementId()
   {
-    return getId() + "-help";
+    return getElementId() + "-help";
   }
 
   private String getErrorElementId()
   {
-    return getId() + "-error";
+    return getElementId() + "-error";
   }
 
   private String getInputAttributes()
@@ -328,13 +350,9 @@ public class FieldDto implements PageItem<String> {
     return attributes.toString();
   }
 
-  /**
-   * A boolean column arrives as t or f whatever the checked value is, so two spellings of the
-   * same boolean are the same value.
-   */
   private boolean isChecked()
   {
-    return isSameValue(getProcessedSource(), getCheckedValue()) && ! getUncheckedValue().equals(getProcessedSource());
+    return ValueComparison.isSame(getProcessedSource(), getCheckedValue()) && ! getUncheckedValue().equals(getProcessedSource());
   }
 
   /**
@@ -344,16 +362,9 @@ public class FieldDto implements PageItem<String> {
   private String getValueIfUnchecked()
   {
     final String value = getProcessedSource();
-    return StringUtils.isBlank(value) || isChecked() || isSameValue(value, getUncheckedValue()) ? getUncheckedValue() : value;
+    return StringUtils.isBlank(value) || isChecked() || ValueComparison.isSame(value, getUncheckedValue()) ? getUncheckedValue() : value;
   }
 
-  private static boolean isSameValue(final String value, final String other)
-  {
-    return value != null && (value.equals(other) ||
-            TRUE_VALUES.contains(value.toLowerCase()) && TRUE_VALUES.contains(other.toLowerCase()) ||
-            FALSE_VALUES.contains(value.toLowerCase()) && FALSE_VALUES.contains(other.toLowerCase()));
-  }
-  
   @Override
   public ConditionalDto getConditional()
   {

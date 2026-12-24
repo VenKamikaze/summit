@@ -254,20 +254,32 @@ The field type is TEXT unless noted; the select returns the plain column.
 
 - **Dates** are ISO in both directions (`2027-01-15`, `2027-01-15T09:30`), so neither
   the select nor the save needs a format. In your own `to_char` use `YYYY-MM-DD"T"HH24:MI`.
+- A **time with time zone** needs a choice of zone, in both directions: select
+  `starts_at at time zone 'Europe/Berlin'`, and save
+  `CAST(NULLIF(:starts_at, '') as TIMESTAMP) at time zone 'Europe/Berlin'`.
+  Without it the item is a text input with the zone in it.
+- `now()` has microseconds, which the item cannot hold. Store `date_trunc('second', now())`, or make
+  the column a `timestamp(0)`. As a default value, use `select date_trunc('minute', localtimestamp)`.
 - A value that an input cannot hold (microseconds, a time zone, `infinity`, a time in a date
-  item) is shown in a text input instead, and an unknown value of a list becomes an
-  extra option. So submitting an unchanged form does not change it.
+  item, an invalid email address or URL) is shown in a text input instead, a value with line breaks
+  in a textarea, and an unknown value of a list becomes an extra option. So submitting an unchanged
+  form does not change it. The exception is null in a checkbox.
 - **Checkbox**: `field.checked_value` and `unchecked_value` replace Y and N. A checkbox has no
-  third state: null is shown unchecked, and saved as the unchecked value. Any other value that
-  is neither is kept until the user checks the box.
+  third state: null is shown unchecked, and saving the form stores the unchecked value, also if the
+  user did not touch it. Use a radio group if that matters. Any other value that is neither is
+  kept until the user checks the box.
+- `t` and `f`, which a boolean column returns, match any word that PostgreSQL casts to the same
+  boolean, and `1.00` matches 1: in checked values and in options. Otherwise the text must be equal.
 - A **radio group** with nothing selected submits `''`. Offer an option with the key `''` if the
   user must be able to undo a choice.
 - **Display only** (-69) is not submitted. -70 is, but the user can change what is submitted,
   as with any hidden field: read the value from the database if it matters.
-- A **password** is never shown, also not after a failed validation, and is left out of
+- A **password** is never shown. If a submit is refused, the user is asked to enter it again. It is left out of
   the URL of a redirect without a branch.
 - A **default value** (`field_source` with flag Y) is for new rows. If a RENDER_PG1 processing
-  finds a row, its value counts, also if it is null.
+  finds a row, its value counts, also if it is null. A static one is plain text: no entities, no markup.
+- A field can be in several regions of a page. The first has the field ID as its element ID, any further one
+  `<region ID>_<field ID>`.
 - In your own select template the options come from a child template (`parent_id`), see -68/-1068 and
   `InternalReplacementVariables.txt`.
 
@@ -432,8 +444,9 @@ values (-25037, 'select CAST(id as VARCHAR), name from template where class_name
 insert into field_source (id, field_id, source_id, flag_default_value) values (-25026, -25026, -25037, 'N');
 ```
 
-The selected option is whichever key string-equals the field's populated value
-(from RENDER_PG1 source_select or a page param). For an *optional* dropdown,
+The selected option is the one whose key equals the field's populated value
+(from RENDER_PG1 source_select or a page param; `t` and `1.00` see §5.1), else the default value: its key as static
+text, or a query for it. For an *optional* dropdown,
 add an empty key (`select '', '- None -' union all ...`) and save it with
 `NULLIF(:bind, '')`. Without one, a row whose value is null shows a blank option that
 a new row does not have.

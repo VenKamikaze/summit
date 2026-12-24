@@ -38,6 +38,7 @@ const eq = (name, expected, actual) => check(name, JSON.stringify(expected) === 
   await page.fill('[name=starts_at]', '2027-02-04T05:06');
   await submit('Save');
   eq('the date is refused, and the field is marked', 'true', await page.locator('[name=due_date]').getAttribute('aria-invalid'));
+  eq('and has the focus', 'due_date', await page.evaluate(() => document.activeElement.name));
   eq('the description of the field is the error', 'Date must not be before the start.',
     await page.locator('[name=due_date]').evaluate(e => document.getElementById(e.getAttribute('aria-describedby')).textContent));
   eq('entered values are kept', ['2027-02-04T05:06', false, '3'], await page.evaluate(() => {
@@ -56,6 +57,15 @@ const eq = (name, expected, actual) => check(name, JSON.stringify(expected) === 
   await page.fill('[name=due_date]', '2027-02-05');
   await submit('Save');
   eq('saved', 1, await page.locator('.summit-success').count());
+
+  // As a form that breaks lines in a text item would have saved it
+  await page.goto(`${form}?id=${id}`);
+  await page.locator('[name=title]').evaluate(e => { const t = document.createElement('textarea'); t.name = e.name; t.value = 'ZZ Verify\nnew line'; e.replaceWith(t); });
+  await submit('Update');
+  await page.goto(`${form}?id=${id}`);
+  eq('a text with a line break is shown in a textarea', ['TEXTAREA', 'ZZ Verify\nnew line'], await page.locator('[name=title]').evaluate(e => [e.tagName, e.value]));
+  await page.fill('[name=title]', 'ZZ Verify');
+  await submit('Update');
 
   eq('no script errors', [], scriptErrors);
   await browser.close();
