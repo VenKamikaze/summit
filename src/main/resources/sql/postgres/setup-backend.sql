@@ -40,6 +40,8 @@ insert into template select -82, null, 'Input Item - Javascript Submit', 'org.aw
 -- For destructive actions such as Delete. An optional static field source is the question to ask (plain text, no double quotes).
 insert into template select -83, null, 'Input Item - Submit with confirmation', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field field-button"><input type="submit" class="summit-button-danger" name="##__NAME__##" id="##__ID__##" value="##__NAME__##" data-confirm="##__DATA__##" onclick="return Summit.Page.confirmSubmit(this);" /></div>';
 insert into template select -84, null, 'Input Item - Submit, secondary', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field field-button"><input type="submit" class="summit-button-secondary" name="##__NAME__##" id="##__ID__##" value="##__NAME__##" /></div>';
+-- The submitted value is replaced by its hash, see NewPasswordFields.
+insert into template select -32000, null, 'Input Item - New password (stored as a hash)', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<input type="password" name="##__NAME__##" id="##__ID__##" autocomplete="new-password" />##__LABEL-RIGHT__##</div>';
 
 -- Page/region/form templates are <= -100
 

@@ -27,6 +27,7 @@ import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.mapper.PageMapper;
 import org.awiki.kamikaze.summit.repository.ApplicationPageRepository;
+import org.awiki.kamikaze.summit.security.NewPasswordFields;
 import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.service.formatter.FormatterService;
 import org.awiki.kamikaze.summit.service.formatter.ProxyFormatterService;
@@ -69,6 +70,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private ErrorDescriber errorDescriber;
   private TransactionTemplate transaction;
   private NavigationService navigationService;
+  private NewPasswordFields newPasswordFields;
 
   
   @Autowired
@@ -116,6 +118,11 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     this.navigationService = navigationService;
   }
 
+
+  @Autowired
+  public void setNewPasswordFields(NewPasswordFields newPasswordFields) {
+    this.newPasswordFields = newPasswordFields;
+  }
 
   @Autowired
   public void setErrorDescriber(ErrorDescriber errorDescriber) {
@@ -340,7 +347,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         source = regionDto.getReportSource();
         
         // All fields turned into bind variables, with variable name coming from the field name.
-        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), source, bindVarService.convertFieldsToBindVars(regionItems));
+        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), source, bindVarService.convertFieldsToBindVars(source, regionItems));
         
         // m2s: this is creating a double-up of SPRT templates and resulting in two requests per render
         // resultTable.setTemplateDto(regionDto.getTemplateDto());
@@ -370,7 +377,18 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       throw pageNotFound(applicationId, pageId);
     }
     PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
-    return processPageItemsOnSubmit(pageDto, submittedFormParams);
+    try {
+      final List<String> passwordErrors = newPasswordFields.encode(pageDto, submittedFormParams);
+      if(! passwordErrors.isEmpty()) {
+        final PageSubmitResult result = new PageSubmitResult();
+        result.getErrors().addAll(passwordErrors);
+        return result;
+      }
+      return processPageItemsOnSubmit(pageDto, submittedFormParams);
+    }
+    finally {
+      newPasswordFields.remove(pageDto, submittedFormParams);
+    }
   }
   
   /**

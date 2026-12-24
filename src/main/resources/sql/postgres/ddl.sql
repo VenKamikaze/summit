@@ -92,7 +92,8 @@ create table APPLICATION
 (
   ID bigint primary key,
   APPLICATION_NUM bigint not null unique,
-  NAME character varying(200)
+  NAME character varying(200),
+  ACCESS_CODE character varying(10) not null default 'PUBLIC' constraint APPLICATION_ACCESS check (ACCESS_CODE in ('PUBLIC', 'LOGIN'))
 );
 
 -- how do we handle setting up the appropriate datasources per schema in an app?
@@ -188,7 +189,12 @@ create table APPLICATION_PAGE
   ID bigint primary key,
   APPLICATION_ID bigint not null references APPLICATION(ID),
   PAGE_ID bigint not null references PAGE(ID),
-  PAGE_NUM bigint not null
+  PAGE_NUM bigint not null,
+  -- Who may open the page. Null: as the application.
+  ACCESS_CODE character varying(10),
+  ACCESS_ROLE character varying(100),
+  constraint APPLICATION_PAGE_ACCESS
+    check (coalesce(ACCESS_CODE, 'PUBLIC') in ('PUBLIC', 'LOGIN', 'ROLE') and (ACCESS_CODE is not distinct from 'ROLE') = (ACCESS_ROLE is not null))
 );
 
 
@@ -433,6 +439,29 @@ end $$ language plpgsql;
 
 create constraint trigger page_delete_links after delete on PAGE
   deferrable initially deferred for each row execute function summit_delete_page_links();
+
+-- The users of an application with a login. PASSWORD_HASH is only ever written from a field with template
+-- -32000, which hashes what was entered.
+create table APPLICATION_USER
+(
+  ID bigint primary key,
+  APPLICATION_ID bigint not null references APPLICATION(ID) on delete cascade,
+  USERNAME character varying(100) not null,
+  PASSWORD_HASH character varying(100) not null constraint APPLICATION_USER_HASHED check (PASSWORD_HASH ~ '^\{bcrypt\}\$2[aby]?\$\d\d\$[./0-9A-Za-z]{53}$'),
+  ACTIVE character varying(1) not null default 'Y' constraint APPLICATION_USER_ACTIVE check (ACTIVE in ('Y', 'N'))
+);
+
+create unique index APPLICATION_USER_NAME on APPLICATION_USER (APPLICATION_ID, lower(USERNAME));
+
+create table APPLICATION_USER_ROLE
+(
+  USER_ID bigint not null references APPLICATION_USER(ID) on delete cascade,
+  ROLE_NAME character varying(100) not null
+);
+
+create unique index APPLICATION_USER_ROLE_NAME on APPLICATION_USER_ROLE (USER_ID, lower(ROLE_NAME));
+
+create sequence application_user_seq start 1;
 
 create sequence application_seq start 1;
 create sequence page_seq start 1;

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{heading}} | {{name}}</title>
+<link type="text/css" rel="stylesheet" href="{{contextPath}}/styles/main.css">
+<link type="text/css" rel="stylesheet" href="{{contextPath}}/styles/form.css">
+</head>
+<body class="summit-login">
+<header class="summit-header"><span class="summit-brand">{{name}}</span></header>
+<main class="main-content" id="main">
+<h1 class="page-title">{{heading}}</h1>
+<div class="region">
+<p>{{message}}</p>
+{{#home}}<p><a href="{{home}}">Go to the start page of {{name}}</a></p>{{/home}}
+{{#user}}<form action="{{contextPath}}{{logoutPath}}" method="post">
+<input type="hidden" name="_csrf" value="{{csrfToken}}">
+<input type="submit" class="summit-button-secondary" value="Log out">
+</form>{{/user}}
+</div>
+</main>
+</body>
+</html>

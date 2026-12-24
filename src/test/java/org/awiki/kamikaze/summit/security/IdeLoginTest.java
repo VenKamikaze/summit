@@ -90,7 +90,7 @@ class IdeLoginTest
                 // always metadata
                 "/edit/{applicationId}/{pageId}", "/api/field/{fieldId}",
                 // public
-                "/", "/login", "/error", "/error/uncaughtException", "/error/resourceNotFound")), patterns);
+                "/", "/login", "/app-login/{applicationId}", "/app-logout/{applicationId}", "/error", "/error/uncaughtException", "/error/resourceNotFound")), patterns);
     }
 
     @ParameterizedTest
