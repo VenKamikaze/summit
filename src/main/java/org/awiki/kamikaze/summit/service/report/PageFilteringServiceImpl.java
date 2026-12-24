@@ -31,6 +31,7 @@ import org.awiki.kamikaze.summit.mapper.RegionMapper;
 import org.awiki.kamikaze.summit.repository.ApplicationPageRepository;
 import org.awiki.kamikaze.summit.repository.RegionRepository;
 import org.awiki.kamikaze.summit.service.BindVarService;
+import org.awiki.kamikaze.summit.service.RegionConditionService;
 import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.ReportSourceProcessorService;
@@ -55,6 +56,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   // private final ProxyFormatterService sourceFormatters;
   private SQLReportQueryBuilderService reportSQLQueryBuilder;
   private BindVarService bindVarService;
+  private RegionConditionService regionConditionService;
 
   @Value("${summit.report.csv-max-rows:10000}")
   private long csvMaxRows;
@@ -105,6 +107,11 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   @Autowired
   public void setBindVarService(BindVarService bindVarService) {
     this.bindVarService = bindVarService;
+  }
+
+  @Autowired
+  public void setRegionConditionService(RegionConditionService regionConditionService) {
+    this.regionConditionService = regionConditionService;
   }
 
   @Override
@@ -226,6 +233,9 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   /** Prepares the report of a region, runs the action on it, and tells which region failed if it does. */
   private <T> T withReport(final RegionDto regionDto, final ReportQuery query, final MultiValueMap<String, String> parameterMap,
       final Function<Report, T> action) {
+    if (! regionConditionService.isShown(regionDto, parameterMap)) {
+      throw new ResourceNotFoundException("Region " + regionDto.getId() + " is not available: its display condition is not met.");
+    }
     String source = null;
     try {
       source = regionDto.getReportSource();

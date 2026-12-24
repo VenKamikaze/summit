@@ -128,11 +128,11 @@ public class FieldServiceImpl implements FieldService {
     for(PageRegionDto pr : pageDto.getPageRegions()) {
       final RegionDto region = pr.getRegionDto();
       for(RegionFieldDto rf : region.getRegionFields()) {
-        (region.getRenderError() == null ? fields : fieldsWithoutValues).add(rf.getField());
+        (region.isShown() && region.getRenderError() == null ? fields : fieldsWithoutValues).add(rf.getField());
       }
     }
     // The last field of a name is the one bound in conditionals, and the fields of a
-    // region that failed must not hide the values of the regions that did not.
+    // region that failed or is not shown must not hide the values of the others.
     fieldsWithoutValues.addAll(fields);
     return fieldsWithoutValues;
   }

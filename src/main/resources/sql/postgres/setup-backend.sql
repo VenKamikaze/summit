@@ -72,6 +72,11 @@ insert into template select -102, null, 'Summit - Internal Edit - Table', 'org.a
 
 insert into template select -103, null, 'Summit - Internal Edit - Form Region', 'org.awiki.kamikaze.summit.dto.edit.EditRegionDto', '<link type="text/css" rel="stylesheet" media="all" href="##__CONTEXTPATH__##/styles/form.css" /> <div class="region" id="formRegion-##__REGION-ID__##"><h2 class="region-title">##__REGION-NAME__##</h2><form action="#" method="post" id="form-##__REGION-ID__##"><input type="hidden" name="_csrf" value="##__CSRF__##" /><input type="hidden" id="form-##__REGION-ID__##" name="__SUMMIT_FORM_ID__" value="form-##__REGION-ID__##" />##__DATA__##</form></div><script type="text/javascript"> /* initialise summit form, create and setup form instance */ $(document).ready( function() { Summit.Form.initialise(); var formId = "form-##__REGION-ID__##"; var templateHtml = null; var fInstance = Summit.Form.createNewFormInstance("##__REGION-ID__##", formId, templateHtml); }); </script>';
 
+-- text and chart regions; the content comes first in ##__DATA__##, then the fields
+insert into template select -120, null, 'Summit Text Region', 'org.awiki.kamikaze.summit.dto.render.RegionDto', '<link type="text/css" rel="stylesheet" media="all" href="##__CONTEXTPATH__##/styles/regions.css" /> <div class="region" id="textRegion-##__REGION-ID__##"><h2 class="region-title">##__REGION-NAME__##</h2>##__DATA__##</div>';
+insert into template select -121, null, 'Summit Chart Region', 'org.awiki.kamikaze.summit.dto.render.RegionDto', '<link type="text/css" rel="stylesheet" media="all" href="##__CONTEXTPATH__##/styles/regions.css" /> <script type="text/javascript" src="##__CONTEXTPATH__##/js/summit-chart.js"></script> <div class="region" id="chartRegion-##__REGION-ID__##"><h2 class="region-title">##__REGION-NAME__##</h2>##__DATA__##</div> <script type="text/javascript"> Summit.Chart.initialiseRegion("##__REGION-ID__##"); </script>';
+insert into template select -122, null, 'IDE - Behaviour of the region form', 'org.awiki.kamikaze.summit.dto.render.FieldDto (IDE only)', '<div id="summit-ide-region-types" hidden>##__DATA__##</div> <script type="text/javascript" src="##__CONTEXTPATH__##/js/summit-ide-region.js"></script>';
+
 -- ID, TEMPLATE_ID, NAME
 insert into page (select -10, id, 'Summit - Internal Edit - Page' from template where id = -100);
 
