@@ -48,6 +48,8 @@ java -jar target/summit-sb-*.jar     # run; expects postgres summit/summit_dev@l
 - A schema, code table or template change goes into the install file AND a re-runnable delta.
   Upgrading a fresh database must change nothing (t_120 compares dumps).
 - All summitdev SQL files are re-runnable (delete-their-own-rows-then-insert).
+- An upgrade does not load new demo pages. Before running `testing/verify` on an upgraded database, load `test_form_dml.sql` (re-runnable), or
+  t_133, t_142, t_150, t_151 and t_220 fail.
 - Reload a metadata file into the running DB: `PGPASSWORD=summit_dev psql -h localhost -U summit -d summit -v ON_ERROR_STOP=1 -q -f <file.sql>`.
 - Restart dance: `pkill -f "summit-sb-.*jar"` (exit 144 is normal), wait for
   8080 to free, then start the new jar — if the old JVM still holds 8080 the
