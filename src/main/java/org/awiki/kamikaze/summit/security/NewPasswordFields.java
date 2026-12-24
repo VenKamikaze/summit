@@ -56,6 +56,10 @@ public class NewPasswordFields
     findFields(page).forEach(field -> parameterMap.remove(field.getName()));
   }
 
+  public static boolean isNewPassword(final FieldDto field) {
+    return field.getTemplate() != null && field.getTemplate().getId() == TEMPLATE_ID;
+  }
+
   private static String findError(final String password) {
     if(StringUtils.isEmpty(password)) {
       return null;
@@ -70,7 +74,7 @@ public class NewPasswordFields
   private static List<FieldDto> findFields(final PageDto page) {
     final List<FieldDto> fields = new ArrayList<>();
     page.getPageRegions().stream().flatMap(pageRegion -> pageRegion.getRegionDto().getRegionFields().stream()).map(regionField -> regionField.getField())
-        .filter(field -> field.getTemplate() != null && field.getTemplate().getId() == TEMPLATE_ID)
+        .filter(NewPasswordFields::isNewPassword)
         .filter(field -> fields.stream().noneMatch(other -> other.getName().equals(field.getName())))
         .forEach(fields::add);
     return fields;

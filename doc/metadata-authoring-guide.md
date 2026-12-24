@@ -720,6 +720,9 @@ EOF
   copied page another page, asks for, because they share it or a region, gets that as its own setting: a copy is never open to more people. If that takes
   several roles, it gets a role that nobody has. Users are not copied or exported: create them, or nobody can log in. An export from
   before these settings existed is imported as public. Deleting an application deletes its users.
+- A delete can open what stays: a public page that shares a region with a protected one no longer needs what that one asked for. The delete
+  pages say what becomes open before you confirm, plain **Delete** refuses, and the psql functions raise a notice.
+  `summit_ide_delete_opens('page', <page id>, <application id>)` lists it.
 - Templates of your own are included in an export, and created on import unless an equal one
   exists. Copies use the same templates. Deleting never deletes templates. An import never
   adds below a standard template (-1..-1999), and refuses templates that nothing in it uses.

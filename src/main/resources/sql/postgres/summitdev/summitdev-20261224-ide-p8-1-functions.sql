@@ -505,9 +505,22 @@ $fn$;
 
 -- Takes the page out of the application, and deletes it if no other application has it, with
 -- what only it uses: summit_ide_run_delete is in summitdev-20261224-ide-p9-lifecycle.sql.
+-- Delete on the forms asks without saying what becomes open to more people; Delete with contents (p9) does.
+create or replace function summit_ide_assert_nothing_opens(p_kind text, p_id bigint, p_parent_id bigint) returns void
+language plpgsql as $fn$
+declare
+  v_warning text := summit_ide_delete_warning(p_kind, p_id, p_parent_id);
+begin
+  if v_warning is not null then
+    raise exception 'Nothing was deleted. % To delete it all the same, choose Delete with contents.', v_warning;
+  end if;
+end
+$fn$;
+
 create or replace function summit_ide_delete_page(p_id text, p_application_id text) returns void
 language plpgsql as $fn$
 begin
+  perform summit_ide_assert_nothing_opens('page', id, application_id) from summit_ide_page(p_id, p_application_id);
   perform summit_ide_run_delete('page', id, application_id) from summit_ide_page(p_id, p_application_id);
 end
 $fn$;
@@ -612,6 +625,7 @@ $fn$;
 create or replace function summit_ide_delete_region(p_id text, p_page_id text) returns void
 language plpgsql as $fn$
 begin
+  perform summit_ide_assert_nothing_opens('region', id, page_id) from summit_ide_region(p_id, p_page_id);
   perform summit_ide_run_delete('region', id, page_id) from summit_ide_region(p_id, p_page_id);
 end
 $fn$;

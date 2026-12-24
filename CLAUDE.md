@@ -266,7 +266,8 @@ protected application like everyone else.
   hash per application; user, roles and active flag are read again for each request. `LoginThrottle` is in memory;
   `KnownBrowser` is the cookie that gives a browser with an earlier login attempts of its own.
 - Copy and export (p9) must not open anything: `summit_ide_needed_access` there and `summit_ide_page_access` have to agree with `AppAccess`.
-  Users are never copied or exported.
+  Users are never copied or exported. `summit_ide_delete_opens` says what a delete opens to more people; it has the same rules once more.
+- Passwords (-71 and -32000) are blank for branches and left out of redirects: both make URLs.
 - `NewPasswordFields`: the submitted value of a field with template -32000 is replaced by its bcrypt hash before any
   validation or SQL sees it, and removed afterwards. A check constraint refuses anything else in PASSWORD_HASH.
 - `AppUser.currentName()` is `:APP_USER`. All binds must go through `BindVarService` for it to be reserved.
