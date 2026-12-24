@@ -2,10 +2,12 @@ package org.awiki.kamikaze.summit.dto.render;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -14,6 +16,7 @@ import jakarta.persistence.Transient;
 import org.apache.commons.collections4.CollectionUtils;
 import org.awiki.kamikaze.summit.service.PageProcessingService;
 import org.awiki.kamikaze.summit.service.formatter.FormatEnums;
+import org.awiki.kamikaze.summit.util.StringUtils;
 
 public class PageDto implements PageItem<String> {
   
@@ -26,6 +29,9 @@ public class PageDto implements PageItem<String> {
   //changed definition
   private String                  name;
   private TemplateDto             template;
+
+  // Application name, navigation and breadcrumb: they depend on the application the page is shown in.
+  private Map<String, String>     shellVariables   = Collections.emptyMap();
   
   public Long getId() {
     return id;
@@ -48,6 +54,10 @@ public class PageDto implements PageItem<String> {
     this.template = template;
   }
   
+  public void setShellVariables(final Map<String, String> shellVariables) {
+    this.shellVariables = shellVariables;
+  }
+
   public Set<PageRegionDto> getPageRegions() {
     return pageRegions;
   }
@@ -130,7 +140,10 @@ public class PageDto implements PageItem<String> {
   @Override
   public Map<String, String> getCustomReplacementVariables()
   {
-    return new TreeMap<String, String>() {{ put(FormatEnums.REPLACEMENT_PAGE_ID_VARIABLE.toString(), getId().toString()); }};
+    final Map<String, String> result = new TreeMap<>(shellVariables);
+    result.put(FormatEnums.REPLACEMENT_PAGE_ID_VARIABLE.toString(), getId().toString());
+    result.put(FormatEnums.REPLACEMENT_PAGE_NAME_VARIABLE.toString(), StringUtils.escapeDataForTemplate(Objects.toString(getName(), "")));
+    return result;
   }
   
   @Override

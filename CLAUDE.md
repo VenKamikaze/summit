@@ -56,10 +56,15 @@ PAGE_PROCESSING_SOURCE), TEMPLATE (HTML with `##__VAR__##` substitution variable
 hierarchical via parent_id), LABEL + FIELD_LABEL, PAGE_PROCESSING (+_SOURCE,
 +_SOURCE_SELECT, +_CONDITIONAL, and a SUCCESS_MESSAGE column since 2026-07-11),
 CONDITIONAL, FIELD_CONDITIONAL, VALIDATION + VALIDATION_CONDITIONAL (since
-2026-07-11), and CODE_* lookup tables. Sequences exist for
+2026-07-11), NAVIGATION_ENTRY and PAGE_BREADCRUMB (since 2026-12-24, see the authoring guide §6),
+and CODE_* lookup tables. Sequences exist for
 application/page/region/field (+ spare_seq), for the link/child tables (source,
 application_page, page_region, region_field, ... — added 2026-07-02), and for
 the validation tables.
+
+Styles: `static/styles/` (tokens in theme.css, imported by main/form/table.css).
+Navigation and breadcrumb rows go with their page through a deferred trigger, not a foreign
+key, so reloading a page file (delete + insert in one transaction) keeps them.
 
 Conventions (`.junie/guidelines.md`): hand-authored metadata IDs live in
 -40000..-20000 (IDE app itself is -20000; its pages use blocks: -21000 list,
@@ -140,7 +145,9 @@ report row-link -50.
 - Internal replacement variables in templates: `##__DATA__##` (child content),
   `##__REGION-ID__##`, `##__PAGE-ID__##`, `##__ID__##`, `##__NAME__##`,
   `##__CONTEXTPATH__##`, `##__APIPATH__##` (globals from application.yaml),
-  `##__CSRF__##` (hidden input via CsrfTokenProvider). See
+  `##__CSRF__##` (hidden input via CsrfTokenProvider), and the page shell set by
+  `NavigationServiceImpl`/`PageDto`/`RegionDto` (page, region and application name,
+  navigation, breadcrumb; already escaped). See
   `doc/InternalReplacementVariables.txt`.
 
 ## Data vs. authored content

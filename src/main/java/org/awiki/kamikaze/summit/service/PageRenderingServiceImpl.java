@@ -66,6 +66,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private ValidationService validationService;
   private ErrorDescriber errorDescriber;
   private TransactionTemplate transaction;
+  private NavigationService navigationService;
 
   
   @Autowired
@@ -108,6 +109,11 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     this.validationService = validationService;
   }
 
+  @Autowired
+  public void setNavigationService(NavigationService navigationService) {
+    this.navigationService = navigationService;
+  }
+
 
   @Autowired
   public void setErrorDescriber(ErrorDescriber errorDescriber) {
@@ -142,6 +148,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       throw pageNotFound(applicationId, pageId);
     }
     PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    pageDto.setShellVariables(navigationService.getShellVariables(appPage.getApplication(), pageDto, parameterMap));
     return substituteNotification(renderPageItems(pageDto, parameterMap), notificationMessages, isError);
   }
 
@@ -281,6 +288,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private void processRegionsForRender(final PageDto pageDto, final Map<String, PageProcessingSourceSelectDto> fieldsToPopulate, final MultiValueMap<String, String> parameterMap)  {
     for(PageRegionDto pageRegionDto : pageDto.getPageRegions() ) {
       RegionDto regionDto = pageRegionDto.getRegionDto();
+      regionDto.setTitleRepeatsPage(StringUtils.equalsIgnoreCase(regionDto.getName(), pageDto.getName()));
       try {
         processRegionForRender(regionDto, fieldsToPopulate, parameterMap);
       }

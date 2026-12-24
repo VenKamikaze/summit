@@ -393,6 +393,47 @@ create table VALIDATION_CONDITIONAL
   CONDITIONAL_ID bigint not null references CONDITIONAL(ID)
 );
 
+-- Navigation of an application. An entry links to a page (without parameters) or
+-- a URL, or neither if it only groups its children. An application without entries
+-- lists its pages that need no parameters.
+create table NAVIGATION_ENTRY
+(
+  ID bigint primary key,
+  APPLICATION_ID bigint not null references APPLICATION(ID) on delete cascade,
+  PARENT_ID bigint references NAVIGATION_ENTRY(ID) on delete cascade,
+  NAVIGATION_NUM bigint not null,
+  LABEL character varying(200) not null,
+  PAGE_ID bigint, -- PAGE(ID), see summit_delete_page_links
+  URL character varying(4000)
+);
+
+-- Where a page sits in its application. SOURCE is a query returning one row: the
+-- label of this page, then the parameters of the parent page (column name = parameter
+-- name). Its binds are the parameters of this page, always VARCHAR, null if not passed.
+create table PAGE_BREADCRUMB
+(
+  ID bigint primary key,
+  PAGE_ID bigint not null unique, -- PAGE(ID), see summit_delete_page_links
+  PARENT_PAGE_ID bigint,
+  SOURCE text
+);
+
+-- Deletes the navigation entries and breadcrumb of a deleted page. It runs at the end of
+-- the transaction and only if the page is still gone: metadata files delete and re-insert
+-- their pages, which must not lose rows that other files own. A foreign key cannot do that.
+create or replace function summit_delete_page_links() returns trigger as $$
+begin
+  if not exists (select 1 from page where id = old.id) then
+    delete from navigation_entry where page_id = old.id;
+    delete from page_breadcrumb where page_id = old.id;
+    update page_breadcrumb set parent_page_id = null where parent_page_id = old.id;
+  end if;
+  return null;
+end $$ language plpgsql;
+
+create constraint trigger page_delete_links after delete on PAGE
+  deferrable initially deferred for each row execute function summit_delete_page_links();
+
 create sequence application_seq start 1;
 create sequence page_seq start 1;
 create sequence region_seq start 1;
@@ -414,5 +455,9 @@ create sequence field_label_seq start 1;
 -- Validation sequences (added 2026-07-11).
 create sequence validation_seq start 1;
 create sequence validation_conditional_seq start 1;
+
+-- Navigation sequences (added 2026-12-24).
+create sequence navigation_entry_seq start 1;
+create sequence page_breadcrumb_seq start 1;
 
 --GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO summit;

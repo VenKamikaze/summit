@@ -14,6 +14,7 @@ tables:
 
 ```
 APPLICATION
+  ├─ NAVIGATION_ENTRY (navigation_num, parent_id, label, page_id or url)
   └─ APPLICATION_PAGE (page_num)
        └─ PAGE (template_id)
             ├─ PAGE_REGION (region_num)
@@ -28,6 +29,7 @@ APPLICATION
             │    ├─ PAGE_PROCESSING_SOURCE ─ SOURCE (source_type_code)
             │    ├─ PAGE_PROCESSING_SOURCE_SELECT (field_index → field_name)
             │    └─ PAGE_PROCESSING_CONDITIONAL ─ CONDITIONAL (gate)
+            ├─ PAGE_BREADCRUMB (parent_page_id, source: label + parameters of the parent page)
             └─ VALIDATION (validation_num, validation_type_code, field_name, error_message)
                  └─ VALIDATION_CONDITIONAL ─ CONDITIONAL (gate)
 ```
@@ -56,7 +58,8 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 
 | id    | template                                   |
 |-------|--------------------------------------------|
-| -100  | standard page                              |
+| -100  | standard page, navigation across the top   |
+| -105  | standard page, navigation down the left    |
 | -200  | report region (interactive, AJAX table)    |
 | -103  | form region                                |
 | -50   | report row-link field                      |
@@ -387,6 +390,58 @@ starts with a word character.
   `document.getElementById(''-25020'').value`.
 - Child pages derive parent ids by joining up from the row id rather than
   passing extra params (keeps render sources single-bind, §5.2).
+
+### 6.1 Navigation
+
+Page templates -100 and -105 show the application's navigation. Without any
+setup it lists the application's pages that can be opened without parameters, in
+`page_num` order: pages without RENDER_PG1 processing whose region sources have
+no binds. To choose the entries yourself, insert `NAVIGATION_ENTRY` rows; one row
+replaces the whole default list.
+
+```sql
+insert into navigation_entry (id, application_id, parent_id, navigation_num, label, page_id, url) values
+  (-25060, -25000, null,   10, 'Widgets',   -25001, null),              -- a page of this application
+  (-25061, -25000, null,   20, 'Reports',   null,   null),              -- a heading for its children
+  (-25062, -25000, -25061, 10, 'Late ones', null,   '/run/-25000/-25002?status=late'); -- relative to the context path
+```
+
+The entry of the current page is highlighted. On a page without an entry it is the
+closest page above it in the breadcrumb.
+
+### 6.2 Breadcrumb
+
+A `PAGE_BREADCRUMB` row names the page above and has a query that returns one row:
+this page's own label, then the parameters the page above needs (column name =
+parameter name, quoted if it has capitals). The renderer runs the page above's
+query with those parameters, and so on up to a page without a row or a parent.
+
+```sql
+-- Widget form (id:<id>, or id:0,shopId:<id> to create) below the widgets report (shopId:<id>)
+insert into page_breadcrumb (id, page_id, parent_page_id, source) values (-25060, -25020, -25001,
+  'select coalesce(w.name, ''New widget''), coalesce(CAST(w.shop_id as VARCHAR), :shopId) as "shopId" from (select 1) one left join widget w on CAST(w.id as VARCHAR) = :id');
+```
+
+- Binds are the page's parameters, always VARCHAR. One that was not passed is null, not
+  an error. The bind scraper is not involved, so `''` after a bind is fine here.
+- Return a row in create mode too (the `(select 1) one left join` above). Without
+  one the trail stops at this page.
+- An error in the query is logged, and the page renders with the trail found so far.
+
+Deleting a page also deletes its navigation entries and breadcrumb. A file that deletes
+and re-inserts its page in one transaction keeps them, so these rows can live in any
+file. Deleting an application does delete its navigation: put the entries in the file that
+owns the application if that file deletes it.
+
+### 6.3 Look and feel
+
+The styles are plain CSS in `static/styles`. Colours, fonts and spacing are custom
+properties in `theme.css`; its header shows how an application overrides them from its
+own page template. Submit buttons (-80) look primary and JavaScript buttons (-81)
+secondary, but a button named Create... is primary and Delete... or Remove...
+destructive. In a template of your own, the classes `summit-button-primary`,
+`-secondary` and `-danger` choose explicitly. A textarea is monospace if its field
+name contains source, sql, html or script.
 
 ## 7. Loading and verifying
 
