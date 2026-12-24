@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +22,7 @@ import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.dto.render.PageRegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionFieldDto;
-import org.awiki.kamikaze.summit.dto.render.ValidationDto;
+import org.awiki.kamikaze.summit.exception.BadRequestException;
 import org.awiki.kamikaze.summit.exception.ErrorDescriber;
 import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
@@ -163,8 +164,14 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     }
     PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
     setFieldErrors(pageDto, parameterMap.getFirst(FieldService.FIELD_SUBMITTED_FORM_NAME), fieldErrors);
+    if(! isError) { // otherwise this shows a refused submit again, possibly because of that very value
+      final Collection<String> invalidNumbers = findInvalidNumbers(pageDto, parameterMap).values();
+      if(! invalidNumbers.isEmpty()) {
+        throw new BadRequestException(StringUtils.join(invalidNumbers, " "));
+      }
+    }
     pageDto.setShellVariables(navigationService.getShellVariables(appPage.getApplication(), pageDto, parameterMap));
-    return substituteNotification(renderPageItems(pageDto, parameterMap), notificationMessages, isError);
+    return substituteNotification(renderPageItems(pageDto, parameterMap, isError), notificationMessages, isError);
   }
 
   /** Marks the fields of the submitted form only: other forms on the page can have fields of the same name. */
@@ -209,11 +216,12 @@ public class PageRenderingServiceImpl implements PageRenderingService {
    * @param pageDto
    * @return
    */
-  private String renderPageItems(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
+  private String renderPageItems(final PageDto pageDto, final MultiValueMap<String, String> parameterMap, final boolean isError) {
     // Get the collection of pageItems in each region
     //Map<String, List<PageItem<?>>> regionPageItems = processRegionsForRender(pageDto);
     long start = System.nanoTime();
-    Map<String, PageProcessingSourceSelectDto> fieldsToPopulate = processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(), parameterMap, new ArrayList<>());
+    Map<String, PageProcessingSourceSelectDto> fieldsToPopulate = processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(),
+            isError ? parameterMap : withNullForMissing(parameterMap), new ArrayList<>());
     long end = System.nanoTime();
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageRenderSource took: " + (end - start) / 1000000 + "ms");
     
@@ -265,6 +273,26 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     return templateBody;
   }
   */
+  /**
+   * A page opened without one of its parameters renders as if the parameter were null (e.g. a
+   * blank form), as in its region sources. On a submit a missing bind stays an error, also when a
+   * refused one is shown again: the form lacks that field, and a blank form would pass for it.
+   */
+  private static MultiValueMap<String, String> withNullForMissing(final MultiValueMap<String, String> parameterMap) {
+    return new LinkedMultiValueMap<>(parameterMap) {
+      @Override
+      public boolean containsKey(final Object key) {
+        return true;
+      }
+
+      @Override
+      public List<String> get(final Object key) {
+        final List<String> values = super.get(key);
+        return values == null ? Collections.singletonList(null) : values;
+      }
+    };
+  }
+
   // Map of REGION_POSITION_X to List<String (rendered content)> 
   
   /**
@@ -448,11 +476,14 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     submittedFormParams.set(REQUEST, submitAction); // set, not add: a submitted REQUEST parameter must never win. Set it even if it's empty, so we don't get null pointers if :REQUEST is used in a source statement.
 
     try {
-      final List<ValidationDto> failedValidations = validationService.validate(pageDto.getValidations(), submittedFormParams);
-      if(! failedValidations.isEmpty()) {
-        final PageSubmitResult result = new PageSubmitResult();
-        failedValidations.forEach(failed -> result.addError(failed.getErrorMessage(), failed.getFieldName()));
-        return result; // no processing, no branch: the controller re-renders the page with the errors.
+      final PageSubmitResult refused = new PageSubmitResult();
+      findInvalidNumbers(pageDto, submittedFormParams).forEach((fieldName, message) -> refused.addError(message, fieldName));
+      if(! refused.hasErrors()) { // the page's own validations may cast these values to numbers
+        validationService.validate(pageDto.getValidations(), submittedFormParams)
+            .forEach(failed -> refused.addError(failed.getErrorMessage(), failed.getFieldName()));
+      }
+      if(refused.hasErrors()) {
+        return refused; // no processing, no branch: the controller re-renders the page with the errors.
       }
 
       final MultiValueMap<String, String> pageState = new LinkedMultiValueMap<>(submittedFormParams);
@@ -479,6 +510,12 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         }
       }
     }
+  }
+
+  private Map<String, String> findInvalidNumbers(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
+    final Map<String, String> messages = new LinkedHashMap<>();
+    pageDto.getPageRegions().forEach(pageRegion -> messages.putAll(fieldService.findInvalidNumbers(pageRegion.getRegionDto(), parameterMap)));
+    return messages;
   }
 
   private PageSubmitResult runPostProcessings(final PageDto pageDto, final MultiValueMap<String, String> pageState) {

@@ -5,7 +5,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -27,7 +27,7 @@ public class BindVarServiceImpl implements BindVarService
   //  https://stackoverflow.com/questions/2309970/named-parameters-in-jdbc for regex
   static Pattern bindParameters = Pattern.compile("(?!\\B'[^']*):(\\w+)(?![^']*'\\B)", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
 
-  // Skips quoted text (only then group 1 is null) and :: casts, as Spring does when it substitutes the binds.
+  // Matches quoted text without a group, to skip it. Leaves out :: casts, as Spring does when it substitutes the binds.
   private static final Pattern sqlBindParameters = Pattern.compile("'[^']*'|(?<!:):(\\w+)");
 
   @Autowired
@@ -35,15 +35,17 @@ public class BindVarServiceImpl implements BindVarService
     this.mapper = mapper;
   }
 
+  private static List<String> findBindNames(final String sql) {
+    return sqlBindParameters.matcher(sql).results().map(match -> match.group(1)).filter(Objects::nonNull).collect(Collectors.toList());
+  }
+
   @Override
   public List<BindVar> createBindVarsFromFields(String regionQuery, final Map<String, PageItem<String>> fields) {
-    final Matcher m = sqlBindParameters.matcher(regionQuery);
-    
     Map<String, PageItem<String>> fieldsForBinding = new HashMap<String, PageItem<String>>();
     
-    while(m.find()) {
-      if (fields.containsKey(m.group(1))) {
-        fieldsForBinding.put(m.group(1), fields.get(m.group(1)));
+    for(final String name : findBindNames(regionQuery)) {
+      if (fields.containsKey(name)) {
+        fieldsForBinding.put(name, fields.get(name));
       }
     }
     
@@ -52,13 +54,11 @@ public class BindVarServiceImpl implements BindVarService
 
   @Override
   public List<BindVar> createVarcharBindVarsFromParameterMap(String regionQuery, final MultiValueMap<String, String> parameterMap) {
-    final Matcher m = sqlBindParameters.matcher(regionQuery);
-    
     final List<BindVar> bindVars = new ArrayList<>(parameterMap.size());
     
-    while(m.find()) {
-      if (parameterMap.containsKey(m.group(1))) {
-        bindVars.add(new BindVar(parameterMap.get(m.group(1)).get(0), java.sql.Types.VARCHAR, m.group(1))); // TODO FIXME: work with multiple values!
+    for(final String name : findBindNames(regionQuery)) {
+      if (parameterMap.containsKey(name)) {
+        bindVars.add(new BindVar(parameterMap.get(name).get(0), java.sql.Types.VARCHAR, name)); // TODO FIXME: work with multiple values!
       }
     }
     

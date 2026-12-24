@@ -14,6 +14,7 @@ import org.awiki.kamikaze.summit.dto.render.PageDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.PageRegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionDto;
+import org.awiki.kamikaze.summit.exception.BadRequestException;
 import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.mapper.PageMapper;
@@ -93,7 +94,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   public SourceProcessorResultTable filterPage(long applicationId, long pageId, final String filterType,
       final String searchText, long page, long rowsPerPage, boolean getTotalCount,
       final MultiValueMap<String, String> parameterMap) {
-    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), filterType != null ? filterType.toUpperCase() : null, null,
+    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), filterType, null,
           searchText, page, rowsPerPage, getTotalCount, parameterMap);
   }
 
@@ -101,7 +102,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   public SourceProcessorResultTable filterPageByColumn(long applicationId, long pageId, final String filterType,
       final String columnName, final String searchText, long page, long rowsPerPage, boolean getTotalCount,
       final MultiValueMap<String, String> parameterMap) {
-    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), filterType != null ? filterType.toUpperCase() : null, columnName,
+    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), filterType, columnName,
           searchText, page, rowsPerPage, getTotalCount, parameterMap);
   }
 
@@ -109,7 +110,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   public SourceProcessorResultTable filterRegion(long regionId, final String filterType, final String searchText,
       long page, long rowsPerPage, boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
     RegionDto region = getReportRegion(regionId);
-    return filterQueryOnRegion(region, filterType != null ? filterType.toUpperCase() : null, null, searchText, page,
+    return filterQueryOnRegion(region, filterType, null, searchText, page,
         rowsPerPage, getTotalCount, parameterMap);
   }
 
@@ -118,7 +119,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
       final String columnName, final String searchText, long page, long rowsPerPage, boolean getTotalCount,
       final MultiValueMap<String, String> parameterMap) {
     RegionDto region = getReportRegion(regionId);
-    return filterQueryOnRegion(region, filterType != null ? filterType.toUpperCase() : null, columnName, searchText,
+    return filterQueryOnRegion(region, filterType, columnName, searchText,
         page, rowsPerPage, getTotalCount, parameterMap);
   }
 
@@ -160,6 +161,12 @@ public class PageFilteringServiceImpl implements PageFilteringService {
     String source = null;
     try {
       source = regionDto.getReportSource();
+      FilterTypeEnum.parse(filterType); // reject an unknown one even if there is nothing to search for
+
+      final Collection<String> invalidNumbers = fieldService.findInvalidNumbers(regionDto, parameterMap).values();
+      if (! invalidNumbers.isEmpty()) {
+        throw new BadRequestException(StringUtils.join(invalidNumbers, " "));
+      }
 
       // TODO passing empty map here -- decide if we want to process associated fields
       // first, or expect that we pass them in as form data?
@@ -187,6 +194,9 @@ public class PageFilteringServiceImpl implements PageFilteringService {
 
       resultTable.setTemplateDto(regionDto.getTemplateDto());
       return resultTable;
+    }
+    catch (BadRequestException e) {
+      throw e;
     }
     catch (RuntimeException e) {
       throw new PageItemException("region", regionDto.getId(), regionDto.getName(), source, e);

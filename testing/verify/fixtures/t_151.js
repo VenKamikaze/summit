@@ -45,7 +45,6 @@ const eq = (name, expected, actual) => check(name, JSON.stringify(expected) === 
     return [e.starts_at.value, document.querySelector('[type=checkbox][name=is_active]').checked, document.querySelector('[name=priority]:checked').value];
   }));
   if (shots) {
-    await page.fill('[name=title]', '');
     for (const [name, width, scheme] of [['light', 1200, 'light'], ['dark', 1200, 'dark'], ['phone', 390, 'light']]) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: scheme });

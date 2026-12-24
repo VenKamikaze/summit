@@ -7,7 +7,6 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -142,7 +141,7 @@ public class PageDto implements PageItem<String> {
   {
     final Map<String, String> result = new TreeMap<>(shellVariables);
     result.put(FormatEnums.REPLACEMENT_PAGE_ID_VARIABLE.toString(), getId().toString());
-    result.put(FormatEnums.REPLACEMENT_PAGE_NAME_VARIABLE.toString(), StringUtils.escapeDataForTemplate(Objects.toString(getName(), "")));
+    result.put(FormatEnums.REPLACEMENT_PAGE_NAME_VARIABLE.toString(), StringUtils.escapeDataForTemplate(StringUtils.nameOrId(getName(), "Page", getId())));
     return result;
   }
   

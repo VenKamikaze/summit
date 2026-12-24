@@ -47,7 +47,12 @@ label.label_mandatory::after {
   font: inherit;
 }
 
-.field > input[type="number"] {
+.field > :is(input, textarea)::placeholder {
+  color: var(--summit-muted);
+  opacity: 1;
+}
+
+.field > :is(input[type="number"], input[type="date"], input[type="datetime-local"]) {
   max-width: 14rem;
 }
 
@@ -154,7 +159,7 @@ label.label_mandatory::after {
   .field > input,
   .field > select,
   .field > textarea,
-  .field > input[type="number"] {
+  .field > :is(input[type="number"], input[type="date"], input[type="datetime-local"]) {
     max-width: none;
   }
 }

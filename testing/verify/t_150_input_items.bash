@@ -116,6 +116,11 @@ assert_contains "submitted radio button" 'checked="checked" value="1" /> High'
 assert_contains "submitted option" '<option selected="selected" value="tools">'
 assert_not_contains "password is not shown" 'secret'
 
+echo "A value of the wrong type marks its field"
+POST_WITH=http_post_form_body post Update "${ID}" "price=twelve"
+assert_contains "error next to the field" '<div class="fielderror" id="-30214-error">Decimal number must be a number.</div>'
+assert_contains "the value is kept, in a text input" 'type="text" name="price" id="-30214" value="twelve"'
+
 echo "Checked checkboxes submit both values, and the first counts"
 http_get "${FORM}?id=${ID}"
 http_post_form "${FORM}" "__SUMMIT_FORM_ID__=form--30210" "id=${ID}" "title=ZZ Verify" "notes=" "quantity=" "price=" "due_date=" "starts_at=" \
