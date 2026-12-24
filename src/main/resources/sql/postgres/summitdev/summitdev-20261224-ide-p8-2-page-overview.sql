@@ -7,23 +7,22 @@
 
 START TRANSACTION;
 
--- Opening a page fails if a parameter of its render processing is missing, so these get
--- a 0: by convention the id of no row, for which a form is empty. The address is relative
--- to this page, because a queried value has no access to the context path.
+-- A form that is opened without its parameters (null) is empty, for a new record. The address is
+-- relative to this page, because a queried value has no access to the context path.
 drop function if exists summit_ide_page_overview(text);
 create or replace function summit_ide_page_overview(p_id text, p_application_id text)
 returns table (id bigint, application_id bigint, run_url text, info text)
 language sql stable as $fn$
   select p.id, ap.application_id,
-         '../' || ap.application_id || '/' || p.id || coalesce('?' || b.parameters, ''),
+         '../' || ap.application_id || '/' || p.id,
          concat_ws(' ', 'Page', ap.page_num, 'of ' || coalesce(a.name, 'application ' || a.application_num) || ', id', p.id::text || '.',
-                   'Run page opens it with ' || replace(b.parameters, '&', ', ') || '.',
+                   'Run page opens it without ' || b.parameters || ', as for a new record.',
                    (select 'Also ' || string_agg('page ' || o.page_num || ' of ' || coalesce(oa.name, 'application ' || oa.application_num), ', ' order by o.id) || '.'
                       from application_page o join application oa on oa.id = o.application_id where o.page_id = p.id and o.id <> ap.id))
     from page p
     join application_page ap on ap.page_id = p.id
     join application a on a.id = ap.application_id
-    left join lateral (select string_agg(distinct bind || '=0', '&') as parameters
+    left join lateral (select string_agg(distinct bind, ', ') as parameters
                          from page_processing pp
                          join page_processing_source pps on pps.page_processing_id = pp.id
                          join source s on s.id = pps.source_id, unnest(summit_ide_sql_binds(s.source)) bind
@@ -112,9 +111,9 @@ insert into source (id, source) values
   (-28001, 'location.href=''##__CONTEXTPATH__##/run/-20000/-20102?pageParams=id:'' + document.getElementById(''-28000'').value + '',applicationId:'' + document.getElementById(''-28001'').value;'),
   (-28002, 'select id, application_id, run_url, info from summit_ide_page_overview(:id, :applicationId)'),
   (-28003, 'select r.id as _id, pr.region_num as "Order", r.name as "Region", r.code_region_type as "Type", (select count(*) from region_field rf where rf.region_id = r.id) as "Fields" from page_region pr join region r on r.id = pr.region_id where pr.page_id = :id order by pr.region_num, pr.id'),
-  (-28004, 'select ''-23100?pageParams=pageId:'' || :id || '',id:'''),
+  (-28004, 'select concat(''-23100?pageParams=pageId:'', CAST(:id as VARCHAR), '',applicationId:'', CAST(:applicationId as VARCHAR), '',id:'')'),
   (-28005, 'What the page shows, from top to bottom: reports and forms. Open a region to add fields and buttons to it.'),
-  (-28006, 'location.href=''##__CONTEXTPATH__##/run/-20000/-23100?pageParams=id:0,pageId:'' + document.getElementById(''-28006'').value;'),
+  (-28006, 'location.href=''##__CONTEXTPATH__##/run/-20000/-23100?pageParams=id:0,pageId:'' + document.getElementById(''-28006'').value + '',applicationId:'' + document.getElementById(''-28001'').value;'),
   (-28007, 'select id as _id, runs as "Runs", num as "Order", does as "Does", button as "When button", source as "Source", message as "Success message" from summit_ide_processing_list(CAST(:id as BIGINT)) order by point, num, id'),
   (-28008, '##__CONTEXTPATH__##/run/-20000/-28100?pageParams=id:'),
   (-28009, 'What the page does: load a row into a form when it opens, change data when a button is pressed, and then go to another page.'),
@@ -153,6 +152,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-28004, -81, 'Run page', 'static', 'SUBMIT', 'static'),
   (-28005, -81, 'Page settings', 'static', 'SUBMIT', 'static'),
   (-28006, -60, 'id', 'static', 'NUMBER', null),
+  (-28020, -60, 'applicationId', 'static', 'NUMBER', null),
   (-28007, -50, 'regions-sprt-link', 'static', 'TEXT', 'dml_selcel'),
   (-28008, -90, 'help_regions', 'static', 'TEXT', 'static'),
   (-28009, -81, 'Create region', 'static', 'SUBMIT', 'static'),
@@ -180,6 +180,7 @@ insert into region_field (id, region_id, field_id, field_num) values
   (-28019, -28000, -28019, 8),
   (-28006, -28001, -28006, 1),
   (-28007, -28001, -28007, 2),
+  (-28020, -28001, -28020, 5),
   (-28008, -28001, -28008, 3),
   (-28009, -28001, -28009, 4),
   (-28010, -28002, -28010, 1),

@@ -7,6 +7,8 @@ MapStruct. PostgreSQL is the primary database (Oracle aspirational).
 Base package: `org.awiki.kamikaze.summit`.
 
 Companion docs:
+- `doc/getting-started.md` — tutorial for the IDE. `testing/browser/b_091_getting_started.js` follows it step by
+  step, so an IDE label, button or flow that it uses changes in both.
 - `doc/metadata-authoring-guide.md` — cookbook for building pages/reports/forms
   in metadata SQL (patterns + gotcha checklist; READ THIS before writing page SQL).
 - `doc/ide-plan.md` — plan + progress for the in-progress "IDE" builder app, and
@@ -145,6 +147,8 @@ report row-link -50.
 - A submit's POST1 processings and branches share one transaction. On any error it is rolled back and the page
   re-renders (HTTP 200) with the submitted values and the error in the notification area. The message of a
   PL/pgSQL `RAISE EXCEPTION` is shown as is, so functions can use it to talk to the user.
+- `DevToolbar` adds a bar with links to the IDE to the pages of applications (before `</body>`; also on error pages) and an
+  "Edit this ..." link to errors, for those who may use the IDE (`IdeAccess.isDeveloper`), unless `summit.dev-toolbar=false`.
 - Rendering maps only the page itself: the mappers do not follow references to the application, or to other
   pages/regions sharing a region, field or source (`PageDto.applicationPages` etc. are empty).
 

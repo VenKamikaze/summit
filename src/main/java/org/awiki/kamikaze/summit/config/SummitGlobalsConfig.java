@@ -27,4 +27,7 @@ public class SummitGlobalsConfig
    * who may use the IDE get to see them: everyone with summit.ide.access=open, otherwise logged-in developers.
    */
   private Boolean showErrorDetails;
+
+  /** Whether those who may use the IDE get a bar with links to it on the pages of applications. */
+  private boolean devToolbar = true;
 }
