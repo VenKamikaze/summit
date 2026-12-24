@@ -29,6 +29,7 @@ public class PageRegion implements java.io.Serializable
   private Page   page;
   private Region region;
   private long    regionNum;
+  private String  width;
 
   public PageRegion()
   {
@@ -76,6 +77,18 @@ public class PageRegion implements java.io.Serializable
   public void setRegion(Region region)
   {
     this.region = region;
+  }
+
+  /** full (or null), half, third or twothirds, on a wide screen. */
+  @Column(name = "width", length = 10)
+  public String getWidth()
+  {
+    return this.width;
+  }
+
+  public void setWidth(String width)
+  {
+    this.width = width;
   }
 
   @Column(name = "region_num", nullable = false)

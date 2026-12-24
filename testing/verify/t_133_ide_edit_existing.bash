@@ -103,6 +103,12 @@ assert_eq "last result field removed" "" "$(edit processing "${LOAD}" "select_fi
 assert_eq "the other rows are kept, with their ids" "${BEFORE%,*}" "$(sql "${SELECTS}")"
 assert_eq "result field added again" "" "$(edit processing "${LOAD}" "select_fields=${FIELDS}")"
 
+snapshot before
+assert_eq "text region edited" "" "$(edit region -34200 "width=third")"
+snapshot after
+assert_eq "only its width changed" "> page_region |2" "$(changes | tail -1 | cut -c1-14)|$(changes | wc -l | tr -d ' ')"
+edit region -34200 "width=half" > /dev/null
+
 echo "Automatic numbers"
 REGION="$(region_of "${ORDER_FORM}")"
 new_row() { # <page> <field>=<value>... -> LANDED
@@ -117,12 +123,12 @@ new_field() { # <name> <template> <type> [<label>] [<condition>]
 new_field zz_help -90 TEXT
 assert_sql "field is the last one" "t" "select field_num = (select max(field_num) from region_field where region_id = ${REGION}) and field_num > 1 from region_field where field_id = ${LANDED}"
 HELP_FIELD="${LANDED}"
-new_row -23100 "pageId=${ORDER_FORM}" "name=ZZ Report" "region_num=" "template_id=auto" "code_region_position=body1" "code_region_type=Report" "source_type_code=auto" "source=select 1 as x"
+new_row -23100 "pageId=${ORDER_FORM}" "name=ZZ Report" "region_num=" "template_id=auto" "code_region_position=body1" "width=full" "content=" "chart_type=bar" "condition_type=none" "condition_source=" "code_region_type=Report" "source_type_code=auto" "source=select 1 as x"
 SECOND="${LANDED}"
 assert_sql "second region, with the template and source type of a report" "2|-200|dml_report" "select region_num, template_id, source_type_code from region r join page_region pr on pr.region_id = r.id where r.id = ${SECOND}"
 
 echo "Region type, template and source type fit"
-region() { http_post_form_body "/run/-20000/-23100" "__SUMMIT_FORM_ID__=form--23100" "id=0" "pageId=${ORDER_FORM}" "name=x" "region_num=" "template_id=$1" "code_region_position=body1" "code_region_type=$2" "source_type_code=$3" "source=$4" "Save=Save"; }
+region() { http_post_form_body "/run/-20000/-23100" "__SUMMIT_FORM_ID__=form--23100" "id=0" "pageId=${ORDER_FORM}" "name=x" "region_num=" "template_id=$1" "code_region_position=body1" "width=full" "content=" "chart_type=bar" "condition_type=none" "condition_source=" "code_region_type=$2" "source_type_code=$3" "source=$4" "Save=Save"; }
 region -200 Form auto ""
 assert_contains "form with the template of a report" "Region Template: a form needs a form template"
 region auto Report static "select 1 as x"

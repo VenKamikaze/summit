@@ -10,12 +10,12 @@ _lending_fixture_sql() {
 
 lending_fixture_remove() {
   local t
-  for t in navigation_entry validation field_conditional page_processing_conditional conditional page_processing_source_select \
+  for t in navigation_entry validation region_conditional field_conditional page_processing_conditional conditional page_processing_source_select \
            page_processing_source page_processing field_label label field_source application_page application page_region \
            region_source region_field page region source field; do
     echo "delete from ${t} where id between -17599 and -17500;"
   done | _lending_fixture_sql
-  sql "drop table if exists zz_lending" > /dev/null 2>&1
+  sql "drop table if exists zz_lending; drop sequence if exists zz_lending_ran" > /dev/null 2>&1
 }
 
 lending_fixture_load() {

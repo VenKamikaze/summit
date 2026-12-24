@@ -207,9 +207,14 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
 
 ## Bind variable rules (CRITICAL — wrong choice = runtime 500)
 
-- Report-region sources and FIELD conditional sources get binds from the region's
+- Report, text and chart region sources and FIELD conditional sources get binds from the region's
   FIELDS, typed by field_type_code: NUMBER → BigDecimal/NUMERIC, else VARCHAR;
   unpopulated field → SQL NULL of the same type. Compare numeric columns directly: `col = :bind`.
+- On a page that has a region with a condition, a submit without exactly one `__SUMMIT_FORM_ID__` of a form region
+  of the page is refused (`getSubmittedForm`).
+- REGION conditionals get the request parameters (submitted form on a submit), ALWAYS VARCHAR, missing →
+  NULL; never fields or RENDER_PG1 values. To protect data, a condition has to use :APP_USER. Evaluate them only through `RegionConditionService`, before anything
+  of the region runs: whatever serves data of a region (page, `/api/filter`, CSV, submit) must ask it first.
 - Page-processing sources (dml_selrow/dml_modify) and PAGE_PROCESSING conditionals
   get binds from the parameter map / submitted form — ALWAYS VARCHAR. Compare
   numeric columns with `CAST(col as VARCHAR) = :bind`; numeric DML values need
@@ -245,7 +250,8 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
   sibling `regionFields-<id>` div — keep that structure in new report templates.
 - Forms MUST contain a submit-type field whose name matches the intended
   :REQUEST action, or the POST is ignored (`determineSubmittedButton`).
-- Only report regions process their region source; a form region's is ignored.
+- Region types: Report, Form (its region source is ignored), Text (`REGION.CONTENT` with `{{column}}`s, -120), Chart
+  (`REGION.CHART_TYPE`, -121), both by `RegionContentService`; `PAGE_REGION.WIDTH` puts them next to each other (guide §4.1-4.4).
 - Report templates: every element id must end in `##__REGION-ID__##` (several reports share a page); the script
   is just a call to `Summit.Report.initialiseRegion`. Rows are only clickable if the region has a -50 field and
   the report an `id` column; those get the class `row-link`.
@@ -386,7 +392,8 @@ block -36000..-36199): order, labels, types and new fields at once (t_230). Fiel
 filter their report (b_110). `/run/<applicationId>` only redirects: to the first page of the
 navigation that the user can open, or to the login of a protected application. After a submit
 without a branch, values that the page loads differently after the processing than before it are loaded again instead of
-shown as submitted (t_231). A blank text field binds as NULL in a report source, elsewhere as `''`.
+shown as submitted (t_231). A blank text field binds as NULL in the source of a report,
+text or chart region, elsewhere as `''`.
 
 **2026-12-24**: creating tables (`summitdev-20261224-ide-p11-tables.sql`, block -31000..-31399): list
 (-31200), one table and adding a column (-31300), create from a description (-31000) or from spreadsheet

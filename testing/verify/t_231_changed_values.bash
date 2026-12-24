@@ -38,6 +38,31 @@ sql "insert into page_processing_source_select (id, page_processing_source_id, f
 submit 1
 assert_eq "what the processing returns into an item wins" "302 ${SUMMIT_URL}${FORM}?id=1&person=Ann&status=1&remark=typed" "${RESPONSE_CODE} ${REDIRECT_URL}"
 
+echo "A region that depends on the changed value"
+sql "delete from page_processing_source_select where id = -17505; update zz_lending set status = 'lent';
+     insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code, content) values
+       (-17503, -120, 'ZZ Thanks', 'body1', 'Text', 'static', '<p>Thank you</p>'), (-17504, -120, 'ZZ Reminder', 'body1', 'Text', 'dml_selrow', '<p>Bring it {{back}}</p>');
+     insert into page_region (id, page_id, region_id, region_num) values (-17503, -17501, -17503, 2), (-17504, -17501, -17504, 3);
+     insert into source (id, source) values (-17511, 'select 1 where :status = ''returned'''), (-17512, 'select 1 where :status = ''lent'''),
+       (-17513, 'select case nextval(''zz_lending_ran'') when 0 then null else ''back'' end as back');
+     insert into region_source (id, region_id, source_id) values (-17504, -17504, -17513);
+     insert into conditional (id, source_id, source_type_code, conditional_type_code) values (-17511, -17511, 'dml_selrow', 'EXISTS'), (-17512, -17512, 'dml_selrow', 'EXISTS');
+     insert into region_conditional (id, region_id, conditional_id) values (-17503, -17503, -17511), (-17504, -17504, -17512);
+     create sequence zz_lending_ran" > /dev/null
+http_get "${FORM}?id=1&status=lent"
+assert_contains "before" 'Bring it back'
+sql "alter sequence zz_lending_ran restart" > /dev/null
+http_post_form "${FORM}" "__SUMMIT_FORM_ID__=form--17501" "id=1" "person=Ann" "status=lent" "remark=typed" "Return=Return"
+assert_eq "its condition gets the new value" "302 ${SUMMIT_URL}${FORM}?id=1&person=Ann&status=returned&remark=typed" "${RESPONSE_CODE} ${REDIRECT_URL}"
+http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
+assert_contains "so it is shown" 'Thank you'
+assert_not_contains "and the other one is not" 'Bring it'
+assert_sql "nor did its query run, also not during the submit" "f" "select is_called from zz_lending_ran"
+http_post_form_body "${FORM}" "__SUMMIT_FORM_ID__=form--17504" "id=2" "status=lent" "Return=Return"
+assert_contains "a submit of a region without a form is refused" 'this form is not available'
+assert_sql "and changes nothing" "lent" "select status from zz_lending where id = 2"
+sql "delete from region_conditional where id in (-17503, -17504)" > /dev/null
+
 echo "After a refused submit"
 refused() { http_post_form_body "${FORM}" "__SUMMIT_FORM_ID__=form--17501" "id=$1" "person=Typed" "status=lent" "remark=too" "Return=Return"; }
 refused 99

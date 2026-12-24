@@ -67,12 +67,13 @@ public class NavigationServiceImpl implements NavigationService
       + " (select count(*) from application_page ap where ap.application_id = e.application_id and ap.page_id = e.page_id) as in_application"
       + " from navigation_entry e where e.application_id = :applicationId order by e.navigation_num, e.id";
 
-  // Pages with render processing expect a parameter (e.g. the id of the row to edit)
+  // Pages with render processing expect a parameter (e.g. the id of the row to edit). A region with a
+  // display condition does not count: it is not shown without its parameters.
   private static final String DEFAULT_ENTRIES_SQL = "select ap.page_id, p.name, r.source_type_code, s.source from application_page ap"
       + " join page p on p.id = ap.page_id"
       + " left join page_region pr on pr.page_id = p.id"
       + " left join region r on r.id = pr.region_id"
-      + " left join region_source rs on rs.region_id = r.id"
+      + " left join region_source rs on rs.region_id = r.id and not exists (select 1 from region_conditional rc where rc.region_id = r.id)"
       + " left join source s on s.id = rs.source_id"
       + " where ap.application_id = :applicationId"
       + " and not exists (select 1 from page_processing pp where pp.page_id = p.id and pp.processing_type_code = 'RENDER_PG1')"

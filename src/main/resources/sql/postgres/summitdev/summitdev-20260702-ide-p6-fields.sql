@@ -91,11 +91,11 @@ $fn$;
 -- Deletes (children first), both pages
 ---------------------------------------------------------------------------
 
-delete from field_conditional where id in (-24100, -24101, -24102);
+delete from field_conditional where id in (-24003, -24100, -24101, -24102);
 delete from page_processing_conditional where id in (-24100, -24101, -24102, -24103, -24104);
 delete from validation_conditional where id in (-24100, -24101);
 delete from validation where id in (-24100, -24101);
-delete from conditional where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107);
+delete from conditional where id in (-24003, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107);
 delete from page_processing_source_select where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24112, -24113, -24114, -24115, -24116, -24117, -24118, -24119);
 delete from page_processing_source where id in (-24100, -24101, -24102, -24103, -24104, -24105);
 delete from page_processing where id in (-24100, -24101, -24102, -24103, -24104, -24105);
@@ -105,7 +105,7 @@ delete from field_source where id in (-24003, -24004, -24199, -24001, -24002, -2
 delete from region_field where id in (-24003, -24004, -24199, -24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195, -30100, -30101, -30102, -30103, -30104, -30105, -30106, -30107, -30108);
 delete from field where id in (-24003, -24004, -24199, -24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195, -30100, -30101, -30102, -30103, -30104, -30105, -30106, -30107, -30108);
 delete from region_source where id in (-24000);
-delete from source where id in (-24003, -24004, -24199, -24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24112, -24113, -24114, -24115, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195, -30105, -30106, -30107, -30108);
+delete from source where id in (-24005, -24003, -24004, -24199, -24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24112, -24113, -24114, -24115, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195, -30105, -30106, -30107, -30108);
 delete from page_region where id in (-24000, -24100);
 delete from region where id in (-24000, -24100);
 delete from application_page where id in (-24000, -24100);
@@ -191,6 +191,14 @@ insert into source (id, "source") values
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-24003, -24003, -24003, 'Y'),
   (-24004, -24004, -24004, 'Y');
+
+-- Not for a text or chart region: it has only hidden fields for its query, no input
+insert into source (id, "source")
+values (-24005, 'select 1 from region where id = :regionId and coalesce(code_region_type, '''') not in (''Text'', ''Chart'')');
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-24003, -24005, 'dml_selcel', 'EXISTS');
+insert into field_conditional (id, field_id, conditional_id)
+values (-24003, -24003, -24003);
 
 ---------------------------------------------------------------------------
 -- Page -24100: Field create/edit form

@@ -28,6 +28,12 @@ insert into CODE_REGION_TYPE
 insert into CODE_REGION_TYPE 
  values ('Form', 'Form Region', 2, 'static');
 
+insert into CODE_REGION_TYPE 
+ values ('Text', 'Text Region', 3, 'dml_selrow');
+
+insert into CODE_REGION_TYPE 
+ values ('Chart', 'Chart Region', 4, 'dml_select');
+
 -- region position locations
 insert into CODE_REGION_POSITION 
  values ('body1', 'Top most region on template body', 3);

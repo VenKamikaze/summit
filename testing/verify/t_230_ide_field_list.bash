@@ -44,6 +44,12 @@ assert_json "headings" '.header.cells[1:] | map(.value) | join("|")' "Field Name
 assert_json "what matters of each field" '[.body[0,2,4].cells[1:] | map(.value) | join("|")] | join("; ")' "id||Hidden|Never|1; quantity|How many|Number|Always|3; Save||Basic Submit|Always|5"
 http_get "${FIELDS}?regionId=${REGION}"
 assert_contains "leads to the lines" 'name="Edit as list"'
+for type in Text Chart; do
+  sql "update region set code_region_type = '${type}' where id = ${REGION}" > /dev/null
+  http_get "${FIELDS}?regionId=${REGION}"
+  assert_not_contains "but not for a ${type} region, which has no input" 'name="Edit as list"'
+done
+sql "update region set code_region_type = 'Form' where id = ${REGION}" > /dev/null
 
 echo "Moving and changing"
 save "${ALL}"

@@ -66,6 +66,8 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 | -105  | standard page, navigation down the left    |
 | -200  | report region (interactive, AJAX table)    |
 | -103  | form region                                |
+| -120  | text region                                |
+| -121  | chart region                               |
 | -50   | report row-link field                      |
 | -60   | hidden field                               |
 | -61   | text input                                 |
@@ -105,7 +107,8 @@ their SQL types, depend on where the source is attached:
 
 | Source attached to…                                      | Binds come from…                | Types                                     |
 |----------------------------------------------------------|---------------------------------|-------------------------------------------|
-| report region source, FIELD conditional                  | the region's FIELDS             | by field_type_code: NUMBER → NUMERIC, else VARCHAR; unpopulated → NULL |
+| source of a report, text or chart region; FIELD conditional | the region's FIELDS             | by field_type_code: NUMBER → NUMERIC, else VARCHAR; unpopulated → NULL |
+| REGION conditional                                       | request parameters, on a submit the submitted form; missing → NULL | **always VARCHAR** |
 | page-processing source, PAGE_PROCESSING / VALIDATION conditional | parameter map / submitted form  | **always VARCHAR**                         |
 | field source, default value source, dropdown options     | request parameters, else values selected by RENDER_PG1; unknown → NULL | **always VARCHAR** |
 
@@ -294,6 +297,74 @@ Notes:
 - Region fields render in the `regionFields-<id>` div, a *sibling* of the
   JS-owned `mustacheReportRegion-<id>` div. Keep that structure in any custom
   report template, or the AJAX table load clobbers your buttons.
+
+### 4.1 Text regions
+
+`code_region_type 'Text'`, template -120. `REGION.CONTENT` is HTML written by the developer (without any
+tag: plain text, in which blank lines separate paragraphs). `##__X__##` variables are replaced; a `:name`
+means nothing in it. With `source_type_code 'dml_selrow'` and a query as region source, the first row of
+the query fills `{{column}}`, always escaped; without a row they are blank. An unknown column is an error
+in place of the region. Without a query the source type is `static`.
+
+Escaped values are safe as text and inside a quoted attribute (`title="{{name}}"`), not in an attribute without
+quotes, a script or a style. Do not use data that users enter as a whole address: `href="{{website}}"` could be
+`javascript:...`. Write the start of the address yourself: `href="##__CONTEXTPATH__##/run/1/2?id={{id}}"`.
+
+```sql
+insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code, content) values
+  (-25060, -120, 'Customer', 'body1', 'Text', 'dml_selrow', '<p><strong>{{name}}</strong>, customer since {{since}}</p>');
+insert into source (id, source) values (-25060, 'select name, since from customer where id = :id'); -- :id is a field of this region
+```
+
+### 4.2 Chart regions
+
+`code_region_type 'Chart'`, `source_type_code 'dml_select'`, template -121, and `REGION.CHART_TYPE`:
+
+| chart_type | query                                                                     | shows                        |
+|------------|---------------------------------------------------------------------------|------------------------------|
+| `bar`      | name, then 1 to 8 number columns (their aliases are the legend); 100 rows | horizontal bars, in query order |
+| `line`     | the same, the first column usually a date; 1000 rows                      | lines; a null leaves a gap   |
+| `number`   | one row; every column is a figure with its alias as the name              | large numbers                |
+
+The page contains the data as a table (`RegionContentService`), from which `js/summit-chart.js` draws an
+SVG, and which users can open below it. So a chart has no data address of its own. Points and bars stand at
+equal distances (a `money` column has to be cast to numeric): a month without orders needs a row (`generate_series` with a left join). `date_trunc`
+values are shown without the parts that say nothing. Colours are the `--summit-chart-1..8` of
+`styles/regions.css`, given out in the order of the columns.
+
+### 4.3 Regions next to each other
+
+`PAGE_REGION.WIDTH` is `full` (or null), `half`, `third` or `twothirds`. Regions fill a line in the order of
+`region_num` as long as they fit; on a phone all have the full width. If no region of a page has a width, the
+markup is as if the column did not exist.
+
+### 4.4 Display condition of a region
+
+A `REGION_CONDITIONAL` links a region to a CONDITIONAL, as for fields (`TEXT_TRUE` with `dml_selcel`, `EXISTS`
+and `NOTEXISTS` with `dml_selrow`). If it is not met, the region is not rendered, none of its sources run,
+`/api/filter` answers 404 for its data and CSV download, and a submit of its form is refused. If the condition
+itself fails, the region is hidden as well, and developers (`summit.show-error-details`) see why.
+
+- Its binds are the page parameters, as text: `CAST(id as VARCHAR) = :id`. Not the region's fields, nor what
+  `RENDER_PG1` selected, because neither has run when it is evaluated.
+- After a submit that is refused or has no branch, only the submitted values are known (a value that the submit changed: the new one, if the form has the field and the page loads it). So every form of the page
+  needs a hidden field for every parameter that any condition on the page uses, or those regions vanish then, and a
+  form whose own condition lacks one is refused. The page overview of the IDE names the missing fields.
+- Processings belong to the page, not to a form. A processing for a form with a condition needs a condition of its own
+  (`:REQUEST = 'Save'` and the same check): otherwise another form of the page with a button of that name runs it.
+- On a page with such a condition, a submit must name exactly one form region of the page (`__SUMMIT_FORM_ID__`), or it is
+  refused. On other pages it has no button (`:REQUEST` is empty), but processings without a condition run.
+- Users can change parameters. A condition such as `:role = 'admin'` arranges a page, but protects nothing. For that,
+  use `:APP_USER` (§6.4), which only the login sets. This shows a region, its data, its download and its form to managers only:
+
+```sql
+insert into source (id, source) values (-25070, 'select 1 from application_user_role r join application_user u on u.id = r.user_id
+  where u.application_id = -25000 and u.username = :APP_USER and r.role_name = ''manager''');
+insert into conditional (id, source_id, source_type_code, conditional_type_code) values (-25070, -25070, 'dml_selrow', 'EXISTS');
+insert into region_conditional (id, region_id, conditional_id) values (-25070, -25060, -25070);
+```
+
+The page `/run/-10000/-34200` of the demo application (`test_form_dml.sql`) uses all of this.
 
 ## 5. Form pages
 
@@ -744,6 +815,7 @@ EOF
 - [ ] Delete buttons use template -83, which asks first. A static field source replaces the question
       (`flag_default_value='Y'`; plain text without double quotes).
 - [ ] Report link column aliased plain lowercase `_id` (hidden) or `id` (shown); row-link field uses template -50.
+- [ ] The condition of a region uses page parameters (VARCHAR), not fields; a form needs them as hidden fields too.
 - [ ] Report templates keep fields in a sibling `regionFields-<id>` div.
 - [ ] Need a value back from DML (generated id)? `dml_selcel` CTE, not `dml_modify`.
 - [ ] Hidden bind fields duplicated into every region whose source needs them.
