@@ -235,7 +235,7 @@ Learned 2026-07-02 while building the application form:
   works (used by the region form's render query). When unsure, test the SQL
   against the regex before loading it.
 - An empty pageParams value (`id:`) is passed on as an empty string.
-- Every bind in a render-processing source MUST be present in the parameter map
+- (Since 2026-12-24 a missing one is null instead.) Every bind in a render-processing source MUST be present in the parameter map
   or rendering fails with "No value supplied for the SQL parameter" — another
   reason for the `id:0` convention on create links.
 

@@ -185,7 +185,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     // Get the collection of pageItems in each region
     //Map<String, List<PageItem<?>>> regionPageItems = processRegionsForRender(pageDto);
     long start = System.nanoTime();
-    Map<String, PageProcessingSourceSelectDto> fieldsToPopulate = processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(), parameterMap, new ArrayList<>());
+    Map<String, PageProcessingSourceSelectDto> fieldsToPopulate = processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(), withNullForMissing(parameterMap), new ArrayList<>());
     long end = System.nanoTime();
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageRenderSource took: " + (end - start) / 1000000 + "ms");
     
@@ -237,6 +237,26 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     return templateBody;
   }
   */
+  /**
+   * A page opened without one of its parameters renders as if the parameter were null (e.g. a
+   * blank form), as in its region sources. On a submit a missing bind stays an error: it is a
+   * field that the form lacks.
+   */
+  private static MultiValueMap<String, String> withNullForMissing(final MultiValueMap<String, String> parameterMap) {
+    return new LinkedMultiValueMap<>(parameterMap) {
+      @Override
+      public boolean containsKey(final Object key) {
+        return true;
+      }
+
+      @Override
+      public List<String> get(final Object key) {
+        final List<String> values = super.get(key);
+        return values == null ? Collections.singletonList(null) : values;
+      }
+    };
+  }
+
   // Map of REGION_POSITION_X to List<String (rendered content)> 
   
   /**

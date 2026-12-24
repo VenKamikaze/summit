@@ -168,9 +168,9 @@ report row-link -50.
   get binds from the parameter map / submitted form — ALWAYS VARCHAR. Compare
   numeric columns with `CAST(col as VARCHAR) = :bind`; numeric DML values need
   `CAST(:bind as NUMERIC)`.
-- Every bind in a render-processing source must be present in the parameter map,
-  or rendering fails ("No value supplied for the SQL parameter"). Hence "create"
-  links pass `pageParams=id:0` (id 0 never exists → blank form, NOTEXISTS → Save).
+- A page parameter that was not passed binds as NULL in render processing (blank form),
+  but fails a submit ("No value supplied for the SQL parameter"). "Create" links pass
+  `pageParams=id:0` (id 0 never exists → blank form, NOTEXISTS → Save).
 - The bind scraper regex (`BindVarServiceImpl`) SKIPS a bind if a later quoted
   literal starts with a non-word char: `NULLIF(:x, '')` hides `:x`;
   `:REQUEST = 'Save'` is fine. Avoid `''` literals after binds.
