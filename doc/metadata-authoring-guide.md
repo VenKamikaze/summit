@@ -275,6 +275,10 @@ means nothing in it. With `source_type_code 'dml_selrow'` and a query as region 
 the query fills `{{column}}`, always escaped; without a row they are blank. An unknown column is an error
 in place of the region. Without a query the source type is `static`.
 
+Escaped values are safe as text and inside a quoted attribute (`title="{{name}}"`), not in an attribute without
+quotes, a script or a style. Do not use data that users enter as a whole address: `href="{{website}}"` could be
+`javascript:...`. Write the start of the address yourself: `href="##__CONTEXTPATH__##/run/1/2?id={{id}}"`.
+
 ```sql
 insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code, content) values
   (-25060, -120, 'Customer', 'body1', 'Text', 'dml_selrow', '<p><strong>{{name}}</strong>, customer since {{since}}</p>');
@@ -293,7 +297,7 @@ insert into source (id, source) values (-25060, 'select name, since from custome
 
 The page contains the data as a table (`RegionContentService`), from which `js/summit-chart.js` draws an
 SVG, and which users can open below it. So a chart has no data address of its own. Points and bars stand at
-equal distances: a month without orders needs a row (`generate_series` with a left join). `date_trunc`
+equal distances (a `money` column has to be cast to numeric): a month without orders needs a row (`generate_series` with a left join). `date_trunc`
 values are shown without the parts that say nothing. Colours are the `--summit-chart-1..8` of
 `styles/regions.css`, given out in the order of the columns.
 
@@ -312,8 +316,13 @@ itself fails, the region is hidden as well, and developers (`summit.show-error-d
 
 - Its binds are the page parameters, as text: `CAST(id as VARCHAR) = :id`. Not the region's fields, nor what
   `RENDER_PG1` selected, because neither has run when it is evaluated.
-- On a submit only the submitted values are known: give the form a hidden field for every parameter that the
-  condition uses.
+- After a submit that is refused or has no branch, only the submitted values are known. So every form of the page
+  needs a hidden field for every parameter that any condition on the page uses, or those regions vanish then, and a
+  form whose own condition lacks one is refused. The page overview of the IDE names the missing fields.
+- Processings belong to the page, not to a form. A processing for a form with a condition needs a condition of its own
+  (`:REQUEST = 'Save'` and the same check): otherwise another form of the page with a button of that name runs it.
+- On a page with such a condition, a submit must name exactly one form region of the page (`__SUMMIT_FORM_ID__`), or it is
+  refused. On other pages it has no button (`:REQUEST` is empty), but processings without a condition run.
 - Users can change parameters. A condition such as `:role = 'admin'` arranges a page, but protects nothing;
   for that it has to look in the database for what the user may see.
 

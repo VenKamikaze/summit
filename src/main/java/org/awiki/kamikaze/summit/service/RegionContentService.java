@@ -4,6 +4,7 @@ import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_CHART;
 import static org.awiki.kamikaze.summit.util.StringUtils.escapeDataForTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Arrays;
@@ -136,6 +137,9 @@ public class RegionContentService
       throw new IllegalStateException("The query of this chart has " + (columns.size() - 1) + " columns with numbers. At most " + MAX_SERIES + " can be told apart.");
     }
     for(final ReportColumn column : columns.subList(1, columns.size())) {
+      if("money".equalsIgnoreCase(column.typeName())) { // comes with a currency sign and separators
+        throw new IllegalStateException("The column " + column.name() + " of this chart has the type money. Cast it to numeric.");
+      }
       if(! column.isNumber()) {
         throw new IllegalStateException("The column " + column.name() + " of this chart is not a number. Only the first column can be a text or date; the others are drawn.");
       }
@@ -191,7 +195,7 @@ public class RegionContentService
     return value != null && column.isBoolean() ? ("t".equals(value) || "true".equals(value) ? "Yes" : "No") : value;
   }
 
-  /** 1234.50 as 1,234.50. Of more decimals than money has, such as those of an average, two are enough. */
+  /** 1234.50 as 1,234.50. Of many decimals, such as those of an average, two are enough. */
   static String formatNumber(final String value) {
     final BigDecimal number;
     try {
@@ -200,10 +204,28 @@ public class RegionContentService
     catch(NumberFormatException e) {
       return value; // NaN or infinity
     }
-    final boolean exact = number.scale() <= 4;
-    final DecimalFormat format = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
-    format.setMinimumFractionDigits(exact ? Math.max(0, number.scale()) : 0);
-    format.setMaximumFractionDigits(exact ? Math.max(0, number.scale()) : 2);
+    final int magnitude = number.signum() == 0 ? 0 : number.precision() - number.scale() - 1; // 0 for 1 to 9.99
+    final DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(Locale.ENGLISH);
+    if(magnitude < -6 || magnitude >= 21) {
+      return new DecimalFormat("0.##E0", symbols).format(number);
+    }
+    final DecimalFormat format = new DecimalFormat("#,##0", symbols);
+    if(number.scale() <= 4) {
+      format.setMinimumFractionDigits(Math.max(0, number.scale()));
+      format.setMaximumFractionDigits(Math.max(0, number.scale()));
+      return format.format(number);
+    }
+    // Two significant digits below 1. More if it would look like a whole number: 99.99999 is not 100.
+    int decimals = magnitude < 0 ? 1 - magnitude : 2;
+    final int most = decimals + 4;
+    while(decimals < most && isWhole(number.setScale(decimals, RoundingMode.HALF_EVEN)) && ! isWhole(number)) {
+      decimals++;
+    }
+    format.setMaximumFractionDigits(decimals);
     return format.format(number);
+  }
+
+  private static boolean isWhole(final BigDecimal number) {
+    return number.stripTrailingZeros().scale() <= 0;
   }
 }

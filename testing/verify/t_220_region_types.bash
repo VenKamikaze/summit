@@ -82,6 +82,12 @@ submit no
 assert_contains "is refused" "Nothing was changed: this form is not available."
 assert_contains "with a hint for the developer" "the form needs a hidden field for that"
 assert_sql "nothing ran" "0" "select count(*) from zz_region_data where name = 'submitted'"
+form() { http_post_form_body "${CONDITIONS}" "open=no" "Save=Save" "$@"; }
+for ids in "" "form--1" "form--34921 form--34922" "form--34922 form--34921" "form--34921"; do
+  form ${ids:+$(printf '__SUMMIT_FORM_ID__=%s\n' ${ids})}
+  assert_contains "not to be avoided with the form id '${ids}'" "Nothing was changed: this form is not available."
+done
+assert_sql "still nothing ran" "0" "select count(*) from zz_region_data where name = 'submitted'"
 submit yes
 assert_sql "accepted when it is shown" "1" "select count(*) from zz_region_data where name = 'submitted'"
 
@@ -95,6 +101,13 @@ assert_contains "too many rows" 'Only the first 100 rows are shown.'
 assert_contains "the last one" '<th scope="row">row 100</th>'
 assert_not_contains "and no more" 'row 101'
 assert_contains "no query" 'This chart has no query.'
+assert_contains "money" 'The column price of this chart has the type money. Cast it to numeric.'
+
+echo "The report of a page is the first one that is shown"
+http_get "/api/filter/json/-34900/-34904"
+assert_json "after a hidden and a failing one" '.body[0].cells[0].value' "2"
+http_get "/api/filter/json/-34900/-34904?show=yes"
+assert_json "not after one that is shown" '.columnInfo[0].name' "Secret"
 
 echo "The demo dashboard"
 http_get "/run/-10000/-34200"

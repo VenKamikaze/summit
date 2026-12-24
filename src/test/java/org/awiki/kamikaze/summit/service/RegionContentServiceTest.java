@@ -107,6 +107,15 @@ class RegionContentServiceTest {
     assertEquals("0.1234", RegionContentService.formatNumber("0.1234"));
     assertEquals("0.67", RegionContentService.formatNumber("0.66666666666666666667"));
     assertEquals("100", RegionContentService.formatNumber("1E+2"));
+    assertEquals("-0.00012", RegionContentService.formatNumber("-0.00012345"));
+    assertEquals("0.00001", RegionContentService.formatNumber("0.00001"));
+    assertEquals("99.99999", RegionContentService.formatNumber("99.99999"));
+    assertEquals("0.99999", RegionContentService.formatNumber("0.99999"));
+    assertEquals("3", RegionContentService.formatNumber("3.00000000"));
+    assertEquals("0", RegionContentService.formatNumber("-0"));
+    assertEquals("1E-12", RegionContentService.formatNumber("1e-12"));
+    assertEquals("-1.5E300", RegionContentService.formatNumber("-1.5e+300"));
+    assertEquals("123,456,789,012,345,678", RegionContentService.formatNumber("123456789012345678"));
     assertEquals("NaN", RegionContentService.formatNumber("NaN"));
   }
 }

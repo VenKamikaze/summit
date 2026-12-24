@@ -117,33 +117,53 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   @Override
   public SourceProcessorResultTable filterPage(long applicationId, long pageId, final ReportQuery query,
       boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
-    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), query, getTotalCount, parameterMap);
+    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId, parameterMap), query, getTotalCount, parameterMap);
   }
 
   @Override
   public SourceProcessorResultTable filterRegion(long regionId, final ReportQuery query,
       boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
-    return filterQueryOnRegion(getReportRegion(regionId), query, getTotalCount, parameterMap);
+    return filterQueryOnRegion(getReportRegion(regionId, parameterMap), query, getTotalCount, parameterMap);
   }
 
-  private RegionDto getReportRegion(final long regionId) {
+  /** @throws ResourceNotFoundException also if the region is not shown: then none of its queries may run */
+  private RegionDto getReportRegion(final long regionId, final MultiValueMap<String, String> parameterMap) {
     final RegionDto region = regionStore.findById(regionId).map(r -> mapper.map(r, new CycleAvoidingMappingContext()))
         .orElseThrow(() -> new ResourceNotFoundException("Region " + regionId + " does not exist."));
     if (! REGION_TYPE_REPORT.equals(region.getCodeRegionType())) {
       throw new ResourceNotFoundException("Region " + regionId + " is not a report region.");
     }
+    assertShown(region, parameterMap);
     return region;
   }
 
-  private RegionDto getReportRegionOfPage(final long applicationId, final long pageId) {
+  private void assertShown(final RegionDto region, final MultiValueMap<String, String> parameterMap) {
+    if (! regionConditionService.isShown(region, parameterMap)) {
+      throw new ResourceNotFoundException("Region " + region.getId() + " is not available: its display condition is not met.");
+    }
+  }
+
+  /** The first report that the page shows. */
+  private RegionDto getReportRegionOfPage(final long applicationId, final long pageId, final MultiValueMap<String, String> parameterMap) {
     final ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
     if (appPage == null) {
       throw new ResourceNotFoundException("Application " + applicationId + ", page " + pageId + " does not exist.");
     }
     final PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
-    return pageDto.getPageRegions().stream().map(PageRegionDto::getRegionDto)
-        .filter(r -> REGION_TYPE_REPORT.equals(r.getCodeRegionType())).findFirst()
-        .orElseThrow(() -> new ResourceNotFoundException("No report region found on " + applicationId + "/" + pageId + "."));
+    RuntimeException reason = null;
+    for (final PageRegionDto pageRegion : pageDto.getPageRegions()) {
+      final RegionDto region = pageRegion.getRegionDto();
+      if (REGION_TYPE_REPORT.equals(region.getCodeRegionType())) {
+        try {
+          assertShown(region, parameterMap);
+          return region;
+        }
+        catch (ResourceNotFoundException | PageItemException e) { // as on the page, one that fails is not shown
+          reason = reason == null ? e : reason;
+        }
+      }
+    }
+    throw reason != null ? reason : new ResourceNotFoundException("No report region found on " + applicationId + "/" + pageId + ".");
   }
 
   private SourceProcessorResultTable filterQueryOnRegion(final RegionDto regionDto, final ReportQuery query,
@@ -168,7 +188,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
       throw new ServiceBusyException("Other downloads are being prepared. Please try again in a moment.");
     }
     try {
-      final RegionDto regionDto = getReportRegion(regionId);
+      final RegionDto regionDto = getReportRegion(regionId, parameterMap);
       return withReport(regionDto, query, parameterMap, report -> {
         CsvExport export = null;
         boolean complete = false;
@@ -233,9 +253,6 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   /** Prepares the report of a region, runs the action on it, and tells which region failed if it does. */
   private <T> T withReport(final RegionDto regionDto, final ReportQuery query, final MultiValueMap<String, String> parameterMap,
       final Function<Report, T> action) {
-    if (! regionConditionService.isShown(regionDto, parameterMap)) {
-      throw new ResourceNotFoundException("Region " + regionDto.getId() + " is not available: its display condition is not met.");
-    }
     String source = null;
     try {
       source = regionDto.getReportSource();

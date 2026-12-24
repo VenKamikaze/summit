@@ -76,6 +76,77 @@ run('Text and chart regions in the browser', {
       t.eq('what is filled in stays visible', true, await page.locator('[name="source"]').isVisible());
     },
 
+    'extreme and close numbers stay readable': async (t) => {
+      for (const options of [{}, { phone: true }]) {
+        const page = await t.open('/run/-34900/-34904', options);
+        const bars = chart(page, -34942);
+        await t.eventually('drawn', 4, () => bars.locator('.chart-bar').count());
+        const area = await bars.locator('svg').boundingBox();
+        const zero = await bars.locator('.chart-axis').boundingBox();
+        const [up, down] = await Promise.all([0, 1].map((i) => bars.locator('.chart-bar').nth(i).boundingBox()));
+        t.eq('up is right of zero, down is left', true, up.x >= zero.x - 1 && down.x + down.width <= zero.x + 1);
+        t.eq('the bars get a third of the width', true, up.width + down.width >= area.width * 0.29);
+        for (const id of [-34942, -34943]) {
+          const wide = await chart(page, id).locator('svg').evaluate((svg) => {
+            const all = svg.getBoundingClientRect();
+            return [...svg.querySelectorAll('text, .chart-bar')].filter((e) => {
+              const b = e.getBoundingClientRect();
+              return b.left < all.left - 1 || b.right > all.right + 1;
+            }).map((e) => e.textContent || 'bar').join('|');
+          });
+          t.eq(`nothing sticks out of ${id}`, '', wide);
+        }
+        const overlaps = await bars.locator('.chart-value').evaluateAll((texts) => texts.filter((text) => {
+          const a = text.getBoundingClientRect();
+          return [...text.parentNode.querySelectorAll('.chart-bar, .chart-label')].some((e) => {
+            const b = e.getBoundingClientRect();
+            return a.width > 0 && a.left < b.right - 1 && a.right > b.left + 1 && a.top + 4 < b.bottom && a.bottom - 4 > b.top;
+          });
+        }).length);
+        t.eq('no value is on a bar or name', 0, overlaps);
+        for (const id of [-34944, -34945]) {
+          const ticks = await chart(page, id).locator('.chart-tick[text-anchor="end"]').allTextContents();
+          t.eq(`each tick of ${id} is different`, ticks.length, new Set(ticks).size);
+        }
+        t.eq('exact ticks', '120,100|120,120|120,140|120,160|120,180|120,200', (await chart(page, -34944).locator('.chart-tick[text-anchor="end"]').allTextContents()).join('|'));
+        await page.close();
+      }
+    },
+
+    'numbers are never rounded to something else': async (t) => {
+      const page = await t.open(TYPES);
+      t.eq('texts', '0|12.5|99.99999|0.667|-0.000123|0.00001|1E-12|1E300|-123,456,789,012.55|2', await page.evaluate(() =>
+        [-0, 12.5, 99.99999, 2 / 3, -0.00012345, 0.00001, 1e-12, 1e300, -123456789012.55, 2].map((n) => Summit.Chart.format(n)).join('|')));
+      t.eq('ticks', '0 5K 10K 15K|0 0.002 0.004|0 1E-12 2E-12|950,000 1,000,000 1,050,000', await page.evaluate(() =>
+        [[0, 5000, 10000, 15000], [0, 0.002, 0.004], [0, 1e-12, 2e-12], [950000, 1000000, 1050000]].map((n) => Summit.Chart.formatTicks(n).join(' ')).join('|')));
+    },
+
+    'a tap shows the values until the next one elsewhere': async (t) => {
+      const page = await t.open(TYPES);
+      for (const [id, target] of [[-34912, '.chart-band'], [-34913, 'svg']]) {
+        const tip = chart(page, id).locator('.chart-tooltip');
+        await t.eventually('drawn', true, async () => (await chart(page, id).locator(target).count()) > 0);
+        const point = await chart(page, id).locator(target).first().boundingBox();
+        const event = { pointerType: 'touch', bubbles: true, clientX: point.x + point.width / 2, clientY: point.y + 10 };
+        await chart(page, id).locator(target).first().dispatchEvent('pointerdown', event);
+        await chart(page, id).locator('svg').dispatchEvent('pointerleave', { ...event, bubbles: false });
+        t.eq(`${id}: still there when the finger is gone`, true, await tip.isVisible());
+        await page.locator('h1').dispatchEvent('pointerdown', { pointerType: 'touch', bubbles: true });
+        t.eq(`${id}: gone after a tap elsewhere`, false, await tip.isVisible());
+      }
+    },
+
+    'the example of a text gives way to that of a chart': async (t) => {
+      const page = await t.open(NEW_REGION);
+      const example = page.getByRole('button', { name: 'Insert an example' });
+      await page.locator(TYPE).selectOption('Text');
+      await example.click();
+      await page.locator(TYPE).selectOption('Chart');
+      await example.click();
+      t.eq('text', '', await t.value(page, 'content'));
+      t.eq('needs only what a chart has', false, await page.locator('[name="content"]').isVisible());
+    },
+
     'every example can be inserted, saved and shown': async (t) => {
       for (const [type, kind] of [['Text'], ['Chart', 'bar'], ['Chart', 'line'], ['Chart', 'number'], ['Report']]) {
         const page = await t.open(NEW_REGION);

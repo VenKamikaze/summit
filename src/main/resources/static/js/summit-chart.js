@@ -42,32 +42,73 @@ Summit.Chart = Summit.Chart || {
     };
     draw();
     new ResizeObserver(draw).observe(chart.plot);
+    /* The values that a finger brought up stay until it touches something else */
+    document.addEventListener("pointerdown", function(event) {
+      if(chart.hide && ! chart.plot.contains(event.target)) { chart.hide(); }
+    });
   },
 
   readTable : function(element) {
     var headings = Array.from(element.querySelectorAll("thead th"), function(th) { return th.textContent; });
     var rows = Array.from(element.querySelectorAll("tbody tr"));
-    var largest = 0;
     var series = headings.slice(1).map(function(name, index) {
       return { name: name, colour: "var(--summit-chart-" + (index + 1) + ")", values: rows.map(function(row) {
         var text = row.cells[index + 1].textContent;
         var value = text === "" ? NaN : Number(text);
         if(isFinite(value)) {
-          largest = Math.max(largest, Math.abs(value));
           return value;
         }
         return null;
       }) };
     });
-    var language = document.documentElement.lang || "en";
     return {
       type: element.dataset.type,
       labelName: headings[0],
       labels: rows.map(function(row) { return row.cells[0].textContent; }),
-      series: series,
-      format: new Intl.NumberFormat(language, { maximumFractionDigits: largest < 1 ? 4 : 2 }).format,
-      formatTick: new Intl.NumberFormat(language, largest >= 10000 ? { notation: "compact", maximumFractionDigits: 1 } : { maximumFractionDigits: 10 }).format
+      series: series
     };
+  },
+
+  /*************** NUMBERS ********************/
+
+  number : function(value, options) {
+    return new Intl.NumberFormat(document.documentElement.lang || "en", options).format(value === 0 ? 0 : value); /* never -0 */
+  },
+
+  isExtreme : function(value) {
+    return value !== 0 && (Math.abs(value) < 1e-6 || Math.abs(value) >= 1e15);
+  },
+
+  format : function(value) {
+    if(this.isExtreme(value)) {
+      return this.number(value, { notation: "scientific", maximumFractionDigits: 2 });
+    }
+    if(Math.abs(value) < 1) {
+      return this.number(value, { maximumSignificantDigits: Math.abs(value) > 0.99 ? 6 : 3 });
+    }
+    /* 99.99999 is not 100 */
+    var whole = Number(value.toFixed(2)) % 1 === 0;
+    return this.number(value, { maximumFractionDigits: whole ? 6 : 2 });
+  },
+
+  formatShort : function(value) {
+    return Math.abs(value) >= 1000 && ! this.isExtreme(value) ? this.number(value, { notation: "compact", maximumFractionDigits: 1 }) : this.format(value);
+  },
+
+  /* Texts of round numbers, as short as they can be while each is exact */
+  formatTicks : function(values) {
+    var that = this, largest = Math.max.apply(null, values.map(Math.abs));
+    var step = Math.floor(Math.log10(values[1] - values[0]) + 1e-9), options;
+    if(largest >= 1e15 || largest < 1e-4) {
+      options = { notation: "scientific", maximumFractionDigits: Math.min(20, Math.max(0, Math.floor(Math.log10(largest)) - step)) };
+    }
+    else if(largest >= 10000 && step >= Math.min(12, Math.floor(Math.log10(largest) / 3) * 3) - 1) {
+      options = { notation: "compact", maximumFractionDigits: 1 };
+    }
+    else {
+      options = { maximumFractionDigits: Math.min(20, Math.max(0, -step)) };
+    }
+    return values.map(function(value) { return value === 0 ? "0" : that.number(value, options); });
   },
 
   buildLegend : function(chart) {
@@ -101,6 +142,10 @@ Summit.Chart = Summit.Chart || {
     svg.setAttribute("viewBox", "0 0 " + width + " " + height);
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", chart.description);
+    svg.addEventListener("pointerleave", function(event) {
+      if(event.pointerType !== "touch") { chart.hide(); } /* a finger always leaves */
+    });
+    chart.hide = function() { chart.tooltip.hidden = true; };
     return svg;
   },
 
@@ -141,7 +186,7 @@ Summit.Chart = Summit.Chart || {
     var step = [1, 2, 5, 10].find(function(f) { return f * power >= raw * 0.999; }) * power;
     var first = Math.floor(min / step + 1e-9), last = Math.ceil(max / step - 1e-9), values = [];
     for(var i = first; i <= last; i++) {
-      values.push(Number((i * step).toPrecision(12)));
+      values.push(Number((i * step).toPrecision(15)));
     }
     return { values: values, min: values[0], max: values[values.length - 1] };
   },
@@ -160,7 +205,7 @@ Summit.Chart = Summit.Chart || {
   showTooltip : function(chart, index, x, y) {
     var tooltip = chart.tooltip;
     tooltip.replaceChildren();
-    var heading = document.createElement("div");
+    var that = this, heading = document.createElement("div");
     heading.className = "chart-tooltip-label";
     heading.textContent = chart.labels[index];
     tooltip.appendChild(heading);
@@ -168,7 +213,7 @@ Summit.Chart = Summit.Chart || {
       var row = document.createElement("div"), value = document.createElement("strong");
       row.className = "chart-tooltip-row";
       row.style.setProperty("--chart-colour", series.colour);
-      value.textContent = series.values[index] === null ? "\u2013" : chart.format(series.values[index]);
+      value.textContent = series.values[index] === null ? "\u2013" : that.format(series.values[index]);
       row.append(value, " " + series.name);
       tooltip.appendChild(row);
     });
@@ -187,19 +232,20 @@ Summit.Chart = Summit.Chart || {
     var height = chart.labels.length * band + axisHeight;
     var svg = this.createSvg(chart, width, height);
 
-    var labelWidth = Math.min(this.widest(chart, chart.labels), Math.floor(width * 0.38));
-    var texts = chart.series.map(function(s) { return s.values.map(function(v) { return v === null ? "" : chart.format(v); }); });
-    var valueWidth = this.widest(chart, [].concat.apply([], texts)) + 6;
-    var range = this.getRange(chart, true);
-    var left = labelWidth + 10 + (range.min < 0 ? valueWidth : 0), right = width - (range.max > 0 ? valueWidth : 8);
+    var range = this.getRange(chart, true), layout = this.fitBars(chart, width);
+    var labelWidth = layout.labelWidth, left = layout.left, right = layout.right;
     var ticks = this.getTicks(range.min, range.max, Math.min(6, Math.max(1, (right - left) / 90)));
     /* The bars use all of the width: only the ticks within the range are drawn. */
     var from = range.min, to = range.max === range.min ? 1 : range.max;
     var x = function(value) { return left + (value - from) / (to - from) * (right - left); };
 
-    ticks.values.filter(function(value) { return value >= from && value <= to; }).forEach(function(value) {
+    var tickTexts = this.formatTicks(ticks.values);
+    ticks.values.forEach(function(value, index) {
+      if(value < from || value > to) {
+        return;
+      }
       that.add(svg, "line", { "class": value === 0 ? "chart-axis" : "chart-grid", x1: x(value), x2: x(value), y1: 0, y2: height - axisHeight });
-      var text = chart.formatTick(value), half = that.measure(chart, text) / 2;
+      var text = tickTexts[index], half = that.measure(chart, text) / 2;
       that.add(svg, "text", { "class": "chart-tick", x: Math.min(Math.max(x(value), half), width - half), y: height - 6, "text-anchor": "middle" }, text);
     });
     chart.labels.forEach(function(label, index) {
@@ -216,15 +262,41 @@ Summit.Chart = Summit.Chart || {
           that.add(group, "path", { "class": "chart-bar", d: that.getBarPath(x(0), x(value), y, thickness), style: "fill: " + series.colour });
         }
         that.add(group, "text", { "class": "chart-value", x: x(value) + (value < 0 ? -5 : 5), y: y + thickness / 2, "text-anchor": value < 0 ? "end" : "start",
-          "dominant-baseline": "central" }, texts[number][index]);
+          "dominant-baseline": "central" }, layout.format(value));
       });
-      group.addEventListener("pointermove", function(event) {
+      var show = function(event) {
         var box = chart.plot.getBoundingClientRect();
         that.showTooltip(chart, index, event.clientX - box.left, event.clientY - box.top);
-      });
+      };
+      group.addEventListener("pointermove", show);
+      group.addEventListener("pointerdown", show);
     });
-    svg.addEventListener("pointerleave", function() { chart.tooltip.hidden = true; });
     return svg;
+  },
+
+  /*
+   * Where the bars start and end. They get at least 30% of the width: if the names and values leave
+   * less, the values are shortened first, then the names, and in the end the values are left out
+   * (they are still in the tooltip and the table).
+   */
+  fitBars : function(chart, width) {
+    var that = this, least = width * 0.3, longest = Math.min(this.widest(chart, chart.labels), Math.floor(width * 0.38));
+    var values = [].concat.apply([], chart.series.map(function(s) { return s.values; })).filter(function(v) { return v !== null; });
+    var negative = values.filter(function(v) { return v < 0; }), positive = values.filter(function(v) { return v >= 0; });
+    var layout = function(labelWidth, format) {
+      var room = function(some) { return some.length ? that.widest(chart, some.map(format)) + 6 : 0; };
+      return { labelWidth: labelWidth, format: format, left: labelWidth + 10 + room(negative), right: width - Math.max(8, room(positive)) };
+    };
+    var fits = function(tried) { return tried.right - tried.left >= least; };
+    var tried = layout(longest, function(value) { return that.format(value); });
+    if(! fits(tried)) {
+      tried = layout(longest, function(value) { return that.formatShort(value); });
+    }
+    if(! fits(tried)) {
+      var shorter = Math.floor(longest - (least - (tried.right - tried.left)));
+      tried = shorter >= Math.min(longest, width * 0.2) ? layout(shorter, tried.format) : layout(longest, function() { return ""; });
+    }
+    return tried;
   },
 
   /* Square at the zero line, rounded at the other end */
@@ -241,7 +313,7 @@ Summit.Chart = Summit.Chart || {
     var that = this, count = chart.labels.length, height = 260, top = 12, bottom = height - 28;
     var svg = this.createSvg(chart, width, height);
     var range = this.getRange(chart, false), ticks = this.getTicks(range.min, range.max, 4);
-    var tickTexts = ticks.values.map(function(v) { return chart.formatTick(v); });
+    var tickTexts = this.formatTicks(ticks.values);
     var labels = chart.labels.map(function(label) { return that.shorten(chart, label, 110); });
     var labelWidth = this.widest(chart, labels);
     var left = Math.max(this.widest(chart, tickTexts) + 10, this.measure(chart, labels[0]) / 2);
@@ -281,7 +353,7 @@ Summit.Chart = Summit.Chart || {
     var hovered = chart.series.map(function(series) {
       return that.add(svg, "circle", { "class": "chart-point", r: 5, visibility: "hidden", style: "fill: " + series.colour });
     });
-    svg.addEventListener("pointermove", function(event) {
+    var show = function(event) {
       var box = chart.plot.getBoundingClientRect(), pointer = event.clientX - box.left;
       var index = count === 1 ? 0 : Math.min(count - 1, Math.max(0, Math.round((pointer - left) / (right - left) * (count - 1))));
       crosshair.setAttribute("x1", x(index));
@@ -296,11 +368,13 @@ Summit.Chart = Summit.Chart || {
         }
       });
       that.showTooltip(chart, index, x(index), event.clientY - box.top);
-    });
-    svg.addEventListener("pointerleave", function() {
+    };
+    svg.addEventListener("pointermove", show);
+    svg.addEventListener("pointerdown", show);
+    chart.hide = function() {
       chart.tooltip.hidden = true;
       [crosshair].concat(hovered).forEach(function(element) { element.setAttribute("visibility", "hidden"); });
-    });
+    };
     return svg;
   }
 };

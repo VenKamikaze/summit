@@ -487,13 +487,8 @@ public class PageRenderingServiceImpl implements PageRenderingService {
    * @return buttonName or empty if not found.
    */
   private String determineSubmittedButton(final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams) {
-    final List<String> formIds = submittedFormParams.get(FieldService.FIELD_SUBMITTED_FORM_NAME);
-    if(formIds != null && formIds.size() == 1) {
-      RegionDto region = getRegionWithFormId(pageDto, formIds.get(0));
-      if(region == null) {
-        log.warn("Submitted form does not match a region on page " + pageDto.getId());
-        return StringUtils.EMPTY;
-      }
+    final RegionDto region = getSubmittedForm(pageDto, submittedFormParams);
+    if(region != null) {
       for(RegionFieldDto rfButton: region.getButtons()) {
         if(submittedFormParams.containsKey(rfButton.getField().getName())) {
           return rfButton.getField().getName();
@@ -503,6 +498,17 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     return StringUtils.EMPTY;
   }
   
+  /**
+   * @return the region of the submitted form. Null unless the submit names exactly one, and that is one of
+   * this page with a form: otherwise it could name another region than the one whose condition is not met.
+   */
+  private RegionDto getSubmittedForm(final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams) {
+    final List<String> formIds = submittedFormParams.get(FieldService.FIELD_SUBMITTED_FORM_NAME);
+    final RegionDto region = formIds != null && formIds.size() == 1 ? getRegionWithFormId(pageDto, formIds.get(0)) : null;
+    return region != null && region.getTemplateDto() != null
+        && StringUtils.contains(region.getTemplateDto().getSource(), FieldService.FIELD_SUBMITTED_FORM_NAME) ? region : null;
+  }
+
   private RegionDto getRegionWithFormId(PageDto pageDto, String formId) {
     for(PageRegionDto pr: pageDto.getPageRegions()) {
       if((FieldService.FORM_ID_PREFIX + pr.getRegionDto().getId()).equals(formId)) {
@@ -528,7 +534,14 @@ public class PageRenderingServiceImpl implements PageRenderingService {
 
     try {
       final PageSubmitResult refused = new PageSubmitResult();
-      final RegionDto form = getRegionWithFormId(pageDto, submittedFormParams.getFirst(FieldService.FIELD_SUBMITTED_FORM_NAME));
+      final RegionDto form = getSubmittedForm(pageDto, submittedFormParams);
+      // The processings belong to the page, so they would run. Without conditions, the submit has no button, but is accepted.
+      if(form == null && pageDto.getPageRegions().stream().anyMatch(pageRegion -> pageRegion.getRegionDto().getConditional() != null)) {
+        log.warn("Submit of page " + pageDto.getId() + " refused: it does not name exactly one form of the page");
+        refused.addError("Nothing was changed: this form is not available." + (errorDescriber.isShowDetails()
+            ? " A submit must have one " + FieldService.FIELD_SUBMITTED_FORM_NAME + ", which names a form region of this page." : ""), null);
+        return refused;
+      }
       if(form != null && ! regionConditionService.isShown(form, submittedFormParams)) {
         refused.addError("Nothing was changed: this form is not available." + (errorDescriber.isShowDetails()
             ? " The display condition of the region '" + form.getName() + "' is not met by the submitted values. If it uses a page parameter, the form needs a hidden field for that."

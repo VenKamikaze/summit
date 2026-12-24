@@ -199,6 +199,8 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
 - Report, text and chart region sources and FIELD conditional sources get binds from the region's
   FIELDS, typed by field_type_code: NUMBER → BigDecimal/NUMERIC, else VARCHAR;
   unpopulated field → SQL NULL. Compare numeric columns directly: `col = :bind`.
+- On a page that has a region with a condition, a submit without exactly one `__SUMMIT_FORM_ID__` of a form region
+  of the page is refused (`getSubmittedForm`).
 - REGION conditionals get the request parameters (submitted form on a submit), ALWAYS VARCHAR, missing →
   NULL; never fields or RENDER_PG1 values. Evaluate them only through `RegionConditionService`, before anything
   of the region runs: whatever serves data of a region (page, `/api/filter`, CSV, submit) must ask it first.
