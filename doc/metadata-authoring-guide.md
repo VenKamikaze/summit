@@ -499,7 +499,7 @@ name contains source, sql, html or script.
    consumes one FlashMap per matching request (path + query params), and a
    stale same-target flash shadows the next one.
 
-When something is wrong, the page says so (unless `summit.show-error-details` is off):
+When something is wrong, the page says so (to those who may use the IDE, unless `summit.show-error-details` is set):
 
 - A region with broken SQL, a broken field or conditional is replaced by an error that names
   the metadata row and shows the cause and the source. The other regions still render.

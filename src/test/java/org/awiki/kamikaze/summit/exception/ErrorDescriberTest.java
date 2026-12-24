@@ -18,7 +18,7 @@ class ErrorDescriberTest {
     private static ErrorDescriber describer(boolean showDetails) {
         SummitGlobalsConfig config = new SummitGlobalsConfig();
         config.setShowErrorDetails(showDetails);
-        return new ErrorDescriber(config);
+        return new ErrorDescriber(config, null);
     }
 
     private static RuntimeException badSqlInField() {
