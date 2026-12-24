@@ -125,4 +125,8 @@ assert_sql "page row deleted" "0" \
 assert_sql "application_page row deleted in the same statement" "0" \
   "select count(*) from application_page where page_id = ${NEW_ID}"
 
+echo "The number of a new page"
+http_get "${FORM}?pageParams=id:0,applicationId:-20000"
+assert_contains "a new page gets the next free number" "name=\"page_num\" id=\"-22003\" value=\"$(sql "select max(page_num) + 1 from application_page where application_id = -20000")\""
+
 verify_summary
