@@ -69,9 +69,15 @@ public interface PageProcessingService {
   };
   
   /**
+   * @return true if the processing has no PAGE_PROCESSING_CONDITIONAL, or the conditional passes
+   */
+  public boolean shouldRun(final PageProcessingDto processing, final MultiValueMap<String, String> parameterMap);
+
+  /**
    * Process PageProcessingSourceDto, plus any parameters passed in through the HttpServletRequest into a
    *   collection of fieldDtos, inserting any values and processing source as required.
    * Note: if the passed in source is not of a SELECT type (e.g. may be a 'modify' type) then the result will be an empty list
+   * Does not evaluate the processing's conditional: check shouldRun once per processing first.
    * @param PageProcessingSourceDto
    * @param parameterMap
    * @param submitAction - the button that posted the form

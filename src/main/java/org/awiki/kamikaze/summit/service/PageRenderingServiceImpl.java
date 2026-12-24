@@ -58,7 +58,6 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private FieldService fieldService;
   private PageProcessingService pageProcessingService;
   private ValidationService validationService;
-  private ConditionalEvaluatorService conditionalService;
 
   
   @Autowired
@@ -99,11 +98,6 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   @Autowired
   public void setValidationService(ValidationService validationService) {
     this.validationService = validationService;
-  }
-
-  @Autowired
-  public void setConditionalService(ConditionalEvaluatorService conditionalService) {
-    this.conditionalService = conditionalService;
   }
 
 
@@ -163,7 +157,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     // Get the collection of pageItems in each region
     //Map<String, List<PageItem<?>>> regionPageItems = processRegionsForRender(pageDto);
     long start = System.nanoTime();
-    Map<String, PageProcessingSourceSelectDto> fieldsToPopulate = processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(), parameterMap);
+    Map<String, PageProcessingSourceSelectDto> fieldsToPopulate = processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(), parameterMap, new ArrayList<>());
     long end = System.nanoTime();
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageRenderSource took: " + (end - start) / 1000000 + "ms");
     
@@ -221,15 +215,24 @@ public class PageRenderingServiceImpl implements PageRenderingService {
    * Pages can have associated source on page render (a GET request or page render) and on page process (a POST request)
    * This method processes those sources and if any processes populate fields, it will return those field names with their
    * post-processed source.  
+   * Each process' conditional is evaluated once, before any of its sources run: the sources may
+   * change the data or parameters it depends on.
    * @param pageDto
+   * @param successMessages collects the success message of each process that ran
    * @return Map<String, PageProcessingSourceSelectDto>
    */
   private Map<String, PageProcessingSourceSelectDto> processPageProcessingSource(final Collection<PageProcessingDto> pageProcesses, 
-          final MultiValueMap<String, String> parameterMap) {
+          final MultiValueMap<String, String> parameterMap, final List<String> successMessages) {
     Map<String, PageProcessingSourceSelectDto> allResults = new HashMap<>();
     for(PageProcessingDto process : pageProcesses) {
+      if(! pageProcessingService.shouldRun(process, parameterMap)) {
+        continue;
+      }
       for(PageProcessingSourceDto sourceDto : process.getPageProcessingSource()) {
         allResults.putAll(pageProcessingService.processSource(sourceDto, parameterMap));
+      }
+      if(StringUtils.isNotBlank(process.getSuccessMessage())) {
+        successMessages.add(process.getSuccessMessage());
       }
     }
     return allResults;
@@ -312,23 +315,23 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private String determineSubmittedButton(final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams) {
     final List<String> formIds = submittedFormParams.get(FieldService.FIELD_SUBMITTED_FORM_NAME);
     if(formIds != null && formIds.size() == 1) {
-      if(StringUtils.isNotBlank(formIds.get(0)) && formIds.get(0).length() > FieldService.FORM_ID_PREFIX.length()) {
-        Long regionIdSubmitted = Long.valueOf(formIds.get(0).substring(FieldService.FORM_ID_PREFIX.length()));
-        RegionDto region = getRegionWithId(pageDto, regionIdSubmitted);
-        Collection<RegionFieldDto> rfButtons = region.getButtons();
-        for(RegionFieldDto rfButton: rfButtons) {
-          if(submittedFormParams.containsKey(rfButton.getField().getName())) {
-            return rfButton.getField().getName();
-          }
+      RegionDto region = getRegionWithFormId(pageDto, formIds.get(0));
+      if(region == null) {
+        log.warn("Submitted form does not match a region on page " + pageDto.getId());
+        return StringUtils.EMPTY;
+      }
+      for(RegionFieldDto rfButton: region.getButtons()) {
+        if(submittedFormParams.containsKey(rfButton.getField().getName())) {
+          return rfButton.getField().getName();
         }
       }
     }
     return StringUtils.EMPTY;
   }
   
-  private RegionDto getRegionWithId(PageDto pageDto, Long regionId) {
+  private RegionDto getRegionWithFormId(PageDto pageDto, String formId) {
     for(PageRegionDto pr: pageDto.getPageRegions()) {
-      if(regionId.equals(pr.getRegionDto().getId())) {
+      if((FieldService.FORM_ID_PREFIX + pr.getRegionDto().getId()).equals(formId)) {
         return pr.getRegionDto();
       }
     }
@@ -350,7 +353,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     long end = System.nanoTime();
 
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": determineSubmittedButton took: " + (end - start) / 1000000 + "ms");
-    submittedFormParams.add(REQUEST, submitAction); // add it even if it's empty, so we don't get null pointers if :REQUEST is used in a source statement.
+    submittedFormParams.set(REQUEST, submitAction); // set, not add: a submitted REQUEST parameter must never win. Set it even if it's empty, so we don't get null pointers if :REQUEST is used in a source statement.
 
     result.getValidationErrors().addAll(validationService.validate(pageDto.getValidations(), submittedFormParams));
     if(result.hasValidationErrors()) {
@@ -358,7 +361,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     }
 
     start = System.nanoTime();
-    final Map<String, PageProcessingSourceSelectDto> processedValues = processPageProcessingSource(pageDto.getPagePostProcessings(), submittedFormParams);
+    final Map<String, PageProcessingSourceSelectDto> processedValues = processPageProcessingSource(pageDto.getPagePostProcessings(), submittedFormParams, result.getSuccessMessages());
     end = System.nanoTime();
 
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageRenderSource took: " + (end - start) / 1000000 + "ms");
@@ -370,16 +373,6 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     for(final PageProcessingSourceSelectDto selected : processedValues.values()) {
       if(selected.getFieldValue() != null && selected.getFieldValue().getResultValue() != null) {
         submittedFormParams.set(selected.getFieldName(), selected.getFieldValue().getResultValue());
-      }
-    }
-
-    // Collect the success messages of the POST1 processings that ran. This
-    // re-evaluates each processing's conditional (processSource evaluates it
-    // internally too); conditionals are cheap single-cell queries.
-    for(final PageProcessingDto processing : pageDto.getPagePostProcessings()) {
-      if(StringUtils.isNotBlank(processing.getSuccessMessage())
-              && (processing.getConditional() == null || conditionalService.evaluate(processing.getConditional(), submittedFormParams))) {
-        result.getSuccessMessages().add(processing.getSuccessMessage());
       }
     }
 

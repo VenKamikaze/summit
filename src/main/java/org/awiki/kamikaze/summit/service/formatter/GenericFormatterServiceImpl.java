@@ -142,7 +142,7 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
     for(Map.Entry<String,String> me : replacementVariables.entrySet()) {
       processedString = StringUtils.replace(processedString, me.getKey(), me.getValue());
     }
-    if(processedString.indexOf(csrfReplacementVariableKey) > 0) {
+    if(processedString.contains(csrfReplacementVariableKey)) {
       processedString = StringUtils.replace(processedString, csrfReplacementVariableKey, csrfTokenProvider.getCsrfTokenValue());
     }
     return processedString;

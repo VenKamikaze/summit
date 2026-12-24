@@ -8,11 +8,8 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
 
 @Component
-@Slf4j
 public class CsrfTokenProvider {
   
   private CsrfTokenRepository csrfTokenRepository;
@@ -22,19 +19,22 @@ public class CsrfTokenProvider {
     this.csrfTokenRepository = repo;
   }
   
+  /**
+   * The token CsrfFilter resolved for this request: the one already held by the
+   * browser if there is one, otherwise a new one that is saved on first access.
+   * Never generate a token per call: each one replaces the browser's cookie,
+   * which breaks every other form already rendered with the previous value
+   * (a second form on the same page, or the same app open in another tab).
+   */
   private CsrfToken getCsrfToken() {
     ServletRequestAttributes attr = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
     HttpServletRequest request = attr.getRequest();
-    HttpServletResponse response = attr.getResponse();
 
-    // This will either get an existing token or generate a new one
-    CsrfToken token = csrfTokenRepository.generateToken(request);
-    
-    // Save the token for this request/response pair
-    csrfTokenRepository.saveToken(token, request, response);
-    
-    log.trace("CSRF token saved. Name: {}, Value: {}", token.getParameterName(), token.getToken());
-    
+    CsrfToken token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
+    if(token == null) {
+      // The security filter chain did not run for this request.
+      token = csrfTokenRepository.loadDeferredToken(request, attr.getResponse()).get();
+    }
     return token;
   }
 
@@ -44,8 +44,7 @@ public class CsrfTokenProvider {
   
   public String getCsrfTokenHtmlInput() {
       // Return the HTML input field
-      return String.format("<input type=\"hidden\" name=\"%s\" value=\"%s\"/>",
-          getCsrfToken().getParameterName(),
-          getCsrfToken().getToken());
+      final CsrfToken token = getCsrfToken();
+      return String.format("<input type=\"hidden\" name=\"%s\" value=\"%s\"/>", token.getParameterName(), token.getToken());
   }
 }
