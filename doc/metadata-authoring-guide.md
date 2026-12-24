@@ -517,7 +517,9 @@ add an empty key (`select '', '- None -' union all ...`) and save it with
 a new row does not have.
 
 In the region's queries and field conditions, `:name` is the key of the selected option (VARCHAR), so a dropdown in a report
-region can filter it: see `doc/getting-started.md`, chapter 5.
+region can filter it: see `doc/getting-started.md`, chapter 5. With no option selected (the page was opened without the parameter, and there is no
+default value) it is null, while the browser shows the first option. So give a filter an empty first option, such as
+`select '', 'All customers' union all ...`, or a default value.
 
 Other fields can have such a query too, for one value: `source_type_code 'dml_selcel'` with a
 field_source flag `'N'` always decides the value unless a parameter does;
@@ -541,7 +543,9 @@ setup it lists the application's pages that can be opened without parameters, in
 no binds. If there are more than eight, the first seven are shown and
 the rest go in a "More" group. To choose the entries yourself, use Navigation on the
 application form in the IDE, or insert `NAVIGATION_ENTRY` rows; one row
-replaces the whole default list.
+replaces the whole default list. The IDE offers to make entries of that list along with
+the first one (`summit_ide_default_navigation`, which has to list the same pages as
+`NavigationServiceImpl`).
 
 ```sql
 insert into navigation_entry (id, application_id, parent_id, navigation_num, label, page_id, url) values

@@ -47,7 +47,9 @@ This is your application, with a menu, two reports and two forms. Try it:
 
 ![The order form, with the developer toolbar below it](images/shop-order-form.png)
 
-The dark bar at the bottom is only there for developers. It leads from the page that you are looking at to where it is edited.
+The dark bar at the bottom is only there for developers. It leads from the page that you are looking at to where it is edited. Keep the application
+open in its own tab, and open the links of the bar in a new one (Ctrl+click, or Cmd+click on a Mac): then you can edit in one tab, and reload the
+other to see the result.
 
 ## 3. Change a label
 
@@ -57,14 +59,18 @@ The dark bar at the bottom is only there for developers. It leads from the page 
 4. Change the **Label** to `E-mail address` and click **Update**.
 
 The path at the top of the page shows where you are: click **Customers - Create / Edit** in it to see everything the page consists of. **Run page**
-opens the page in a new tab, with the new label.
+opens the page in a new tab, as for a new customer, with the new label.
+
+The list of customers still says `Email`: a label belongs to a field of a form. The headings of a report are the column names in its query, which is the
+**Region Source (SQL)** of the report's region.
 
 ## 4. Add a validation
 
 An order now accepts the amount `-1`. To refuse that:
 
 1. In the application, open the order of `Ada`, and click **Edit page** in the bar at the bottom.
-2. Under **Validations** you see the checks that Summit made from the table. Click **Create validation**.
+2. Scroll down to **Validations**, below the regions and the processing. It lists the checks that Summit made from the table. Click
+   **Create validation**.
 3. Set **Input is accepted if** to `The query returns the text true`, and enter this **Query**:
 
    ```sql
@@ -84,25 +90,27 @@ Open the order again, enter `-1` as the amount and click **Update**: the message
 
 This page shows the orders that still have to be shipped, for all customers or one of them.
 
-1. In the bar at the bottom of any page of the application, click **New page**. Enter the **Page Name** `Open Orders` and the **Page Number** `5`, and
-   click **Save**.
+1. In the bar at the bottom of any page of the application, click **New page**. Enter the **Page Name** `Open Orders`, and click **Save**. The
+   **Page Number** is already the next free one, `5`.
 2. Click **Create region**. Enter the **Region Name** `Open Orders` and this **Region Source (SQL)**, and click **Save**:
 
    ```sql
-   select c.name as "Customer", o.ordered_on as "Ordered On", o.amount as "Amount"
+   select o.id as _id, c.name as "Customer", o.ordered_on as "Ordered On", o.amount as "Amount"
      from shop_order o
      join shop_customer c on c.id = o.customer_id
     where not o.shipped
       and (coalesce(:customer_id, '') = '' or CAST(o.customer_id as VARCHAR) = :customer_id)
-    order by o.ordered_on
+    order by o.ordered_on, o.id
    ```
+
+`_id` is the key of the row. It is not shown, but needed to open a row, see below.
 
 `:customer_id` is the value of a field of that name in the same region, which does not exist yet. Add it:
 
 1. Click **Fields**, then **Create**.
 2. Enter the **Field Name** `customer_id` and the **Label** `Customer`.
-3. Set **Field Type** to `Drop-Down Field` and **Field Template** to `Input Item - DropDown`.
-4. Set **Options or Value From** to `Query of several rows (drop-down options)`, enter this **Options or Value Source**, and click **Save**:
+3. Set **Item Type** to `Input Item - DropDown`.
+4. Enter this **Options or Value Source**, and click **Save**:
 
    ```sql
    select '' as id, 'All customers' as name
@@ -110,12 +118,16 @@ This page shows the orders that still have to be shipped, for all customers or o
    select CAST(id as VARCHAR), name from shop_customer
    ```
 
+The empty first option matters. When the page opens, nothing is chosen, so `:customer_id` is null and the report shows all orders. The browser shows the
+first option anyway: without the empty one that would be a customer, above the orders of everyone.
+
 The last part is a button that opens the page again with the chosen customer in its address, from where the field gets its value:
 
 1. Click **Fields** in the path at the top, then **Create**.
 2. Enter the **Field Name** `Filter`. The name of a button is also its text.
-3. Set **Field Type** to `Submit Button` and **Field Template** to `Input Item - Javascript Button`.
-4. Set **Default Value From** to `Fixed text`, enter this **Default Value Source**, and click **Save**:
+3. Set **Item Type** to `Input Item - Javascript Button`. Such a button runs a script in the browser. The other kind, `Input Item - Basic Submit`, sends
+   the input to the server, for the validations and processing of the page, as **Save** does.
+4. Enter this **Default Value Source**, which is the script, and click **Save**:
 
    ```js
    location.href = '?customer_id=' + document.querySelector('[name=customer_id]').value;
@@ -125,14 +137,21 @@ Click the first **Open Orders** in the path at the top, then **Run page**. Choos
 
 ![The open orders of one customer](images/shop-open-orders.png)
 
+Everything else comes with the report: click a heading to sort, search in all columns, or click **Download CSV** to open the rows in a spreadsheet.
+
+To open an order with a click on its row, add one more field to the region, `order_link`, with the **Item Type** `Link table rows to URL - Hidden`. Its
+**Default Value Source** is the address of the order form without the id at the end, such as `10?id=`. You find the number in the address of the form:
+open an order, and take what is between the last `/` and `?`.
+
 ## 6. Put it in the menu
 
-Without a menu of its own, an application lists the pages that need no parameters. This page has one, so it is missing. The first entry that you create
-replaces that list, so add the other pages as well:
+Without a menu of its own, an application lists the pages that need no parameters. This page has one, so it is missing. Make a menu that has it:
 
 1. In the bar at the bottom, click **Application**, then **Shop** in the path at the top, then **Navigation**.
-2. Click **Create entry**. Enter the **Text** `Customers`, set **Opens page** to `Customers (1)`, and click **Save**.
-3. Do the same for `Orders`, which opens `Orders (3)`, and `Open Orders`, which opens `Open Orders (5)`.
+2. Click **Create entry**. Enter the **Text** `Open Orders`, and set **Opens page** to `Open Orders (5)`.
+3. Leave **Keep the current menu** checked, which also makes entries of the pages that are in the menu now, and click **Save**.
+
+Click an entry in the list to change its text or its place.
 
 ## 7. Show a button on a condition
 
@@ -146,13 +165,23 @@ A shipped order should not be deleted:
    select 1 from shop_order where CAST(id as VARCHAR) = :id and not shipped
    ```
 
-Open the order again, set **Shipped** to `Yes` and click **Update**. When you open it once more, **Delete** is gone, and **Open Orders** no longer lists
+Open the order again, check **Shipped** and click **Update**. When you open it once more, **Delete** is gone, and **Open Orders** no longer lists
 the order.
 
 This hides the button. For a rule that must hold whatever a browser sends, add a validation for `Delete` with the same query, which is accepted if
 `The query finds a row`.
 
-## 8. Make a backup
+## 8. Try a change on a copy
+
+Click **Application** in the bar at the bottom, then **Shop** in the path at the top. This is the page of the application itself.
+
+Click **Copy**, enter the **Application Name** `Shop Test`, and click **Copy** again. Whatever you change in the copy, `Shop` stays as it is. Only the
+pages are copied: both applications work on the same tables, so an order that you delete in one is gone in the other.
+
+When you no longer need the copy, click **Delete with contents** on its page, enter its name to confirm, and click **Delete**. The tables and their
+data are never deleted.
+
+## 9. Make a backup, or move the application
 
 The application is in the same database as its data, so one command saves both:
 
@@ -162,8 +191,14 @@ pg_dump -h localhost -U summit -f shop-backup.sql summit
 
 Restore it into an empty database with `psql -h localhost -U summit -v ON_ERROR_STOP=1 -f shop-backup.sql <database>`.
 
+To bring only the application to another Summit, for example from your computer to a server:
+
+1. On the page of the application, click **Export**, then **Download**. The file has the pages, but not the tables or their data.
+2. Create the tables in the other database, as in chapter 1.
+3. Open the IDE there, click **Import** below the list of applications, then **Load from file**, choose the file, and click **Import**.
+
 ## Next
 
 - Before others can reach your server, read [Publishing an application](../README.md#publishing-an-application). The IDE is open to everyone until you do.
 - [The authoring guide](metadata-authoring-guide.md) explains the rules for queries and `:names`, and how to write pages as SQL files.
-- To remove this example, delete its parts in the IDE, from the fields up, then `drop table shop_order, shop_customer;`.
+- To remove this example, delete the application as in chapter 8, then its tables with `drop table shop_order, shop_customer;`.
