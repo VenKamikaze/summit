@@ -47,7 +47,7 @@ assert_contains "Create button passes id:0 + pageId in pageParams format" \
 echo "Regions report API lists the page's regions"
 http_get_region_json "-23000" "pageId:-21000"
 assert_http_ok "GET region JSON"
-assert_json "first column is 'id'" '.header.cells[0].value' "id"
+assert_json "first column is '_id'" '.header.cells[0].value' "_id"
 assert_json "applications list region listed" '.body[0].cells[1].value' "Applications"
 
 echo "Create mode (pageParams=id:0,pageId:${HOST_ID})"
@@ -81,7 +81,7 @@ assert_contains "position pre-selected" 'selected="selected" value="body1"'
 assert_contains "type pre-selected" 'selected="selected" value="Report"'
 assert_contains "source type pre-selected" 'selected="selected" value="dml_report"'
 assert_contains "region SQL shown in the textarea" \
-  $'\n''select id, application_num as &quot;Application Number&quot;, name as &quot;Application Name&quot; from application order by name</textarea>'
+  $'\n''select id as _id, application_num as &quot;Application Number&quot;, name as &quot;Application Name&quot; from application order by name, id</textarea>'
 assert_contains "Update button shown" 'name="Update"'
 assert_contains "Fields button navigates to fields report with this region id" \
   "location.href='/run/-20000/-24000?pageParams=regionId:' + document.getElementById('-23100').value;"
