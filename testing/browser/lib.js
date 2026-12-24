@@ -16,12 +16,14 @@
 //
 // Every check gets its own browser session. Besides its own assertions, a check fails on
 // uncaught page errors, console errors, failed requests and HTTP errors on any page it opened.
-// Dialogs are accepted, and their text is collected in t.dialogs.
+// A check that provokes one lists it in t.expected (patterns, usually of the URL).
+// Dialogs are accepted unless t.acceptDialogs is false; their text is collected in t.dialogs.
 //
 // Start scripts through run-browser.bash, which sets the environment described there.
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
+const path = require('path');
 
 const BASE_URL = (process.env.SUMMIT_URL || 'http://localhost:8080').replace(/\/$/, '');
 const TIMEOUT = Number(process.env.SUMMIT_BROWSER_TIMEOUT || 10000);
@@ -35,7 +37,7 @@ async function launch() {
     return await chromium.launch();
   } catch (error) {
     // Playwright without its own browser download: use the one the system has.
-    const executablePath = SYSTEM_BROWSERS.find((path) => fs.existsSync(path));
+    const executablePath = SYSTEM_BROWSERS.find((file) => fs.existsSync(file));
     if (!executablePath) throw error;
     return chromium.launch({ executablePath });
   }
@@ -48,6 +50,12 @@ function sql(query) {
     '-h', env.SUMMIT_DB_HOST || 'localhost', '-p', env.SUMMIT_DB_PORT || '5432',
     '-U', env.SUMMIT_DB_USER || 'summit', '-d', env.SUMMIT_DB_NAME || 'summit', '-c', query],
   { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).replace(/\n$/, '');
+}
+
+// Calls a function of a fixture that is shared with the curl suite (testing/verify/fixtures).
+function fixture(file, name) {
+  execFileSync('bash', ['-c', 'source ./verify-lib.bash && source "fixtures/$1" && "$2"', 'fixture', file, name],
+    { cwd: path.join(__dirname, '../verify'), stdio: ['ignore', 'ignore', 'pipe'] });
 }
 
 function assertEq(what, expected, actual) {
@@ -72,7 +80,9 @@ class Session {
   constructor(context) {
     this.context = context;
     this.problems = [];
+    this.expected = [];
     this.dialogs = [];
+    this.acceptDialogs = true;
     this.sql = sql;
     this.eq = assertEq;
     this.eventually = eventually;
@@ -98,16 +108,27 @@ class Session {
     });
     page.on('dialog', (dialog) => {
       this.dialogs.push(dialog.message());
-      return dialog.accept();
+      return this.acceptDialogs ? dialog.accept() : dialog.dismiss();
     });
   }
 
-  // Opens a path in a new tab of this session.
-  async open(path) {
+  // Opens a path in a new tab of this session, on a phone-sized screen (375 pixels) or in a
+  // colour scheme ("light" or "dark").
+  async open(url, { phone = false, colorScheme } = {}) {
     const page = await this.context.newPage();
     this.watch(page);
-    await page.goto(BASE_URL + path);
+    if (phone) await page.setViewportSize({ width: 375, height: 740 });
+    if (colorScheme) await page.emulateMedia({ colorScheme });
+    await page.goto(BASE_URL + url);
     return page;
+  }
+
+  // Path and query of the page's address.
+  location(page) { return page.url().slice(BASE_URL.length); }
+
+  // Problems other than those the check expects.
+  unexpected() {
+    return this.problems.filter((problem) => !this.expected.some((pattern) => pattern.test(problem)));
   }
 
   // The body rows of a report, optionally only those containing a text.
@@ -156,11 +177,12 @@ async function run(title, { setup, cleanup, checks }) {
       const session = new Session(context);
       try {
         await check(session);
-        if (session.problems.length > 0) throw new Error(`the page reported problems:\n    ${session.problems.join('\n    ')}`);
+        const problems = session.unexpected();
+        if (problems.length > 0) throw new Error(`the page reported problems:\n    ${problems.join('\n    ')}`);
         console.log(`  PASS: ${name}`);
       } catch (error) {
         failures += 1;
-        const problems = session.problems.filter((problem) => !error.message.includes(problem));
+        const problems = session.unexpected().filter((problem) => !error.message.includes(problem));
         console.error(`  FAIL: ${name}: ${[error.message, ...problems].join('\n    ')}`);
         console.error(`    at: ${context.pages().map((page) => page.url()).join(', ') || 'no page'}`);
       }
@@ -182,4 +204,4 @@ async function run(title, { setup, cleanup, checks }) {
   process.exitCode = failures > 0 ? 1 : 0;
 }
 
-module.exports = { run, launch, sql };
+module.exports = { run, launch, sql, fixture };

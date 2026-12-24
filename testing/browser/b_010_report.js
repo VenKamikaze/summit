@@ -15,15 +15,16 @@ run('Report regions in the browser', {
     'the table is rendered with the rows of the query': async (t) => {
       const total = t.sql('select count(*) from application');
       const page = await t.open(LIST);
+      await t.search(page, REGION, { rows: 0 });
       await t.eventually('number of rows', Number(total), () => t.rows(page, REGION).count());
       t.eq('row found by name', 1, await t.rows(page, REGION, `${NAME} 07`).count());
       t.eq('pagination text', `1 ${total} ${total}`, await t.pagination(page, REGION));
     },
 
     'search narrows the rows, Clear restores them': async (t) => {
-      const total = Number(t.sql('select count(*) from application'));
       const page = await t.open(LIST);
-      await t.eventually('rows at first', total, () => t.rows(page, REGION).count());
+      await t.rows(page, REGION).first().waitFor();
+      const total = await t.rows(page, REGION).count();
       await t.search(page, REGION, { text: `${NAME} 1`, type: 'contains' });
       await t.eventually('rows found', 3, () => t.rows(page, REGION).count());
       await t.search(page, REGION, { text: `${NAME} 04`, type: 'exact' });
@@ -77,6 +78,7 @@ run('Report regions in the browser', {
       const name = `${NAME} <img src=x onerror=alert(1)> & "q"`;
       t.sql(`insert into application (id, application_num, name) values (nextval('application_seq'), ${NUM + 50}, '${name}')`);
       const page = await t.open(LIST);
+      await t.search(page, REGION, { rows: 0 });
       await t.rows(page, REGION, name).first().waitFor();
       t.eq('dialogs', 0, t.dialogs.length);
     },

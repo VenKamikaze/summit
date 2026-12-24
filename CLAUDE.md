@@ -55,7 +55,8 @@ java -jar target/summit-sb-*.jar     # run; expects postgres summit/summit_dev@l
   t_040; flashes for different `?id=` targets don't collide, see t_070).
 - Browser checks (`testing/browser/b_*.js`, helpers and usage in `lib.js`) fail on any page error,
   console error or failed request as well as on their own assertions. Use them for what curl
-  cannot see: report tables, search, pagination, row links, field round trips.
+  cannot see: report tables, search, pagination, row links, field round trips, layout. A new kind of page
+  belongs in the PAGES list of `b_050_page_shell.js` (phone width).
 
 ## Data model (metadata tables)
 
