@@ -44,22 +44,17 @@ public class SourceProcessorResultTableExtractor implements ResultSetExtractor<S
       // can only do this if we set TYPE_SCROLL_INSENSITIVE for every query... TODO perhaps consider this?
       rows = new ArrayList<SourceProcessorResultTable.Row>(rs.getRow() + 1); // add 1 for column names
     }*/
-    if(rs.next())
-    {
-      final ResultSetMetaData rsm = rs.getMetaData();
-      final List<SourceProcessorResultTable.Column> cols = new ArrayList<SourceProcessorResultTable.Column>(rsm.getColumnCount());
+    // Column names are set even if there are no rows, so that an empty report still has its header.
+    final ResultSetMetaData rsm = rs.getMetaData();
+    final List<SourceProcessorResultTable.Column> cols = new ArrayList<SourceProcessorResultTable.Column>(rsm.getColumnCount());
+    rows.add(getColumnMetadata(results, rsm, cols));
 
-      if(rsm != null) {
-        rows.add(getColumnMetadata(results, rsm, cols));
-      }
-
-      do {
-        rows.add(getRowData(rs, results, cols));
-      } while(rs.next());
-      
-      results.setRows(rows);
-      results.setColumns(cols);
+    while(rs.next()) {
+      rows.add(getRowData(rs, results, cols));
     }
+
+    results.setRows(rows);
+    results.setColumns(cols);
     return results;
   }
 

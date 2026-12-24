@@ -9,10 +9,13 @@ import java.util.Set;
 
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.awiki.kamikaze.summit.domain.ApplicationPage;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.PageRegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionDto;
+import org.awiki.kamikaze.summit.exception.PageItemException;
+import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.mapper.PageMapper;
 import org.awiki.kamikaze.summit.mapper.RegionMapper;
 import org.awiki.kamikaze.summit.repository.ApplicationPageRepository;
@@ -90,34 +93,22 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   public SourceProcessorResultTable filterPage(long applicationId, long pageId, final String filterType,
       final String searchText, long page, long rowsPerPage, boolean getTotalCount,
       final MultiValueMap<String, String> parameterMap) {
-    final PageDto pageDto = pageMapper.map(appPageStore.findByApplicationIdAndPageId(applicationId, pageId).getPage(), new CycleAvoidingMappingContext());
-
-    for (PageRegionDto pr : pageDto.getPageRegions()) {
-      return filterQueryOnRegion(pr.getRegionDto(), filterType != null ? filterType.toUpperCase() : null, null,
+    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), filterType != null ? filterType.toUpperCase() : null, null,
           searchText, page, rowsPerPage, getTotalCount, parameterMap);
-    }
-
-    throw new RuntimeException("No report region found on " + applicationId + "/" + pageId + ".");
   }
 
   @Override
   public SourceProcessorResultTable filterPageByColumn(long applicationId, long pageId, final String filterType,
       final String columnName, final String searchText, long page, long rowsPerPage, boolean getTotalCount,
       final MultiValueMap<String, String> parameterMap) {
-    final PageDto pageDto = pageMapper.map(appPageStore.findByApplicationIdAndPageId(applicationId, pageId).getPage(), new CycleAvoidingMappingContext());
-
-    for (PageRegionDto pr : pageDto.getPageRegions()) {
-      return filterQueryOnRegion(pr.getRegionDto(), filterType != null ? filterType.toUpperCase() : null, columnName,
+    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), filterType != null ? filterType.toUpperCase() : null, columnName,
           searchText, page, rowsPerPage, getTotalCount, parameterMap);
-    }
-
-    throw new RuntimeException("No report region found on " + applicationId + "/" + pageId + ".");
   }
 
   @Override
   public SourceProcessorResultTable filterRegion(long regionId, final String filterType, final String searchText,
       long page, long rowsPerPage, boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
-    RegionDto region = mapper.map(regionStore.findById(regionId).get(), new CycleAvoidingMappingContext());
+    RegionDto region = getReportRegion(regionId);
     return filterQueryOnRegion(region, filterType != null ? filterType.toUpperCase() : null, null, searchText, page,
         rowsPerPage, getTotalCount, parameterMap);
   }
@@ -126,9 +117,29 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   public SourceProcessorResultTable filterRegionByColumn(long regionId, final String filterType,
       final String columnName, final String searchText, long page, long rowsPerPage, boolean getTotalCount,
       final MultiValueMap<String, String> parameterMap) {
-    RegionDto region = mapper.map(regionStore.findById(regionId).get(), new CycleAvoidingMappingContext());
+    RegionDto region = getReportRegion(regionId);
     return filterQueryOnRegion(region, filterType != null ? filterType.toUpperCase() : null, columnName, searchText,
         page, rowsPerPage, getTotalCount, parameterMap);
+  }
+
+  private RegionDto getReportRegion(final long regionId) {
+    final RegionDto region = regionStore.findById(regionId).map(r -> mapper.map(r, new CycleAvoidingMappingContext()))
+        .orElseThrow(() -> new ResourceNotFoundException("Region " + regionId + " does not exist."));
+    if (! REGION_TYPE_REPORT.equals(region.getCodeRegionType())) {
+      throw new ResourceNotFoundException("Region " + regionId + " is not a report region.");
+    }
+    return region;
+  }
+
+  private RegionDto getReportRegionOfPage(final long applicationId, final long pageId) {
+    final ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
+    if (appPage == null) {
+      throw new ResourceNotFoundException("Application " + applicationId + ", page " + pageId + " does not exist.");
+    }
+    final PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    return pageDto.getPageRegions().stream().map(PageRegionDto::getRegionDto)
+        .filter(r -> REGION_TYPE_REPORT.equals(r.getCodeRegionType())).findFirst()
+        .orElseThrow(() -> new ResourceNotFoundException("No report region found on " + applicationId + "/" + pageId + "."));
   }
 
   /**
@@ -146,15 +157,15 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   private SourceProcessorResultTable filterQueryOnRegion(final RegionDto regionDto, final String filterType,
       final String columnName, final String searchText, long page, long rowsPerPage, boolean getTotalCount,
       final MultiValueMap<String, String> parameterMap) {
-    if (REGION_TYPE_REPORT.equals(regionDto.getCodeRegionType())) {
+    String source = null;
+    try {
+      source = regionDto.getReportSource();
 
       // TODO passing empty map here -- decide if we want to process associated fields
       // first, or expect that we pass them in as form data?
       final Set<PageItem<String>> fields = fieldService.processFieldsForRender(regionDto.getRegionFields(),
           MapUtils.EMPTY_SORTED_MAP, parameterMap);
-      // TODO FIXME region has a set of source but we always treat it as one. Decide
-      // what we are going to do going forward.
-      List<BindVar> fieldBindings = bindVarService.createBindVarsFromFields(regionDto.getSource().iterator().next(),
+      List<BindVar> fieldBindings = bindVarService.createBindVarsFromFields(source,
           fieldService.fieldsToMap(fields));
 
       regionDto.setSubPageItems(fields);
@@ -162,16 +173,14 @@ public class PageFilteringServiceImpl implements PageFilteringService {
       ReportSourceProcessorService reportService = sourceProcessors
           .getReportSourceProcessorService(regionDto.getCodeSourceType());
       final Collection<String> columnList = reportService.getColumnList(regionDto.getId(), fieldBindings);
-      // TODO FIXME region has a set of source but we always treat it as one. Decide
-      // what we are going to do going forward.
-      final String filteredQuery = reportSQLQueryBuilder.buildWrapperQuery(regionDto.getSource().iterator().next(),
+      final String filteredQuery = reportSQLQueryBuilder.buildWrapperQuery(source,
           filterType, columnName, columnList, searchText, page, rowsPerPage);
       fieldBindings.addAll(buildParametersForWrapperQuery(columnList.size(), searchText));
 
       SourceProcessorResultTable resultTable = reportService.querySource(null, filteredQuery, fieldBindings);
 
       if (getTotalCount) {
-        final String countQuery = reportSQLQueryBuilder.buildWrapperCountQuery(regionDto.getSource().iterator().next(),
+        final String countQuery = reportSQLQueryBuilder.buildWrapperCountQuery(source,
             filterType, columnName, columnList, searchText);
         resultTable.setTotalCount(reportService.getTotalRecordCount(countQuery, fieldBindings));
       }
@@ -179,7 +188,9 @@ public class PageFilteringServiceImpl implements PageFilteringService {
       resultTable.setTemplateDto(regionDto.getTemplateDto());
       return resultTable;
     }
-    return null;
+    catch (RuntimeException e) {
+      throw new PageItemException("region", regionDto.getId(), regionDto.getName(), source, e);
+    }
   }
 
   @SuppressWarnings("serial")

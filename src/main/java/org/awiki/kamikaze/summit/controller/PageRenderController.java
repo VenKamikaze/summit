@@ -1,8 +1,10 @@
 package org.awiki.kamikaze.summit.controller;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 
+import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.service.PageRenderingService;
 import org.awiki.kamikaze.summit.service.PageRenderingServiceImpl;
 import org.awiki.kamikaze.summit.service.PageSubmitResult;
@@ -33,6 +35,9 @@ public class PageRenderController {
   /** Flash attribute carrying process success messages across the post-POST redirect. */
   public static final String FLASH_SUCCESS_MESSAGES = "summitSuccessMessages";
 
+  /** The charset must be explicit: browsers take plain text/html as windows-1252, and submit forms in it as well. */
+  private static final MediaType HTML_UTF8 = new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8);
+
   private static final String CSRF_PARAMETER = "_csrf"; // as named in the form region templates
 
   private static final Logger logger = LoggerFactory.getLogger(PageRenderController.class);
@@ -61,15 +66,16 @@ public class PageRenderController {
     @SuppressWarnings("unchecked")
     final List<String> successMessages = (List<String>) model.asMap().get(FLASH_SUCCESS_MESSAGES);
     final String page = successMessages == null
-            ? renderService.renderPageToString(Long.parseLong(applicationId), Long.parseLong(pageId), parameterMap)
-            : renderService.renderPageToString(Long.parseLong(applicationId), Long.parseLong(pageId), parameterMap, successMessages, false);
-    return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(page);
+            ? renderService.renderPageToString(toId(applicationId), toId(pageId), parameterMap)
+            : renderService.renderPageToString(toId(applicationId), toId(pageId), parameterMap, successMessages, false);
+    return ResponseEntity.ok().contentType(HTML_UTF8).body(page);
   }
 
   /**
   * This processes submitted form values on a page: validations first (a failure
   * re-renders the page inline with the error messages and the submitted values),
-  * then any associated post processing, then a redirect to the branch target
+  * then any associated post processing (a failure rolls all of it back and
+  * re-renders the page in the same way), then a redirect to the branch target
   * (or back to the current page) carrying the process success messages as
   * flash attributes.
   * Note: handle file uploads through a separate method, and use plupload to submit async (or something similar)
@@ -81,15 +87,15 @@ public class PageRenderController {
    logger.info("Hit POST on page /run/" + applicationId + "/" + pageId);
    final MultiValueMap<String, String> formData = StringUtils.withoutQueryParameters(requestParams, request.getQueryString());
 
-   final PageSubmitResult result = renderService.processPageOnSubmit(Long.parseLong(applicationId), Long.parseLong(pageId), formData);
+   final PageSubmitResult result = renderService.processPageOnSubmit(toId(applicationId), toId(pageId), formData);
 
-   if(result.hasValidationErrors()) {
+   if(result.hasErrors()) {
      // Re-render this page directly (no redirect): the submitted values are the
      // parameter map, so the fields keep what the user typed, and the errors
      // render in the notification area.
-     final String page = renderService.renderPageToString(Long.parseLong(applicationId), Long.parseLong(pageId),
-             formData, result.getValidationErrors(), true);
-     return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(page);
+     final String page = renderService.renderPageToString(toId(applicationId), toId(pageId),
+             formData, result.getErrors(), true);
+     return ResponseEntity.ok().contentType(HTML_UTF8).body(page);
    }
 
    if(!result.getSuccessMessages().isEmpty()) {
@@ -111,5 +117,14 @@ public class PageRenderController {
    // into the URL by the branch processing, so no redirect attributes are added here.
    return "redirect:" + result.getBranchTarget();
  }
+
+  private static long toId(final String id) {
+    try {
+      return Long.parseLong(id);
+    }
+    catch(NumberFormatException e) {
+      throw new ResourceNotFoundException("'" + id + "' is not a valid application or page ID.");
+    }
+  }
 
 }

@@ -18,6 +18,7 @@ import org.awiki.kamikaze.summit.dto.render.DropDownFieldDto;
 import org.awiki.kamikaze.summit.dto.render.FieldDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.TemplateDto;
+import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.security.CsrfTokenProvider;
 import org.awiki.kamikaze.summit.service.ConditionalEvaluatorService;
 import org.awiki.kamikaze.summit.util.component.VariableManager;
@@ -89,7 +90,14 @@ public class FieldFormatterServiceImpl implements FieldFormatterService
     
     // If condition says to not render this item, then return immediately
     if(fieldDto.getConditional() != null) {
-      if(! conditionalService.evaluate(fieldDto.getConditional(), pageFields) ) {
+      final boolean shown;
+      try {
+        shown = conditionalService.evaluate(fieldDto.getConditional(), pageFields);
+      }
+      catch(RuntimeException e) {
+        throw new PageItemException("conditional of field", fieldDto.getId(), fieldDto.getName(), fieldDto.getConditional().getSource().getSource(), e);
+      }
+      if(! shown) {
         return builder;
       }
     }

@@ -5,8 +5,9 @@ import java.util.List;
 
 /**
  * Outcome of processing a page POST.
- * - validationErrors non-empty: no processing ran; the page should re-render
- *   inline with the errors in the notification area.
+ * - errors non-empty: a validation failed, or processing failed and was rolled
+ *   back, so nothing was changed; the page should re-render inline with the
+ *   errors in the notification area.
  * - otherwise: branchTarget (nullable, null = redirect back to the same page)
  *   and the success messages of the POST1 processings that ran, to be shown
  *   once after the redirect.
@@ -14,7 +15,7 @@ import java.util.List;
 public class PageSubmitResult
 {
   private String branchTarget;
-  private final List<String> validationErrors = new ArrayList<>();
+  private final List<String> errors = new ArrayList<>();
   private final List<String> successMessages = new ArrayList<>();
 
   public String getBranchTarget()
@@ -27,14 +28,14 @@ public class PageSubmitResult
     this.branchTarget = branchTarget;
   }
 
-  public List<String> getValidationErrors()
+  public List<String> getErrors()
   {
-    return validationErrors;
+    return errors;
   }
 
-  public boolean hasValidationErrors()
+  public boolean hasErrors()
   {
-    return !validationErrors.isEmpty();
+    return !errors.isEmpty();
   }
 
   public List<String> getSuccessMessages()

@@ -1,0 +1,63 @@
+package org.awiki.kamikaze.summit.controller;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.awiki.kamikaze.summit.exception.ErrorDescriber;
+import org.awiki.kamikaze.summit.exception.ErrorDescription;
+import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+/**
+ * Error responses of the report filter API. summit-report.js shows message and location in the region.
+ */
+@RestControllerAdvice(assignableTypes = PageRestController.class)
+public class RestErrorAdvice {
+
+  private static final Logger logger = LoggerFactory.getLogger(RestErrorAdvice.class);
+
+  private final ErrorDescriber errorDescriber;
+
+  public RestErrorAdvice(final ErrorDescriber errorDescriber) {
+    this.errorDescriber = errorDescriber;
+  }
+
+  @ExceptionHandler(ResourceNotFoundException.class)
+  public ResponseEntity<Map<String, Object>> notFound(final ResourceNotFoundException e) {
+    return error(HttpStatus.NOT_FOUND, new ErrorDescription(e.getMessage(), null, null));
+  }
+
+  /** From the controller's own parameters; numbers in report data fail inside a PageItemException. */
+  @ExceptionHandler(NumberFormatException.class)
+  public ResponseEntity<Map<String, Object>> badNumber(final NumberFormatException e) {
+    return error(HttpStatus.BAD_REQUEST, new ErrorDescription("Not a valid number. " + e.getMessage(), null, null));
+  }
+
+  @ExceptionHandler(Exception.class)
+  public ResponseEntity<Map<String, Object>> failed(final Exception e, final HttpServletRequest request) {
+    logger.error("Failed: " + request.getMethod() + " " + request.getRequestURI(), e);
+    return error(HttpStatus.INTERNAL_SERVER_ERROR, errorDescriber.describe(e, "The report could not be loaded."));
+  }
+
+  private ResponseEntity<Map<String, Object>> error(final HttpStatus status, final ErrorDescription error) {
+    final Map<String, Object> body = new LinkedHashMap<>();
+    body.put("status", status.value());
+    body.put("error", status.getReasonPhrase());
+    body.put("message", error.message());
+    if(error.location() != null) {
+      body.put("location", error.location());
+    }
+    if(error.source() != null) {
+      body.put("source", error.source());
+    }
+    return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
+  }
+}
