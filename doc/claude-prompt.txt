@@ -120,7 +120,7 @@ fields report + field form — the full APPLICATION -> PAGE -> REGION -> FIELD
 chain is maintainable from the web UI, with validations, success/error messages,
 Delete actions (bottom-up), post-POST branching, and Save landing on the new
 row's edit page via generated-id write-back. Hand-authored metadata IDs live in
--40000..-20000. Deferred: JS confirm on Delete, IDE maintenance pages for
+-40000..-20000. Deferred: IDE maintenance pages for
 processing/branch/validation/conditional metadata, Oracle pagination ordering.
 dto/edit, PageEditController and Old* services are an abandoned approach — ignore them.
 

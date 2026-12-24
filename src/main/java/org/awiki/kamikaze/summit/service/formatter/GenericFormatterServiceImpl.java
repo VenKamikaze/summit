@@ -3,6 +3,7 @@ package org.awiki.kamikaze.summit.service.formatter;
 import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMENT_DATA_AND_SUBREGION_VARIABLE;
 import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMENT_ID_VARIABLE;
 import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMENT_NAME_VARIABLE;
+import static org.awiki.kamikaze.summit.util.StringUtils.escapeDataForTemplate;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,6 +18,9 @@ import org.awiki.kamikaze.summit.dto.render.PageDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.RegionDto;
 import org.awiki.kamikaze.summit.dto.render.TemplateDto;
+import org.awiki.kamikaze.summit.exception.ErrorDescriber;
+import org.awiki.kamikaze.summit.exception.ErrorDescription;
+import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.security.CsrfTokenProvider;
 import org.awiki.kamikaze.summit.service.ConditionalEvaluatorService;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
@@ -37,6 +41,7 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
   private VariableManager summitGlobalsVariableManager;
   private ProxyFormatterService formatters;
   private ConditionalEvaluatorService conditionalService;
+  private ErrorDescriber errorDescriber;
   
   public static final List<String> RESPONSIBILITIES = new ArrayList<String>(6);
   static {  RESPONSIBILITIES.add(PageDto.class.getCanonicalName());
@@ -72,6 +77,11 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
   @Autowired
   public void setConditionalService(ConditionalEvaluatorService conditionalService) {
     this.conditionalService = conditionalService;
+  }
+
+  @Autowired
+  public void setErrorDescriber(ErrorDescriber errorDescriber) {
+    this.errorDescriber = errorDescriber;
   }
 
   @Override
@@ -110,6 +120,10 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
       	List<PageItem<String>> items = new ArrayList<>(new ArrayList<>(item.getChildPageItems()));
       	Collections.reverse(items);
         for(PageItem<String> innerItem : items ) {
+          if(innerItem instanceof RegionDto) {
+            builder.insert(nextInsertAt, formatRegion((RegionDto) innerItem, replacementVariableCache, pageFields));
+            continue;
+          }
           FormatterService<PageItem<?>> formatter = formatters.getFormatterService(innerItem.getClass().getCanonicalName());
           formatter.format(builder, innerItem, nextInsertAt, replacementVariableCache, pageFields);
         }
@@ -122,6 +136,34 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
     return builder;
   }
   
+  /**
+   * Formats a region on its own, so that one that fails can be replaced by an error
+   * message without affecting the rest of the page.
+   */
+  private CharSequence formatRegion(final RegionDto region, final Map<String, String> replacementVariableCache, final Collection<PageItem<String>> pageFields) {
+    RuntimeException error = region.getRenderError();
+    if(error == null) {
+      try {
+        final FormatterService<PageItem<?>> formatter = formatters.getFormatterService(region.getClass().getCanonicalName());
+        return formatter.format(new StringBuilder(), region, 0, replacementVariableCache, pageFields);
+      }
+      catch(RuntimeException e) {
+        error = new PageItemException("region", region.getId(), region.getName(), null, e);
+      }
+    }
+    logger.error("Failed to render region " + region.getId(), error);
+    final ErrorDescription description = errorDescriber.describe(error, "This part of the page could not be displayed.");
+    final StringBuilder html = new StringBuilder("<div class=\"region\" id=\"regionError-").append(region.getId())
+        .append("\"><div class=\"summit-error\"><div>").append(escapeDataForTemplate(description.message())).append("</div>");
+    if(description.location() != null) {
+      html.append("<div>In ").append(escapeDataForTemplate(description.location())).append("</div>");
+    }
+    if(description.source() != null) {
+      html.append("<details><summary>Source</summary><pre>").append(escapeDataForTemplate(description.source())).append("</pre></details>");
+    }
+    return html.append("</div></div>");
+  }
+
   /**
    * 
    * @param builder

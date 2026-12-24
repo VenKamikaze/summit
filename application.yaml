@@ -1,14 +1,17 @@
-spring:
-  datasource:
-    name: ds-postgres
-    url: jdbc:postgresql://localhost:5432/summit
-    username: summit
-    password: summit_dev
-    driver-class: org.postgresql.Driver
-
-# csrf is auto-filled by spring
-summit:
-  globals:
-    '[##__CONTEXTPATH__##]': ""
-    '[##__APIPATH__##]': /api
-
+# Optional overrides for running from this directory. The defaults, including the
+# database connection, are in src/main/resources/application.properties and are part
+# of the jar, which therefore runs from any directory. An application.yaml or
+# application.properties in the working directory wins over them, for example:
+#
+# spring:
+#   datasource:
+#     url: jdbc:postgresql://localhost:5432/summit
+#     username: summit
+#     password: summit_dev
+#
+# summit:
+#   home-path: /run/-20000/-21000
+#   show-error-details: true
+#   globals:
+#     '[##__CONTEXTPATH__##]': ""
+#     '[##__APIPATH__##]': /api

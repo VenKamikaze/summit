@@ -175,7 +175,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-24108, -64, 'default_source',           'static',     'TEXT',     null),
   (-24109, -80, 'Save',                     'static',     'SUBMIT',   null),
   (-24110, -80, 'Update',                   'static',     'SUBMIT',   null),
-  (-24111, -80, 'Delete',                   'static',     'SUBMIT',   null);
+  (-24111, -83, 'Delete',                   'static',     'SUBMIT',   null);
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-24100, -24100, -24100, 1),

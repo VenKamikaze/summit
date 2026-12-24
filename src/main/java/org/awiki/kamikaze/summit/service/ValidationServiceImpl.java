@@ -9,6 +9,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.awiki.kamikaze.summit.domain.codetable.CodeValidationType;
 import org.awiki.kamikaze.summit.dto.render.ConditionalDto;
 import org.awiki.kamikaze.summit.dto.render.ValidationDto;
+import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,13 +33,19 @@ public class ValidationServiceImpl implements ValidationService
   {
     final List<String> errors = new ArrayList<>();
     for(final ValidationDto validation : validations) {
-      if(validation.getConditional() != null &&
-              ! conditionalService.evaluate(validation.getConditional(), parameterMap)) {
-        continue;
+      try {
+        if(validation.getConditional() != null &&
+                ! conditionalService.evaluate(validation.getConditional(), parameterMap)) {
+          continue;
+        }
+        if(! passes(validation, parameterMap)) {
+          log.info("Validation failed: " + validation.getName());
+          errors.add(validation.getErrorMessage());
+        }
       }
-      if(! passes(validation, parameterMap)) {
-        log.info("Validation failed: " + validation.getName());
-        errors.add(validation.getErrorMessage());
+      catch(RuntimeException e) {
+        throw new PageItemException("validation", validation.getId(), validation.getName(),
+                validation.getSource() == null ? null : validation.getSource().getSource(), e);
       }
     }
     return errors;

@@ -1,0 +1,103 @@
+package org.awiki.kamikaze.summit.exception;
+
+import java.sql.SQLException;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.awiki.kamikaze.summit.config.SummitGlobalsConfig;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.BadSqlGrammarException;
+import org.springframework.stereotype.Component;
+
+/**
+ * Turns exceptions into text for users. How much they get to see depends on
+ * summit.show-error-details; the log always has everything.
+ */
+@Component
+public class ErrorDescriber
+{
+  /** SQLSTATE of a plain RAISE EXCEPTION in PL/pgSQL: its message was written for the user. */
+  private static final String SQLSTATE_RAISE_EXCEPTION = "P0001";
+
+  private final SummitGlobalsConfig config;
+
+  public ErrorDescriber(final SummitGlobalsConfig config) {
+    this.config = config;
+  }
+
+  public boolean isShowDetails() {
+    return config.isShowErrorDetails();
+  }
+
+  /**
+   * @param summary the message to use when details are not shown
+   */
+  public ErrorDescription describe(final Throwable error, final String summary) {
+    if(! isShowDetails()) {
+      return new ErrorDescription(isRaisedByAuthor(error) ? rootMessage(error) : summary, null, null);
+    }
+    return new ErrorDescription(rootMessage(error), location(error), source(error));
+  }
+
+  /** One line for the notification area: why a submit was not carried out. */
+  public String describeFailedSubmit(final Throwable error) {
+    if(isRaisedByAuthor(error)) {
+      return rootMessage(error);
+    }
+    final String summary;
+    if(ExceptionUtils.indexOfType(error, DuplicateKeyException.class) >= 0) {
+      summary = "Nothing was changed: a record with the same value already exists.";
+    }
+    else if(ExceptionUtils.indexOfType(error, DataIntegrityViolationException.class) >= 0) {
+      summary = "Nothing was changed: a value is missing or not allowed, or other data still depends on this record.";
+    }
+    else {
+      summary = "Nothing was changed: the request could not be processed.";
+    }
+    if(! isShowDetails()) {
+      return summary;
+    }
+    final String location = location(error);
+    return summary + " " + rootMessage(error) + (location == null ? "" : " [" + location + "]");
+  }
+
+  private boolean isRaisedByAuthor(final Throwable error) {
+    return ExceptionUtils.getRootCause(error) instanceof SQLException sqlException
+            && SQLSTATE_RAISE_EXCEPTION.equals(sqlException.getSQLState());
+  }
+
+  private String rootMessage(final Throwable error) {
+    final Throwable root = ExceptionUtils.getRootCause(error);
+    if(StringUtils.isBlank(root.getMessage())) {
+      return root.getClass().getSimpleName();
+    }
+    // Postgres appends the PL/pgSQL call stack to the message.
+    final String message = StringUtils.substringBefore(StringUtils.removeStart(root.getMessage(), "ERROR: "), "\n  Where: ");
+    // Detail, Hint and Position each start on a line of their own.
+    return StringUtils.normalizeSpace(message.strip().replaceAll("(?<![.:;,!?])\\s*\\n\\s*", ". "));
+  }
+
+  private String location(final Throwable error) {
+    final String location = pageItemExceptions(error).stream().map(PageItemException::getLocation).collect(Collectors.joining(", "));
+    return StringUtils.trimToNull(location);
+  }
+
+  private String source(final Throwable error) {
+    final List<PageItemException> items = pageItemExceptions(error);
+    for(int i = items.size() - 1; i >= 0; i--) { // innermost is the most specific
+      if(StringUtils.isNotBlank(items.get(i).getSource())) {
+        return items.get(i).getSource();
+      }
+    }
+    return ExceptionUtils.getThrowableList(error).stream().filter(BadSqlGrammarException.class::isInstance)
+            .map(e -> ((BadSqlGrammarException) e).getSql()).findFirst().orElse(null);
+  }
+
+  private List<PageItemException> pageItemExceptions(final Throwable error) {
+    return ExceptionUtils.getThrowableList(error).stream().filter(PageItemException.class::isInstance)
+            .map(PageItemException.class::cast).collect(Collectors.toList());
+  }
+}
