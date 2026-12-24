@@ -168,7 +168,7 @@ insert into application_page (id, application_id, page_id, page_num) values
 insert into source (id, source) values
   (-32010, 'select u.id, u.username as "User name", (select string_agg(r.role_name, '', '' order by lower(r.role_name)) from application_user_role r where r.user_id = u.id) as "Roles", case u.active when ''Y'' then ''Yes'' else ''No'' end as "Can log in" from application_user u where u.application_id = CAST(:applicationId as BIGINT) order by lower(u.username)'),
   (-32020, 'select id, page_num as "Page number", page as "Page", access as "Open to", also as "Also needs" from summit_ide_page_access(CAST(:applicationId as BIGINT)) order by page_num, id'),
-  (-32030, 'select access_code from application where CAST(id as VARCHAR) = :applicationId'),
+  (-32030, 'select a.access_code, (select o.run_url from application_page ap, summit_ide_page_overview(CAST(ap.page_id as VARCHAR), CAST(a.id as VARCHAR)) o where ap.application_id = a.id order by ap.page_num, ap.id limit 1) from application a where CAST(a.id as VARCHAR) = :applicationId'),
   (-32031, 'select summit_ide_save_application_access(:applicationId, :access_code)'),
   (-32032, '/run/-20000/-32000?applicationId=:applicationId'),
   (-32051, 'select ''true'' where :REQUEST = ''Update'''),
@@ -186,13 +186,15 @@ insert into source (id, source) values
   (-32231, 'select summit_ide_save_page_access(:id, :access_code, :access_role)'),
   (-32232, '/run/-20000/-32000?applicationId=:applicationId'),
   (-32251, 'select ''true'' where :REQUEST = ''Update'''),
+  (-32052, 'select 1 from application_page where application_id = :applicationId'),
+  (-32305, 'location.href=document.getElementById(''-32004'').value;'),
   (-32301, 'select * from (values (''PUBLIC'', ''Everyone, without logging in''), (''LOGIN'', ''Only its users, after logging in'')) t'),
-  (-32302, 'select case when CAST(id as VARCHAR) in (''-20000'', ''-10000'', ''-1'') then ''This application belongs to the Summit IDE: summit.ide.access decides who can open it.'' when access_code = ''PUBLIC'' then ''Applies to every page that has no setting of its own below.'' when not exists (select 1 from application_user u where u.application_id = a.id and u.active = ''Y'') then ''Nobody can log in yet: create a user.'' else ''Users log in at /app-login/'' || id || ''. They are asked to when they open a page. This login does not open the Summit IDE.'' end from application a where CAST(id as VARCHAR) = :applicationId'),
+  (-32302, 'select case when CAST(id as VARCHAR) in (''-20000'', ''-10000'', ''-1'') then ''This application belongs to the Summit IDE: summit.ide.access decides who can open it.'' when access_code = ''PUBLIC'' then ''Applies to every page that has no setting of its own below.'' when not exists (select 1 from application_user u where u.application_id = a.id and u.active = ''Y'') then ''Nobody can log in yet: create a user. Developers need one as well.'' else ''Users log in at /app-login/'' || id || ''. They are asked to when they open a page. This login does not open the Summit IDE, and that of the IDE does not open the application: create a user to try it.'' end from application a where CAST(id as VARCHAR) = :applicationId'),
   (-32311, '##__CONTEXTPATH__##/run/-20000/-32100?pageParams=id:'),
   (-32312, 'location.href=''##__CONTEXTPATH__##/run/-20000/-32100?pageParams=id:0,applicationId:'' + document.getElementById(''-32010'').value;'),
   (-32321, '##__CONTEXTPATH__##/run/-20000/-32200?pageParams=id:'),
   (-32322, 'Choose a page to give it a setting of its own. A page that shares a region with another page also needs what that page needs, shown under Also needs.'),
-  (-32404, 'select case when exists (select 1 from application_user where CAST(id as VARCHAR) = :id) then ''Leave it blank to keep the current password. A new one logs the user out everywhere.'' else ''At least 8 characters.'' end'),
+  (-32404, 'select case when exists (select 1 from application_user where CAST(id as VARCHAR) = :id) then ''Leave it blank to keep the current password. A new one logs the user out everywhere.'' else ''Required. At least 8 characters.'' end'),
   (-32406, 'select ''Names of your choice, separated by commas.'' || coalesce('' In use: '' || string_agg(distinct r, '', '') || ''.'', '''') from (select ur.role_name as r from application_user_role ur join application_user u on u.id = ur.user_id where CAST(u.application_id as VARCHAR) = coalesce((select CAST(x.application_id as VARCHAR) from application_user x where CAST(x.id as VARCHAR) = :id), :applicationId) union select ap.access_role from application_page ap where ap.access_role is not null and CAST(ap.application_id as VARCHAR) = coalesce((select CAST(x.application_id as VARCHAR) from application_user x where CAST(x.id as VARCHAR) = :id), :applicationId)) t'),
   (-32407, 'select * from (values (''Y'', ''Yes''), (''N'', ''No'')) t'),
   (-32410, 'Delete this user?'),
@@ -225,6 +227,8 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-32001, -63, 'access_code', 'dml_select', 'DROPDOWN', null),
   (-32002, -90, 'help_access', 'dml_selcel', 'TEXT', null),
   (-32003, -80, 'Update', 'static', 'SUBMIT', null),
+  (-32004, -60, 'open_url', 'static', 'TEXT', null),
+  (-32005, -81, 'Open the application', 'static', 'SUBMIT', 'static'),
   (-32010, -60, 'applicationId', 'static', 'NUMBER', null),
   (-32011, -50, 'users-sprt-link', 'static', 'TEXT', 'static'),
   (-32012, -81, 'Create user', 'static', 'SUBMIT', 'static'),
@@ -249,11 +253,15 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-32204, -90, 'help_role', 'dml_selcel', 'TEXT', null),
   (-32205, -80, 'Update', 'static', 'SUBMIT', null);
 
+update field set help_text = 'If you change it, rows of your tables that hold the old name keep it, and are no longer this user''s.' where id = -32102;
+
 insert into region_field (id, region_id, field_id, field_num) values
   (-32000, -32000, -32000, 1),
   (-32001, -32000, -32001, 2),
   (-32002, -32000, -32002, 3),
   (-32003, -32000, -32003, 4),
+  (-32004, -32000, -32004, 5),
+  (-32005, -32000, -32005, 6),
   (-32010, -32010, -32010, 1),
   (-32011, -32010, -32011, 2),
   (-32012, -32010, -32012, 3),
@@ -281,6 +289,7 @@ insert into region_field (id, region_id, field_id, field_num) values
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-32001, -32001, -32301, 'N'),
   (-32002, -32002, -32302, 'N'),
+  (-32005, -32005, -32305, 'Y'),
   (-32011, -32011, -32311, 'Y'),
   (-32012, -32012, -32312, 'Y'),
   (-32021, -32021, -32321, 'Y'),
@@ -315,6 +324,7 @@ insert into conditional (id, source_id, source_type_code, conditional_type_code)
   (-32709, -32709, 'dml_selcel', 'EXISTS'),
   (-32710, -32710, 'dml_selcel', 'EXISTS'),
   (-32051, -32051, 'dml_selcel', 'TEXT_TRUE'),
+  (-32052, -32052, 'dml_selcel', 'EXISTS'),
   (-32151, -32151, 'dml_selcel', 'TEXT_TRUE'),
   (-32152, -32152, 'dml_selcel', 'TEXT_TRUE'),
   (-32153, -32153, 'dml_selcel', 'TEXT_TRUE'),
@@ -323,6 +333,7 @@ insert into conditional (id, source_id, source_type_code, conditional_type_code)
   (-32171, -32171, 'dml_selcel', 'TEXT_TRUE');
 
 insert into field_conditional (id, field_id, conditional_id) values
+  (-32005, -32005, -32052),
   (-32108, -32108, -32708),
   (-32109, -32109, -32709),
   (-32110, -32110, -32710);
@@ -355,6 +366,7 @@ insert into page_processing_source (id, page_processing_id, source_id, source_ty
 
 insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name) values
   (-32000, -32000, 0, 'access_code'),
+  (-32010, -32000, 1, 'open_url'),
   (-32001, -32100, 0, 'id'),
   (-32002, -32100, 1, 'applicationId'),
   (-32003, -32100, 2, 'username'),

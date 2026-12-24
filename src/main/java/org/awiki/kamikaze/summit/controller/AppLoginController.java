@@ -70,7 +70,7 @@ public class AppLoginController {
   public void logIn(@PathVariable final String applicationId, final HttpServletRequest request, final HttpServletResponse response) throws IOException {
     final long id = findApplication(applicationId).getId();
     final String loginUrl = request.getContextPath() + AppAccessInterceptor.getLoginPath(id);
-    switch(logins.logIn(request, id, request.getParameter("username"), request.getParameter("password"))) {
+    switch(logins.logIn(request, response, id, request.getParameter("username"), request.getParameter("password"))) {
       case LOGGED_IN -> {
         final String path = logins.takeContinuePath(request, id);
         final String home = path == null ? navigationService.getHomeUrl(id, logins.findUser(request, id)) : null;

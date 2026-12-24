@@ -36,6 +36,13 @@ run('Applications with a login', {
       t.eq('the password is not shown', '', await page.locator('form [name="password"]').inputValue());
     },
 
+    'a developer opens the application from the IDE': async (t) => {
+      const page = await t.open(`/run/-20000/-32000?applicationId=${APP}`);
+      await page.getByRole('button', { name: 'Open the application' }).click();
+      await page.waitForURL((url) => url.pathname === `/run/${APP}/-39310`);
+      await page.getByRole('link', { name: 'Log in' }).waitFor();
+    },
+
     'a visitor logs in from a public page, and out again': async (t) => {
       const page = await t.open(`/run/${APP}/-39310`);
       t.eq('the protected page is not in the menu', 0, await page.getByRole('link', { name: 'ZZ Report' }).count());

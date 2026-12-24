@@ -16,7 +16,8 @@ cleanup() { sql_script <<< "drop table if exists zz_verify_by_key, zz_verify_by_
 cleanup
 # Deliberately not exported: codes come with the installation, sessions belong to the running
 # server, and summit_sql_file is create.bash's record of this database.
-NOT_EXPORTED="'summit_sql_file', 'spring_session', 'spring_session_attributes'"
+# The users of an application belong to the installation as well: an export must not have their password hashes.
+NOT_EXPORTED="'application_user', 'application_user_role', 'summit_sql_file', 'spring_session', 'spring_session_attributes'"
 SQL_DIR="$(dirname "$0")/../../src/main/resources/sql/postgres"
 
 trap 'cleanup; rm -f "${_COOKIE_JAR}"' EXIT

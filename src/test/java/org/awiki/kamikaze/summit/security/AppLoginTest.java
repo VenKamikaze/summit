@@ -4,13 +4,17 @@ import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -20,14 +24,19 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -41,6 +50,7 @@ import jakarta.servlet.http.Cookie;
  */
 @SpringBootTest(properties = { "summit.ide.access=login", "summit.ide.username=dev", "summit.ide.password=correct-horse" })
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 @Transactional
 class AppLoginTest
 {
@@ -221,6 +231,60 @@ class AppLoginTest
         }
         mvc.perform(submit("/app-login/-32500").param("username", "guessed").param("password", AppAccessFixture.PASSWORD)).andExpect(redirectedUrl("/app-login/-32500?wait"));
         logIn(-32500, "Ann");
+    }
+
+    private String attempt(final String username, final String password, final Cookie knownBrowser) throws Exception {
+        return mvc.perform(submit("/app-login/-32500").cookie(knownBrowser).param("username", username).param("password", password)).andReturn().getResponse().getRedirectedUrl();
+    }
+
+    @Test
+    void guessingDoesNotKeepOutABrowserThatTheUserKnows() throws Exception {
+        AppAccessFixture.insertUser(jdbc, -32511, -32500, "known", hash, "clerk");
+        final Cookie browser = mvc.perform(submit("/app-login/-32500").param("username", "known").param("password", AppAccessFixture.PASSWORD))
+                .andExpect(cookie().httpOnly("SUMMIT_KNOWN_BROWSER", true)).andExpect(cookie().path("SUMMIT_KNOWN_BROWSER", "/app-login/-32500"))
+                .andReturn().getResponse().getCookie("SUMMIT_KNOWN_BROWSER");
+        final Cookie forged = new Cookie(browser.getName(), browser.getValue().replaceAll(".$", "x"));
+        for(int i = 0; i < LoginThrottle.FREE_ATTEMPTS; i++) {
+            assertEquals("/app-login/-32500?error", attempt("known", "guess " + i, forged));
+        }
+        assertEquals("/app-login/-32500?wait", attempt("known", AppAccessFixture.PASSWORD, forged));
+
+        // It logs nobody in, has a limit of its own, and is worth nothing for another user or after another password.
+        mvc.perform(get("/run/-32500/-32500").cookie(browser)).andExpect(redirectedUrl("/app-login/-32500"));
+        for(int i = 1; i < LoginThrottle.FREE_ATTEMPTS; i++) {
+            assertEquals("/app-login/-32500?error", attempt("known", "guess " + i, browser));
+        }
+        assertEquals("/run/-32500/-32500", attempt("known", AppAccessFixture.PASSWORD, browser));
+        for(int i = 0; i < LoginThrottle.FREE_ATTEMPTS; i++) {
+            assertEquals("/app-login/-32500?error", attempt("known", "guess " + i, browser));
+        }
+        assertEquals("/app-login/-32500?wait", attempt("known", AppAccessFixture.PASSWORD, browser));
+        AppAccessFixture.insertUser(jdbc, -32512, -32500, "neighbour", hash, "clerk");
+        for(int i = 0; i < LoginThrottle.FREE_ATTEMPTS; i++) {
+            attempt("neighbour", "guess " + i, forged);
+        }
+        assertEquals("/app-login/-32500?wait", attempt("neighbour", AppAccessFixture.PASSWORD, browser));
+    }
+
+    @Test
+    void theKnownBrowserEndsWithThePassword() {
+        final MockHttpServletRequest request = new MockHttpServletRequest();
+        final var issued = KnownBrowser.create(request, 1, 7, hash);
+        request.setCookies(new Cookie(issued.getName(), issued.getValue()));
+        assertNotNull(KnownBrowser.find(request, 7, hash));
+        assertNull(KnownBrowser.find(request, 8, hash));
+        assertNull(KnownBrowser.find(request, 7, passwordEncoder.encode(AppAccessFixture.PASSWORD)));
+        assertFalse(issued.isSecure());
+        request.setSecure(true);
+        assertTrue(KnownBrowser.create(request, 1, 7, hash).isSecure());
+    }
+
+    @Test
+    void theLogHasNoPasswordHashes(final CapturedOutput output) {
+        LoggerFactory.getLogger(getClass()).error("Failed", new IllegalStateException("Failing row contains (7, " + hash + ", Y)."));
+        assertTrue(output.getAll().contains("Failing row contains (7, {bcrypt}***, Y)."), output.getAll());
+        assertFalse(output.getAll().contains(hash.substring("{bcrypt}".length())));
+        assertTrue(output.getAll().contains("at " + getClass().getName()), "still with the stack trace");
     }
 
     @Test

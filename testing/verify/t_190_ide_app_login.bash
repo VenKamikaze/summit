@@ -50,6 +50,8 @@ assert_contains "the application form leads to the page" "/run/-20000/-32000?app
 http_get "/run/-20000/-32000?applicationId=${APP}"
 assert_http_ok "GET Users and access"
 assert_contains "public by default" 'selected="selected" value="PUBLIC"'
+assert_contains "a button opens the application" 'name="Open the application"'
+assert_contains "at its first page" "value=\"../${APP}/-39300\""
 http_get "/run/${APP}/-39300"
 assert_http_ok "the application is public"
 assert_not_contains "and does not offer a login" "Log in"
@@ -57,6 +59,7 @@ app_access LOGIN
 http_get "/run/-20000/-32000?applicationId=${APP}"
 assert_contains "success message" "Access updated."
 assert_contains "says that users are missing" "Nobody can log in yet"
+assert_contains "and that developers need one" "Developers need one as well."
 app_access LOGIN -20000
 assert_contains "not for the IDE itself" "Set summit.ide.access to protect it."
 assert_sql "which did not change" "PUBLIC" "select access_code from application where id = -20000"
@@ -67,6 +70,8 @@ echo "Users"
 http_get "/run/-20000/-32100?pageParams=id:0,applicationId:${APP}"
 assert_http_ok "GET form"
 assert_contains "password input" 'type="password" name="password"'
+assert_contains "what it has to be" "Required. At least 8 characters."
+assert_contains "what another name means" "rows of your tables that hold the old name keep it"
 assert_contains "Save shown" 'name="Save"'
 user Save 0 "" "" "" Y
 assert_contains "name required" "User Name is required."

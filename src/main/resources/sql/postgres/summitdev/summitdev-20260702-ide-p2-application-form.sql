@@ -289,7 +289,7 @@ insert into field_conditional (id, field_id, conditional_id) values
 
 -- What Delete asks: the users go with the application.
 insert into source (id, "source")
-values (-21193, 'select ''Delete this application?'' || case when count(*) > 0 then '' This also deletes its users: '' || count(*) || ''.'' else '''' end from application_user where application_id = :id');
+values (-21193, 'select ''Delete this application?'' || case when count(*) > 0 then '' This also deletes its users: '' || count(*) || ''.'' else '''' end from application_user where CAST(application_id as VARCHAR) = :id');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-21106, -21106, -21193, 'Y');

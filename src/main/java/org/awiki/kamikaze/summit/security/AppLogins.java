@@ -13,12 +13,14 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 /**
@@ -73,13 +75,14 @@ public class AppLogins
         .filter(stored -> login.equals(describe(stored))).map(StoredUser::user).findFirst().orElse(null);
   }
 
-  public Result logIn(final HttpServletRequest request, final long applicationId, final String username, final String password) {
+  public Result logIn(final HttpServletRequest request, final HttpServletResponse response, final long applicationId, final String username, final String password) {
     final String name = username == null ? "" : username.strip();
     final boolean possible = !name.isEmpty() && name.length() <= MAX_NAME_LENGTH && name.chars().noneMatch(Character::isISOControl);
     final StoredUser stored = !possible ? null : jdbc.query(USER_SQL + "lower(u.username) = lower(:username)",
         Map.of("applicationId", applicationId, "username", name), USER_MAPPER).stream().findFirst().orElse(null);
 
-    final String throttled = applicationId + (stored != null ? " id " + stored.user().id() : " name " + (possible ? name.toLowerCase() : ""));
+    final String browser = stored == null ? null : KnownBrowser.find(request, stored.user().id(), stored.passwordHash());
+    final String throttled = browser != null ? "browser " + browser + " id " + stored.user().id() : applicationId + (stored != null ? " id " + stored.user().id() : " name " + (possible ? name.toLowerCase() : ""));
     if(!throttle.tryAttempt(throttled)) {
       log.warn("Login to application {} refused after too many failed attempts", applicationId);
       return Result.THROTTLED;
@@ -95,6 +98,7 @@ public class AppLogins
     request.getSession();
     request.changeSessionId();
     put(request, LOGINS_ATTRIBUTE, applicationId, describe(stored));
+    response.addHeader(HttpHeaders.SET_COOKIE, KnownBrowser.create(request, applicationId, stored.user().id(), stored.passwordHash()).toString());
     return Result.LOGGED_IN;
   }
 

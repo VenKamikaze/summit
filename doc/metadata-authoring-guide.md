@@ -582,6 +582,9 @@ update application_page set access_code = 'ROLE', access_role = 'manager' where 
 - Create users in the IDE. Passwords are hashed by Summit; the table refuses anything but a bcrypt hash. Any form can set one
   with a field that has template -32000.
 - Developers get no special treatment: create a user to try a protected application.
+- After 5 failed attempts for a user, one a minute is let through. A browser that this user has logged in from before counts on its own,
+  so others cannot keep them out of it. They can delay a login from a new browser.
+- Copies, exports and imports (§7.1) keep the settings, but not the users.
 - A file that deletes and re-inserts its pages has to include their `access_code` and `access_role`, or they go back to the setting
   of the application. One that deletes its application makes it public again unless it sets the `access_code`, and deletes its users.
 
@@ -595,7 +598,11 @@ does not do that for you:
 'select 1 from application_user_role r join application_user u on u.id = r.user_id where u.application_id = -25000 and u.username = :APP_USER and r.role_name = ''manager'''
 ```
 
-The last one, as an `EXISTS` condition of a button and of the processing behind it, limits an action to a role. Hiding only the button
+Use `:APP_USER` in the SQL itself. A field that is filled from it, such as a hidden `owner`, holds whatever the request says: `:owner` can be
+anyone. Rows that hold a user name keep the old one if you change it.
+
+The last example, as an `EXISTS` condition of a button and of the processing behind it, limits an action to a role. It has the id of the application, which a copy
+or import keeps: change it there. Hiding only the button
 does not: the submit can be sent without it. In a page template, `##__APP_USER__##` is the name as HTML text. A template without
 `##__NAVIGATION__##` needs a log out form of its own, which posts `_csrf` to `/app-logout/<application id>`.
 
@@ -646,6 +653,10 @@ EOF
   Ids in any other form (computed URLs, URLs with a host, ids as SQL values) stay as they are.
 - `summit.ide.access` protects the IDE by the ids of its applications, so a copy or import of the IDE
   is open to everyone. The IDE has no Copy button for its own pages; the psql functions do copy them.
+- Copies and exports keep who may open the application and its pages (§6.4). A page that also needs what another application, or for a
+  copied page another page, asks for, because they share it or a region, gets that as its own setting: a copy is never open to more people. If that takes
+  several roles, it gets a role that nobody has. Users are not copied or exported: create them, or nobody can log in. An export from
+  before these settings existed is imported as public. Deleting an application deletes its users.
 - Templates of your own are included in an export, and created on import unless an equal one
   exists. Copies use the same templates. Deleting never deletes templates. An import never
   adds below a standard template (-1..-1999), and refuses templates that nothing in it uses.

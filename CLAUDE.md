@@ -212,7 +212,8 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
 - An empty pageParams value (`id:`) is an empty string; a blank NUMBER field binds as
   SQL NULL. Create links should still pass `id:0`, see above.
 - `:APP_USER` is reserved in every source, whatever its case: the logged-in user's name as VARCHAR, or NULL.
-  A field or request parameter of that name is ignored.
+  A field or request parameter of that name is ignored. Use it in the SQL itself: a field filled from it can be
+  overridden by a parameter.
 - Fields are only visible as binds to sources in the SAME region — duplicate
   hidden fields into every region that needs them.
 
@@ -249,7 +250,10 @@ protected application like everyone else.
   nobody can open. Region data that is on no page of an application is a 404. `summit_ide_page_access` (p12) shows the
   same to the developer.
 - `AppLogins`: `/app-login/{applicationId}`, `/app-logout/{applicationId}`. The session keeps the user id and a digest of the password
-  hash per application; user, roles and active flag are read again for each request. `LoginThrottle` is in memory.
+  hash per application; user, roles and active flag are read again for each request. `LoginThrottle` is in memory;
+  `KnownBrowser` is the cookie that gives a browser with an earlier login attempts of its own.
+- Copy and export (p9) must not open anything: `summit_ide_needed_access` there and `summit_ide_page_access` have to agree with `AppAccess`.
+  Users are never copied or exported.
 - `NewPasswordFields`: the submitted value of a field with template -32000 is replaced by its bcrypt hash before any
   validation or SQL sees it, and removed afterwards. A check constraint refuses anything else in PASSWORD_HASH.
 - `AppUser.currentName()` is `:APP_USER`. All binds must go through `BindVarService` for it to be reserved.

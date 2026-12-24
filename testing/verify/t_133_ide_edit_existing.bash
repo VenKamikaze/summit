@@ -31,7 +31,10 @@ FORMS="with forms (path, what, id) as (
     union all select '24100?pageParams=regionId:' || region_id || ',id:' || field_id, 'field', field_id from region_field
     union all select '28100?pageParams=id:' || id, 'processing', id from page_processing
     union all select '28200?pageParams=id:' || id, 'validation', id from validation
-    union all select '28400?pageParams=id:' || id, 'navigation entry', id from navigation_entry)
+    union all select '28400?pageParams=id:' || id, 'navigation entry', id from navigation_entry
+    union all select '32000?applicationId=' || id, 'access', id from application where id not in (-20000, -10000, -1)
+    union all select '32100?pageParams=id:' || id, 'user', id from application_user
+    union all select '32200?pageParams=id:' || id, 'page access', id from application_page where application_id not in (-20000, -10000, -1))
   select '/run/-20000/-' || path || ' ' || what || ' ' || id from forms"
 TABLES="$(sql "select string_agg(format('select %L || t::text as line from %I t', table_name || ' ', table_name), ' union all ' order by table_name)
   from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not like 'spring_session%'")"
@@ -58,6 +61,9 @@ generate_pages "${APP_ID}" zz_edit_customer both
 CUSTOMER_FORM="${FORM_ID}"
 generate_pages "${APP_ID}" zz_edit_order both
 ORDER_FORM="${FORM_ID}"
+sql "update application set access_code = 'LOGIN' where id = ${APP_ID}; update application_page set access_code = 'ROLE', access_role = 'desk' where page_id = ${ORDER_FORM};
+     insert into application_user (id, application_id, username, password_hash) values (-39300, ${APP_ID}, 'ann', '{bcrypt}\$2a\$10\$' || repeat('x', 53));
+     insert into application_user_role (user_id, role_name) values (-39300, 'desk'), (-39300, 'Staff')" > /dev/null
 # A template that is not offered for new pages and regions, and a value with several line breaks
 sql "insert into template (id, description, class_name, source) select -39300, 'ZZ old template', 'x.Old', source from template where id = -103;
      update region set template_id = -39300 where id = $(region_of "${CUSTOMER_FORM}");

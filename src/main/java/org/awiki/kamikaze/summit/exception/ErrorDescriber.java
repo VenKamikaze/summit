@@ -82,7 +82,12 @@ public class ErrorDescriber
     // Postgres appends the PL/pgSQL call stack to the message.
     final String message = StringUtils.substringBefore(StringUtils.removeStart(root.getMessage(), "ERROR: "), "\n  Where: ");
     // Detail, Hint and Position each start on a line of their own.
-    return StringUtils.normalizeSpace(message.strip().replaceAll("(?<![.:;,!?])\\s*\\n\\s*", ". "));
+    return StringUtils.normalizeSpace(withoutPasswordHashes(message).strip().replaceAll("(?<![.:;,!?])\\s*\\n\\s*", ". "));
+  }
+
+  /** Postgres quotes the row that it refused. application.properties does the same for the log. */
+  static String withoutPasswordHashes(final String message) {
+    return message.replaceAll("\\$2[aby]?\\$\\d\\d\\$[./0-9A-Za-z]+", "***");
   }
 
   private String location(final Throwable error) {
