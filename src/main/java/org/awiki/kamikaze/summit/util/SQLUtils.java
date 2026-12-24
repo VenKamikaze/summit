@@ -1,6 +1,7 @@
 package org.awiki.kamikaze.summit.util;
 
-import java.util.Collection;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -8,7 +9,6 @@ import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,13 +16,49 @@ public class SQLUtils
 {
   private static final Logger logger = LoggerFactory.getLogger(SQLUtils.class);
   
-  public static StringBuilder buildWrapperQuery(final String innerQuery, final Collection<String> columnList) {
-    StringBuilder fullQuery = new StringBuilder();
-    fullQuery.append("SELECT ").append(StringUtils.join(columnList, ", "));
-    fullQuery.append(" FROM ( " + innerQuery + " ) SUBQUERY ");
-    return fullQuery;     
+  private static final Pattern DOLLAR_QUOTE = Pattern.compile("\\$(?:[A-Za-z_]\\w*)?\\$");
+
+  /**
+   * Removes what may follow the last token of a statement, but cannot be inside a subquery
+   * or before a LIMIT: whitespace, semicolons and comments. Everything else is left as it is,
+   * including text in quotes that looks like a comment.
+   */
+  public static String stripStatementEnd(final String sql) {
+    final int length = sql.length();
+    int end = 0; // just after the last character to keep
+    int i = 0;
+    while(i < length) {
+      final char c = sql.charAt(i);
+      if(Character.isWhitespace(c) || c == ';') {
+        i++;
+        continue;
+      }
+      if(sql.startsWith("--", i)) {
+        i = endOf(sql, "\n", i);
+        continue;
+      }
+      if(sql.startsWith("/*", i)) {
+        i = endOf(sql, "*/", i + 2);
+        continue;
+      }
+      if(c == '\'' || c == '"') { // a doubled quote reads as the start of another literal
+        i = endOf(sql, String.valueOf(c), i + 1);
+      }
+      else {
+        final Matcher dollarQuote = DOLLAR_QUOTE.matcher(sql).region(i, length);
+        i = c == '$' && dollarQuote.lookingAt() ? endOf(sql, dollarQuote.group(), dollarQuote.end()) : i + 1;
+      }
+      end = i;
+    }
+    return sql.substring(0, end);
   }
-  
+
+  /** Just after the next occurrence of terminator, or the end of the SQL if there is none. */
+  private static int endOf(final String sql, final String terminator, final int from) {
+    final int index = sql.indexOf(terminator, from);
+    return index < 0 ? sql.length() : index + terminator.length();
+  }
+
   /**
    * Wrap innerQuery and select all columns (*) from it.
    * @param innerQuery

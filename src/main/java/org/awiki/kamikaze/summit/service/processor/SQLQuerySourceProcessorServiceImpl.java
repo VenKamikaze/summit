@@ -11,6 +11,7 @@ import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultT
 import org.awiki.kamikaze.summit.util.DebugUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.awiki.kamikaze.summit.util.SQLUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -66,7 +67,8 @@ public class SQLQuerySourceProcessorServiceImpl implements TabularQuerySourcePro
   public SourceProcessorResultTable executeQuery(final String source, final List<BindVar> bindVars) {
     logger.trace(source);
     DebugUtils.traceObjectGetters(bindVars);
-    return jdbc.query(source,  new MapSqlParameterSource(bindVarService.convertBindVarsToSqlParameterMap(bindVars)), new SourceProcessorResultTableExtractor(null));
+    // The driver takes a comment after a semicolon for a second statement, and refuses that.
+    return jdbc.query(SQLUtils.stripStatementEnd(source),  new MapSqlParameterSource(bindVarService.convertBindVarsToSqlParameterMap(bindVars)), new SourceProcessorResultTableExtractor(null));
   }
 
 }
