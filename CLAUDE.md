@@ -350,9 +350,9 @@ its id (t_133 submits all forms of all applications). So a dropdown always lists
 save functions compare with what the form showed (`summit_ide_same`).
 
 **2026-12-24**: all fields of a region as lines of text (-36000, `summitdev-20261224-ide-p15-field-list.sql`,
-block -36000..-36199): order, labels, types and new fields at once (t_220). Fields that the user can fill in
-filter their report (b_100). `/run/<applicationId>` opens the first page of the navigation. After a submit
-without a branch, values that a `dml_modify` changed are loaded again instead of shown as submitted (t_221).
+block -36000..-36199): order, labels, types and new fields at once (t_230). Fields that the user can fill in
+filter their report (b_110). `/run/<applicationId>` opens the first page of the navigation. After a submit
+without a branch, values that a `dml_modify` changed are loaded again instead of shown as submitted (t_231).
 
 **2026-12-24**: creating tables (`summitdev-20261224-ide-p11-tables.sql`, block -31000..-31399): list
 (-31200), one table and adding a column (-31300), create from a description (-31000) or from spreadsheet

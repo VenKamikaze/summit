@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test application -17500 for t_221 (HTTP) and testing/browser/b_100. Source after verify-lib.bash.
+# Test application -17500 for t_231 (HTTP) and testing/browser/b_110. Source after verify-lib.bash.
 #   form -17501    loads a loan by :id; Return changes it in the database, and there is no branch.
 #                  Return is shown on a condition, and validated by one, with a query of many rows
 #   report -17502  the loans, filtered by a drop-down (:status) and a text field (:person)
