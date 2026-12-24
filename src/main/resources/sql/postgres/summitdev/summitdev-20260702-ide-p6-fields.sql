@@ -40,6 +40,18 @@ START TRANSACTION;
 -- Deletes (children first), both pages
 ---------------------------------------------------------------------------
 
+-- Help text and input settings, see the block near the end
+delete from page_processing_conditional where id between -30119 and -30100;
+delete from conditional where id between -30119 and -30100;
+delete from page_processing_source_select where id between -30119 and -30100;
+delete from page_processing_source where id between -30119 and -30100;
+delete from page_processing where id between -30119 and -30100;
+delete from field_label where id between -30119 and -30100;
+delete from label where id between -30119 and -30100;
+delete from region_field where id between -30119 and -30100;
+delete from field where id between -30119 and -30100;
+delete from source where id between -30119 and -30100;
+
 delete from field_conditional where id in (-24100, -24101, -24102);
 delete from page_processing_conditional where id in (-24100, -24101, -24102, -24103, -24104);
 delete from validation_conditional where id in (-24100, -24101);
@@ -187,9 +199,9 @@ insert into region_field (id, region_id, field_id, field_num) values
   (-24106, -24100, -24106, 7),
   (-24107, -24100, -24107, 8),
   (-24108, -24100, -24108, 9),
-  (-24109, -24100, -24109, 10),
-  (-24110, -24100, -24110, 11),
-  (-24111, -24100, -24111, 12);
+  (-24109, -24100, -24109, 90),
+  (-24110, -24100, -24110, 91),
+  (-24111, -24100, -24111, 92);
 
 -- Labels
 insert into label (id, template_id, label_type_code, text, notes) values
@@ -344,5 +356,62 @@ insert into field_conditional (id, field_id, conditional_id) values
   (-24100, -24109, -24102),  -- Save   : shown when the field does not exist
   (-24101, -24110, -24103),  -- Update : shown when the field exists
   (-24102, -24111, -24103);  -- Delete : shown when the field exists (leaf, no gate needed)
+
+---------------------------------------------------------------------------
+-- Help text and input settings: FIELD columns that the sources above do not
+-- touch, with their own GET and POST processing. Ids -30100..-30119.
+---------------------------------------------------------------------------
+
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code, help_text, placeholder, max_length) values
+  (-30100, -61, 'help_text',       'static', 'TEXT',   null, 'Shown below the input, like this text.', null, 4000),
+  (-30101, -61, 'placeholder',     'static', 'TEXT',   null, 'An example of the input, shown while it is empty.', 'e.g. 2 to 20 characters', 200),
+  (-30102, -62, 'max_length',      'static', 'NUMBER', null, 'The browser stops typing here. To be sure, add a validation as well.', null, null),
+  (-30103, -61, 'checked_value',   'static', 'TEXT',   null, 'What a checkbox submits if it is checked. Leave both empty for Y and N, which also work for a boolean column.', 'Y', 200),
+  (-30104, -61, 'unchecked_value', 'static', 'TEXT',   null, null, 'N', 200);
+
+insert into region_field (id, region_id, field_id, field_num) values
+  (-30100, -24100, -30100, 80),
+  (-30101, -24100, -30101, 81),
+  (-30102, -24100, -30102, 82),
+  (-30103, -24100, -30103, 83),
+  (-30104, -24100, -30104, 84);
+
+insert into label (id, template_id, label_type_code, text) values
+  (-30100, -1000, 'LEFT_OPT', 'Help Text'),
+  (-30101, -1000, 'LEFT_OPT', 'Placeholder'),
+  (-30102, -1000, 'LEFT_OPT', 'Maximum Length'),
+  (-30103, -1000, 'LEFT_OPT', 'Checked Value'),
+  (-30104, -1000, 'LEFT_OPT', 'Unchecked Value');
+
+insert into field_label (id, field_id, label_id)
+select id, id, id from label where id between -30104 and -30100;
+
+-- The Save above inserted the row in the same transaction, so its id is still
+-- the current value of the sequence.
+insert into source (id, "source") values
+  (-30100, 'select help_text, placeholder, max_length, checked_value, unchecked_value from field where CAST(id as VARCHAR) = :id'),
+  (-30101, 'update field set help_text = NULLIF(:help_text, ''''), placeholder = NULLIF(:placeholder, ''''), max_length = CAST(NULLIF(:max_length, '''') as INTEGER), checked_value = NULLIF(:checked_value, ''''), unchecked_value = NULLIF(:unchecked_value, '''') where id = case when :REQUEST = ''Save'' then currval(''field_seq'') else CAST(:id as BIGINT) end'),
+  (-30102, 'select ''true'' where :REQUEST in (''Save'', ''Update'')');
+
+insert into page_processing (id, page_id, processing_type_code, processing_num) values
+  (-30100, -24100, 'RENDER_PG1', 50),
+  (-30101, -24100, 'POST1', 50);
+
+insert into page_processing_source (id, page_processing_id, source_id, source_type_code) values
+  (-30100, -30100, -30100, 'dml_selrow'),
+  (-30101, -30101, -30101, 'dml_modify');
+
+insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name) values
+  (-30100, -30100, 0, 'help_text'),
+  (-30101, -30100, 1, 'placeholder'),
+  (-30102, -30100, 2, 'max_length'),
+  (-30103, -30100, 3, 'checked_value'),
+  (-30104, -30100, 4, 'unchecked_value');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-30100, -30102, 'dml_selcel', 'TEXT_TRUE');
+
+insert into page_processing_conditional (id, page_processing_id, conditional_id)
+values (-30100, -30101, -30100);
 
 COMMIT;

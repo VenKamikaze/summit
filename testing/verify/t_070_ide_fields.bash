@@ -18,6 +18,8 @@ require_app
 
 REPORT="/run/-20000/-24000"
 FORM="/run/-20000/-24100"
+# The inputs for help text and input settings, left empty (see t_150)
+SETTINGS=("help_text=" "placeholder=" "max_length=" "checked_value=" "unchecked_value=")
 TEST_NAME="zzverifyfield"
 
 cleanup() {
@@ -89,7 +91,7 @@ assert_not_contains "Save button hidden" 'name="Save"'
 
 echo "POST Save with a default source inserts FIELD + REGION_FIELD + SOURCE + FIELD_SOURCE"
 http_get "${FORM}?pageParams=id:0,regionId:${HOST_REGION}"   # refresh CSRF token
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=0" "regionId=${HOST_REGION}" "name=${TEST_NAME}" "field_num=1" \
   "template_id=-61" "field_type_code=TEXT" "source_type_code=static" \
@@ -122,7 +124,7 @@ assert_not_contains "Save button hidden for new field" 'name="Save"'
 
 echo "POST Save with (none) + empty default source inserts FIELD + REGION_FIELD only"
 http_get "${FORM}?pageParams=id:0,regionId:${HOST_REGION}"
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=0" "regionId=${HOST_REGION}" "name=${TEST_NAME}2" "field_num=2" \
   "template_id=-60" "field_type_code=TEXT" "source_type_code=static" \
@@ -146,7 +148,7 @@ assert_contains "text field renders with its static default value" \
 assert_contains "default value rendered" 'ZZ Verify Field Default'
 
 echo "POST Update modifies FIELD, REGION_FIELD and the default SOURCE via one CTE"
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=${NEW_ID}" "regionId=${HOST_REGION}" "name=${TEST_NAME}renamed" "field_num=3" \
   "template_id=-61" "field_type_code=TEXT" "source_type_code=static" \
@@ -169,7 +171,7 @@ http_get "${FORM}?pageParams=id:${NEW_ID}"
 assert_contains "Delete button shown for an existing field" 'name="Delete"'
 
 echo "POST Delete removes FIELD + REGION_FIELD + FIELD_SOURCE + SOURCE"
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=${NEW_ID}" "regionId=${HOST_REGION}" "name=${TEST_NAME}renamed" "field_num=3" \
   "template_id=-61" "field_type_code=TEXT" "source_type_code=static" \
