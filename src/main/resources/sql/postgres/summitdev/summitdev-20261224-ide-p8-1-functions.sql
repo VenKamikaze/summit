@@ -209,6 +209,83 @@ begin
 end
 $fn$;
 
+/* The columns that a query returns, without running it: it only becomes a view, which is rolled back.
+ * Call it after summit_ide_assert_sql, which rejects several statements. No rows if it cannot be told,
+ * as for a query that changes data or has two columns of the same name.
+ */
+create or replace function summit_ide_sql_columns(p_sql text, p_number_binds text[] default '{}', p_text_binds text[] default null)
+returns table (num bigint, name text, type_name text) language plpgsql as $fn$
+declare
+  v_names text[];
+  v_types text[];
+begin
+  begin
+    execute format(E'create temp view summit_ide_check_columns as select * from (%s\n) q',
+      regexp_replace(summit_ide_sql_body(p_sql, p_number_binds, p_text_binds), ';\s*$', ''));
+    select array_agg(a.attname::text order by a.attnum), array_agg(format_type(coalesce(nullif(t.typbasetype, 0), t.oid), null) order by a.attnum) into v_names, v_types
+      from pg_attribute a join pg_type t on t.oid = a.atttypid
+     where a.attrelid = 'pg_temp.summit_ide_check_columns'::regclass and a.attnum > 0;
+    raise exception using errcode = 'SMT01'; -- drop the view again
+  exception when others then
+    null; -- the variables keep their values
+  end;
+  return query select n, c, t from unnest(v_names, v_types) with ordinality x(c, t, n);
+end
+$fn$;
+
+-- Rejects a query that a chart cannot draw, or that lacks a column which the text shows. As RegionContentService does.
+create or replace function summit_ide_assert_region_columns(p_type text, p_chart_type text, p_content text, p_sql text, p_number_binds text[], p_text_binds text[])
+returns void language plpgsql as $fn$
+declare
+  v_names text[];
+  v_types text[];
+  v_unknown text;
+  -- Without its field, the type of a bind is not known yet
+  v_known boolean := summit_ide_sql_binds(p_sql) <@ (p_number_binds || p_text_binds);
+  v_end text := E'\nNothing was saved. Correct it, or choose "Save without checking".';
+begin
+  select array_agg(name order by num), array_agg(type_name order by num) into v_names, v_types from summit_ide_sql_columns(p_sql, p_number_binds, p_text_binds);
+  if v_names is null then
+    return;
+  elsif p_type = 'Text' then
+    select m[1] into v_unknown from regexp_matches(p_content, '\{\{\s*([^{}]+?)\s*\}\}', 'g') m where m[1] <> all (v_names) limit 1;
+    if v_unknown is not null then
+      raise exception 'Text: the query has no column % for {{%}}. It has: %.%', v_unknown, v_unknown, array_to_string(v_names, ', '), v_end;
+    end if;
+  elsif p_type = 'Chart' and p_chart_type <> 'number' then
+    if cardinality(v_names) < 2 then
+      raise exception 'Region Source: a chart needs a name in the first column, and a number in the second. This query has only one column.%', v_end;
+    elsif cardinality(v_names) > 9 then
+      raise exception 'Region Source: a chart can have at most 8 columns with numbers, or they could not be told apart. This query has %.%', cardinality(v_names) - 1, v_end;
+    end if;
+    select c || ' is ' || t || case when t = 'money' then ', and has to be cast to numeric' else ', and not a number' end into v_unknown
+      from unnest(v_names, v_types) with ordinality x(c, t, n)
+     where n > 1 and t not in ('smallint', 'integer', 'bigint', 'real', 'double precision', 'numeric') and (v_known or t not in ('text', 'character varying')) limit 1;
+    if v_unknown is not null then
+      raise exception 'Region Source: %. Only the first column of a chart can be a text or date.%', v_unknown, v_end;
+    end if;
+  end if;
+end
+$fn$;
+
+/* When a region is shown, for the page overview. Names the parameters of its condition that a form of
+ * the page lacks: after a submit of that form they are null.
+ */
+create or replace function summit_ide_region_shown(p_region_id bigint, p_page_id bigint) returns text
+language sql stable as $fn$
+  select case when count(distinct c.id) = 0 then 'Always' else 'On a condition' end
+         || coalesce('. ' || string_agg(distinct format('Add a hidden field %s to the form %s: after a submit, only its own fields are known.', b, coalesce(f.name, f.id::text)), ' ') filter (where f.id is not null), '')
+    from region_conditional rc
+    join conditional c on c.id = rc.conditional_id
+    left join source s on s.id = c.source_id
+    left join lateral unnest(summit_ide_sql_binds(s.source)) b on true
+    left join lateral (select r.id, r.name from page_region pr join region r on r.id = pr.region_id join template t on t.id = r.template_id
+                        where pr.page_id = p_page_id and t.source like '%\_\_SUMMIT\_FORM\_ID\_\_%'
+                          and not exists (select 1 from region_field rf join field x on x.id = rf.field_id
+                                           where rf.region_id = r.id and x.name = b and x.template_id not between -89 and -80 and x.template_id not in (-50, -69, -90))) f on b is not null
+   where rc.region_id = p_region_id
+$fn$;
+
 -- Rejects binds in the sources of a submitted page that are not a field of that page.
 create or replace function summit_ide_assert_binds(p_page_id bigint, p_label text, p_sql text) returns void
 language plpgsql as $fn$
@@ -549,6 +626,8 @@ declare
   v_link bigint;
   v_old bigint;
   v_new bigint;
+  v_number_binds text[];
+  v_text_binds text[];
   shown record;
 begin
   select * into shown from summit_ide_region(p_id, p_page_id);
@@ -579,10 +658,10 @@ begin
   -- Bind variables get their type from the fields of the region. The fields are usually added
   -- after the query, so a bind without a field is not an error.
   if v_check and (p_type in ('Report', 'Chart') or (p_type = 'Text' and v_source is not null)) then
-    perform summit_ide_assert_sql('Region Source', p_source, v_source_type,
-      (select coalesce(array_agg(f.name::text), '{}') from region_field rf join field f on f.id = rf.field_id where rf.region_id = v_id and f.field_type_code = 'NUMBER'),
-      (select coalesce(array_agg(f.name::text), '{}') from region_field rf join field f on f.id = rf.field_id where rf.region_id = v_id and f.field_type_code <> 'NUMBER'),
-      true);
+    select coalesce(array_agg(f.name::text) filter (where f.field_type_code = 'NUMBER'), '{}'), coalesce(array_agg(f.name::text) filter (where f.field_type_code <> 'NUMBER'), '{}')
+      into v_number_binds, v_text_binds from region_field rf join field f on f.id = rf.field_id where rf.region_id = v_id;
+    perform summit_ide_assert_sql('Region Source', p_source, v_source_type, v_number_binds, v_text_binds, true);
+    perform summit_ide_assert_region_columns(p_type, p_chart_type, v_content, p_source, v_number_binds, v_text_binds);
   end if;
 
   if p_type <> 'Text' and v_content is not null and not (not v_new_type and summit_ide_same(shown.content, p_content)) then
@@ -622,7 +701,8 @@ begin
     update region r set template_id = v_template, name = case when summit_ide_same(r.name, p_name) then r.name else p_name end,
            code_region_position = p_position, code_region_type = p_type, source_type_code = v_source_type,
            content = case when summit_ide_same(r.content, p_content) then r.content else v_content end,
-           chart_type = case when p_type = 'Chart' and shown.chart_type is distinct from p_chart_type then p_chart_type when p_type = 'Chart' then r.chart_type end
+           -- Another region type keeps the chart type, in case it becomes a chart again
+           chart_type = case when p_type = 'Chart' and shown.chart_type is distinct from p_chart_type then p_chart_type else r.chart_type end
      where id = v_id;
     update page_region set region_num = v_num, width = case when shown.width = p_width then width else nullif(p_width, 'full') end
      where region_id = v_id and page_id = shown.page_id and (region_num is distinct from v_num or shown.width <> p_width);

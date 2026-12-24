@@ -43,9 +43,7 @@ $(function() {
   exampleButton.on("click", function() {
     var texts = current();
     input("source").val(texts.example);
-    if(texts.content !== undefined) {
-      input("content").val(texts.content);
-    }
+    input("content").val(texts.content || ""); /* the button is only enabled if that was an example, too */
     update();
     input(texts.content !== undefined ? "content" : "source").trigger("focus");
   });

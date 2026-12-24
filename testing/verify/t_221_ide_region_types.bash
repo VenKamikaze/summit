@@ -50,8 +50,13 @@ echo "Refused, with the reason"
 refused "text without a text" "Text is required." content=
 refused "placeholder without a query" "Text: {{name}} stands for a column of the query of this region, but there is no query." "content=Hi {{name}}"
 refused "wrong query" 'Region Source: Column "nme" does not exist' "content=Hi {{nme}}" "source=select nme from zz_region_data"
+refused "placeholder that the query lacks" "Text: the query has no column nme for {{nme}}. It has: name, city." "content={{ city }} {{ nme }}" "source=select name, city from zz_region_data where name = :x"
 refused "chart without a query" "Region Source is required." code_region_type=Chart
 refused "wrong query of a chart" 'Region Source: Relation "zz_nowhere" does not exist' code_region_type=Chart "source=select a, b from zz_nowhere"
+refused "a chart with one column" "This query has only one column." code_region_type=Chart "source=select 1 as a"
+refused "a chart of texts" "Region Source: b is text, and not a number." code_region_type=Chart "source=select 1 as a, 'x' as b;"
+refused "a chart of money" "Region Source: price is money, and has to be cast to numeric." code_region_type=Chart chart_type=line "source=select 1 as a, 2 as b, cast(3 as money) as price"
+refused "too many columns" "at most 8 columns with numbers, or they could not be told apart. This query has 9." code_region_type=Chart "source=select 1 as a, 2 as b, 3 as c, 4 as d, 5 as e, 6 as f, 7 as g, 8 as h, 9 as i, 10 as j"
 refused "a text for a chart" "Text: only a text region shows this." code_region_type=Chart "source=select 1 as a, 2 as b" "content=x"
 refused "a query for a form" "Region Source: a form does not show a query." code_region_type=Form "source=select 1"
 refused "the template of another type" "Region Template: a text needs a text template." content=x template_id=-121
@@ -59,6 +64,7 @@ refused "and the other way round" "Region Template: a form needs a form template
 refused "condition without a query" "Condition Query is required" content=x condition_type=EXISTS
 refused "query without a condition" "Show the Region: choose when, or clear the condition query." content=x "condition_source=select 1"
 refused "wrong condition" 'Condition Query: Operator does not exist: integer = character varying' content=x condition_type=EXISTS "condition_source=select 1 where 1 = :id"
+assert_sql "nothing was left behind by the checks" "0" "select count(*) from pg_class where relname like 'summit_ide_check%'"
 assert_sql "nothing was saved" "0" "select count(*) from region where name like 'ZZ New%'"
 
 echo "Text, chart, and changing one into the other"
@@ -69,7 +75,10 @@ http_get "/run/-34900/${PAGE}"
 assert_contains "it works" "id=\"chart-${ID}\" data-type=\"line\""
 http_get_region_json "-28001" "id:${PAGE}"
 assert_json "the overview shows type, width and condition" ".body[] | .cells | map(.value) | select(.[0] == \"${ID}\") | .[3:] | join(\"|\")" "Chart: line|0|Half|Always"
-saved "a report instead" "-200|dml_report||third||select 1 as a, 2 as b" Update "${ID}" code_region_type=Report width=third "source=select 1 as a, 2 as b" template_id=-121 source_type_code=dml_select
+saved "a report instead" "-200|dml_report|line|third||select 1 as a, 2 as b" Update "${ID}" code_region_type=Report width=third "source=select 1 as a, 2 as b" template_id=-121 source_type_code=dml_select
+
+http_get "${FORM}?id=${ID}"
+assert_contains "and would be the same chart again" 'selected="selected" value="line"'
 
 echo "The display condition"
 post Update "${ID}" code_region_type=Report "source=select 1 as a" condition_type=EXISTS "condition_source=select 1 where :x = 'y'"
@@ -87,6 +96,23 @@ assert_eq "removed" "" "$(condition)"
 assert_sql "with its rows" "0" "select count(*) from source where source in ('select ''true''', 'select 1 where :x = ''y''')"
 post Delete "${ID}"
 assert_sql "region deleted" "0" "select count(*) from region where id = ${ID}"
+
+post Save 0 content=x code_region_type=Text
+ID="$(sql "select id from region where name = 'ZZ New'")"
+post Update "${ID}" code_region_type=Chart "source=select 1 as a, :later as b"
+assert_eq "a bind without a field yet can be a number" "302" "${RESPONSE_CODE}"
+post Update "${ID}" code_region_type=Chart "source=select 1 as a, 'x' as b"
+assert_contains "a text is refused" "Region Source: b is text"
+post "Save without checking" "${ID}" code_region_type=Chart "source=select 1 as a, 'x' as b"
+assert_eq "without checking: accepted" "302" "${RESPONSE_CODE}"
+post Delete "${ID}"
+
+echo "Parameters that a form lacks"
+assert_sql "is named in the overview" "On a condition. Add a hidden field hide to the form ZZ Form: after a submit, only its own fields are known." "select summit_ide_region_shown(-34921, -34902)"
+assert_sql "not if the form has it" "On a condition" "select summit_ide_region_shown(-34922, -34902)"
+assert_sql "nor without a form" "On a condition" "select summit_ide_region_shown(-34911, -34901)"
+http_get "${FORM}?pageParams=id:0,pageId:${PAGE}"
+assert_contains "and explained in the form" "so :role = 'admin' hides nothing from anybody"
 
 echo "Copy, export and import"
 contents() { # <application id>
