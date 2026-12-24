@@ -40,7 +40,7 @@ assert_http_ok "GET regions report"
 assert_contains "hidden pageId field populated from pageParams" \
   'name="pageId" id="-23000" value="-21000"'
 assert_contains "row link targets the region form in edit mode" \
-  'id="region--23000-sprt-link" value="/run/-20000/-23100?pageParams=id:"'
+  'id="region--23000-sprt-link" value="-23100?pageParams=pageId:-21000,id:"'
 assert_contains "Create button passes id:0 + pageId in pageParams format" \
   "location.href='/run/-20000/-23100?pageParams=id:0,pageId:' + document.getElementById('-23000').value;"
 
@@ -59,7 +59,7 @@ assert_not_contains "Fields button hidden" 'name="Fields"'
 assert_contains "pageId hidden field populated from pageParams" \
   "name=\"pageId\" id=\"-23101\" value=\"${HOST_ID}\""
 assert_contains "template dropdown offers the report region template" \
-  '<option  value="-200">Summit Standard Interactive Report Style 1</option>'
+  '<option  value="-200">Report</option>'
 assert_contains "position dropdown from CODE_REGION_POSITION" \
   '<option  value="body1">'
 assert_contains "type dropdown from CODE_REGION_TYPE" \

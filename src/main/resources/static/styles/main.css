@@ -321,6 +321,9 @@ a:hover {
 
 /* In place of a region that failed */
 .field-help {
+  max-height: 16rem;
+  overflow-y: auto;
+  white-space: pre-line;
   color: var(--summit-muted);
   font-size: 0.875rem;
   line-height: 1.5;

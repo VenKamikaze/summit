@@ -45,7 +45,10 @@ declare
   v_link bigint;
   v_old bigint;
   v_new bigint;
+  v_names text[] := (select coalesce(array_agg(name), '{}') from summit_ide_page_fields(p_page_id::bigint) where not is_button);
+  shown record;
 begin
+  select * into shown from summit_ide_processing(p_id);
   if trim(coalesce(p_source, '')) = '' then
     raise exception 'SQL or address is required.';
   end if;
@@ -86,14 +89,19 @@ begin
     if p_source_type = 'dml_selrow' and cardinality(v_select) = 0 then
       raise exception 'Result fields are required: list the fields that get the columns of the row.';
     end if;
-    select string_agg(s.item, ', ') into v_unknown from unnest(v_select) s(item)
-     where s.item <> '' and not exists (select 1 from summit_ide_page_fields(v_page) f where f.name = s.item and not f.is_button);
+    select s.item into v_unknown from unnest(v_select) s(item) where s.item <> '' and s.item <> all (v_names) limit 1;
     if v_unknown is not null then
-      raise exception E'Result fields: % is not a field of this page.\nNothing was saved. Correct it, or choose "Save without checking" if you will add the field later.', v_unknown;
+      raise exception E'Result fields: % is not a field of this page.%\nNothing was saved. Correct it, or choose "Save without checking" if you will add the field later.',
+        v_unknown, summit_ide_suggestion(v_unknown, v_names);
     end if;
   end if;
   v_condition := summit_ide_checked_condition(v_page, v_check, p_buttons, p_condition_type, p_condition_sql);
 
+  if shown.id is not null and shown.processing_type_code = p_type and shown.processing_num is not distinct from v_num and shown.source_type_code = p_source_type
+     and summit_ide_same(shown.source, p_source) and summit_ide_same(shown.select_fields, p_select) and summit_ide_same(shown.success_message, p_message)
+     and summit_ide_same(shown.buttons, p_buttons) and shown.condition_type = p_condition_type and summit_ide_same(shown.condition_source, p_condition_sql) then
+    return p_id;
+  end if;
   if v_num is null then
     select coalesce(max(processing_num), 0) + 1 into v_num from page_processing
      where page_id = v_page and processing_type_code = p_type and id::text <> p_id;
@@ -116,11 +124,18 @@ begin
   end if;
   perform summit_ide_drop_source(v_old);
 
-  delete from page_processing_source_select where page_processing_source_id = v_link;
+  delete from page_processing_source_select x where page_processing_source_id = v_link and coalesce(v_select[x.field_index + 1], '') = '';
+  update page_processing_source_select x set field_name = v_select[x.field_index + 1]
+   where page_processing_source_id = v_link and field_name is distinct from v_select[x.field_index + 1];
   insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name)
   select summit_ide_next_id('page_processing_source_select'), v_link, n - 1, name
-    from unnest(v_select) with ordinality t(name, n) where name <> '';
+    from unnest(v_select) with ordinality t(name, n)
+   where name <> '' and not exists (select 1 from page_processing_source_select where page_processing_source_id = v_link and field_index = n - 1);
 
+  if shown.id is not null and summit_ide_split(shown.buttons) = summit_ide_split(p_buttons) and shown.condition_type = p_condition_type
+     and summit_ide_same(shown.condition_source, p_condition_sql) then
+    return v_id::text;
+  end if;
   v_link := null;
   v_old := null;
   select id, conditional_id into v_link, v_old from page_processing_conditional where page_processing_id = v_id order by id limit 1;
@@ -189,13 +204,14 @@ insert into application_page (id, application_id, page_id, page_num) values
 insert into source (id, source) values
   (-28100, 'select ''RENDER_PG1'', ''When the page opens, to fill its fields'' union all select ''POST1'', ''When a button is pressed, to process the input'' union all select ''BRANCH1'', ''After that, to go to another page'''),
   (-28101, 'Several of the same kind run from the lowest to the highest number. Of those that go to another page only the first that applies is used. Leave it blank to add this one at the end.'),
-  (-28102, 'select ''dml_selrow'', ''Query one row, and put its columns in fields'' union all select ''dml_modify'', ''Insert, update or delete rows'' union all select ''dml_selcel'', ''Query a single value'' union all select ''static'', ''Fixed text, or the address of a page'''),
-  (-28103, 'Write :name for the value of the field called name. Values are text: compare a number with CAST(id as VARCHAR) = :id and store one with CAST(:price as NUMERIC). When the page opens, :name is the parameter it was opened with. An address looks like /run/&lt;application id&gt;/&lt;page id&gt;?id=:id'),
+  (-28103, 'Write :name for the value of the field called name. Values are text: compare a number with CAST(id as VARCHAR) = :id and store one with CAST(NULLIF(:price, '''') as NUMERIC), which makes a blank null. When the page opens, :name is the parameter it was opened with. '),
+  (-28102, 'select code, label from (values (''dml_selrow'', ''Query one row, and put its columns in fields'', 1), (''dml_modify'', ''Insert, update or delete rows'', 2), (''dml_selcel'', ''Query a single value'', 3), (''static'', ''Fixed text, or the address of a page'', 4)) t(code, label, n) union all select code, description from code_source_type where code = :source_type_code and code not in (''dml_selrow'', ''dml_modify'', ''dml_selcel'', ''static'')'),
+  (-28118, 'select ''An address looks like /run/<application id>/<page id>?id=:id. Pages of this application:'' || coalesce(string_agg(E''\n'' || url || ''  '' || name, '''' order by application_id, page_num, page_id), '' none yet'') from (select ap.application_id, ap.page_num, ap.page_id, ''/run/'' || ap.application_id || ''/'' || ap.page_id as url, coalesce(p.name, '''') as name from application_page ap join page p on p.id = ap.page_id where ap.application_id in (select application_id from application_page where page_id = CAST(:pageId as BIGINT))) pages'),
   (-28104, 'select ''Only for a query: the fields that get its columns, in order, separated by commas (leave one empty to skip that column). Fields on this page: '' || coalesce(string_agg(name, '', ''), ''none yet'') || ''.'' from summit_ide_page_fields(CAST(:pageId as BIGINT)) where not is_button'),
   (-28105, 'Shown on the next page after this has run, for example: Customer saved.'),
   (-28106, 'select ''Buttons on this page: '' || coalesce(string_agg(name, '', ''), ''none yet'') || ''. Separate several names with commas. Leave it blank to run for every button, or when the page opens.'' from summit_ide_page_fields(CAST(:pageId as BIGINT)) where is_submit'),
   (-28107, 'select ''none'', ''(no further condition)'' union all select ''EXISTS'', ''Only if the query below finds a row'' union all select ''NOTEXISTS'', ''Only if the query below finds no row'' union all select ''TEXT_TRUE'', ''Only if the query below returns the text true'''),
-  (-28108, 'Optional. It can use the same :names as the query above. For "returns the text true", write for example: select ''true'' from customer where CAST(id as VARCHAR) = :id and active'),
+  (-28108, 'Optional. It can use the same :names as the query above, and they are text here too: write CAST(id as VARCHAR) = :id. For "returns the text true", write for example: select ''true'' from customer where CAST(id as VARCHAR) = :id and active'),
   (-28109, 'select 1 from page_processing where id = :id'),
   (-28110, 'Delete this processing? The page will no longer do this.'),
   (-28111, 'select * from summit_ide_processing(:id)'),
@@ -227,6 +243,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-28114, -63, 'condition_type', 'dml_select', 'DROPDOWN', null),
   (-28115, -64, 'condition_source', 'static', 'TEXT', null),
   (-28116, -90, 'help_condition', 'static', 'TEXT', 'static'),
+  (-28121, -90, 'help_pages', 'dml_selcel', 'TEXT', null),
   (-28117, -80, 'Save', 'static', 'SUBMIT', null),
   (-28118, -80, 'Update', 'static', 'SUBMIT', null),
   (-28119, -84, 'Save without checking', 'static', 'SUBMIT', null),
@@ -240,19 +257,20 @@ insert into region_field (id, region_id, field_id, field_num) values
   (-28105, -28100, -28105, 6),
   (-28106, -28100, -28106, 7),
   (-28107, -28100, -28107, 8),
-  (-28108, -28100, -28108, 9),
-  (-28109, -28100, -28109, 10),
-  (-28110, -28100, -28110, 11),
-  (-28111, -28100, -28111, 12),
-  (-28112, -28100, -28112, 13),
-  (-28113, -28100, -28113, 14),
-  (-28114, -28100, -28114, 15),
-  (-28115, -28100, -28115, 16),
-  (-28116, -28100, -28116, 17),
-  (-28117, -28100, -28117, 18),
-  (-28118, -28100, -28118, 19),
-  (-28119, -28100, -28119, 20),
-  (-28120, -28100, -28120, 21);
+  (-28121, -28100, -28121, 9),
+  (-28108, -28100, -28108, 10),
+  (-28109, -28100, -28109, 11),
+  (-28110, -28100, -28110, 12),
+  (-28111, -28100, -28111, 13),
+  (-28112, -28100, -28112, 14),
+  (-28113, -28100, -28113, 15),
+  (-28114, -28100, -28114, 16),
+  (-28115, -28100, -28115, 17),
+  (-28116, -28100, -28116, 18),
+  (-28117, -28100, -28117, 19),
+  (-28118, -28100, -28118, 20),
+  (-28119, -28100, -28119, 21),
+  (-28120, -28100, -28120, 22);
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-28100, -28102, -28100, 'N'),
   (-28101, -28104, -28101, 'Y'),
@@ -263,7 +281,8 @@ insert into field_source (id, field_id, source_id, flag_default_value) values
   (-28106, -28113, -28106, 'N'),
   (-28107, -28114, -28107, 'N'),
   (-28108, -28116, -28108, 'Y'),
-  (-28109, -28120, -28110, 'Y');
+  (-28109, -28120, -28110, 'Y'),
+  (-28110, -28121, -28118, 'N');
 insert into label (id, template_id, label_type_code, text) values
   (-28100, -1000, 'LEFT_MAND', 'Runs'),
   (-28101, -1000, 'LEFT_OPT', 'Order'),

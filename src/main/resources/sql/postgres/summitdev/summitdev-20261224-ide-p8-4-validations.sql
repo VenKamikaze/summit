@@ -41,7 +41,9 @@ declare
   v_old bigint;
   v_source bigint;
   v_new bigint;
+  shown record;
 begin
+  select * into shown from summit_ide_validation(p_id);
   if p_type = 'NOT_NULL' then
     if v_field is null then
       raise exception 'Field is required: choose the field that must be filled in.';
@@ -69,6 +71,11 @@ begin
   end if;
   v_condition := summit_ide_checked_condition(v_page, v_check, p_buttons, p_condition_type, p_condition_sql);
 
+  if shown.id is not null and summit_ide_same(shown.name, p_name) and shown.validation_num is not distinct from v_num and shown.validation_type_code = p_type
+     and summit_ide_same(shown.field_name, p_field) and summit_ide_same(shown.source, p_source) and summit_ide_same(shown.error_message, p_message)
+     and summit_ide_same(shown.buttons, p_buttons) and shown.condition_type = p_condition_type and summit_ide_same(shown.condition_source, p_condition_sql) then
+    return p_id;
+  end if;
   if v_num is null then
     select coalesce(max(validation_num), 0) + 1 into v_num from validation where page_id = v_page and id::text <> p_id;
   end if;
@@ -87,6 +94,10 @@ begin
   end if;
   perform summit_ide_drop_source(v_old);
 
+  if shown.id is not null and summit_ide_split(shown.buttons) = summit_ide_split(p_buttons) and shown.condition_type = p_condition_type
+     and summit_ide_same(shown.condition_source, p_condition_sql) then
+    return v_id::text;
+  end if;
   v_old := null;
   select id, conditional_id into v_link, v_old from validation_conditional where validation_id = v_id order by id limit 1;
   if v_condition.type is null then
@@ -150,7 +161,7 @@ insert into application_page (id, application_id, page_id, page_num) values
   (-28200, -20000, -28200, 22);
 insert into source (id, source) values
   (-28200, 'select ''NOT_NULL'', ''The field is filled in'' union all select ''NOTEXISTS'', ''The query finds no row'' union all select ''EXISTS'', ''The query finds a row'' union all select ''TEXT_TRUE'', ''The query returns the text true'''),
-  (-28201, 'select '''', ''(none)'' union all select name, name from summit_ide_page_fields(CAST(:pageId as BIGINT)) where not is_button union all select :field_name, :field_name || '' (not on this page)'' where :field_name <> '''' and not exists (select 1 from summit_ide_page_fields(CAST(:pageId as BIGINT)) where name = :field_name)'),
+  (-28201, 'select '''', ''(none)'' union all select name, name from summit_ide_page_fields(CAST(:pageId as BIGINT)) where is_input union all select :field_name, :field_name || '' (not on this page)'' where :field_name <> '''' and not exists (select 1 from summit_ide_page_fields(CAST(:pageId as BIGINT)) where name = :field_name)'),
   (-28202, 'The field to check. Only needed for "is filled in".'),
   (-28203, 'Not for "is filled in". Write :name for the entered value of a field, which is always text. For example, to reject a name that is taken: select 1 from customer where name = :name and CAST(id as VARCHAR) <> :id'),
   (-28204, 'What the user sees if the input is not accepted. Leave it blank for "... is required." if a field must be filled in.'),
@@ -158,7 +169,7 @@ insert into source (id, source) values
   (-28206, 'All validations run, and their messages show in this order. Leave it blank to add this one at the end.'),
   (-28207, 'select ''Buttons on this page: '' || coalesce(string_agg(name, '', ''), ''none yet'') || ''. Separate several names with commas. Name the buttons that save, so that for example Delete still works on incomplete input. Leave it blank to check for every button.'' from summit_ide_page_fields(CAST(:pageId as BIGINT)) where is_submit'),
   (-28208, 'select ''none'', ''(no further condition)'' union all select ''EXISTS'', ''Only if the query below finds a row'' union all select ''NOTEXISTS'', ''Only if the query below finds no row'' union all select ''TEXT_TRUE'', ''Only if the query below returns the text true'''),
-  (-28209, 'Optional. It can use the same :names as the query above. For "returns the text true", write for example: select ''true'' from customer where CAST(id as VARCHAR) = :id and active'),
+  (-28209, 'Optional. It can use the same :names as the query above, and they are text here too: write CAST(id as VARCHAR) = :id. For "returns the text true", write for example: select ''true'' from customer where CAST(id as VARCHAR) = :id and active'),
   (-28210, 'select 1 from validation where id = :id'),
   (-28211, 'Delete this validation? The input will no longer be checked.'),
   (-28212, 'select * from summit_ide_validation(:id)'),

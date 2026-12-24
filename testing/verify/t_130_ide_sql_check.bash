@@ -19,7 +19,7 @@ cleanup() {
 }
 cleanup 2> /dev/null
 trap 'cleanup 2> /dev/null; rm -f "${_COOKIE_JAR}"' EXIT
-sql "create table zz_sqlcheck (id bigint, name text); insert into zz_sqlcheck values (1, 'a'); create sequence zz_sqlcheck_seq" > /dev/null
+sql "create table zz_sqlcheck (id bigint, name text, born date, tags jsonb, nums int[]); insert into zz_sqlcheck values (1, 'a'); create sequence zz_sqlcheck_seq" > /dev/null
 
 check() { # <description> <kind> <sql> <expected start of the error, empty if it is fine> [number binds] [text binds]
   local actual
@@ -33,7 +33,7 @@ check "valid query" dml_selrow "select id, name from zz_sqlcheck where CAST(id a
 check "syntax error" dml_selrow "selct 1" 'Syntax error at or near "selct"'
 check "unknown table" dml_selrow "select 1 from zz_nope" 'Relation "zz_nope" does not exist'
 check "unknown column" dml_modify "update zz_sqlcheck set nope = :x" 'Column "nope" of relation "zz_sqlcheck" does not exist'
-check "text bind compared with a number" dml_selrow "select 1 from zz_sqlcheck where id = :id" 'Operator does not exist: bigint = character varying. Submitted values'
+check "text bind compared with a number" dml_selrow "select 1 from zz_sqlcheck where id = :id" 'Operator does not exist: bigint = character varying. :id is text, like all values of a page here. Compare a number or date with CAST(column as VARCHAR) = :id'
 check "number bind compared with a number" dml_report "select 1 from zz_sqlcheck where id = :id" "" "'{id}'"
 check "bind of unknown type" dml_report "select 1 from zz_sqlcheck where id = :id" "" "'{}'" "'{other}'"
 check "binds in literals, comments and casts are left alone" dml_selrow "select ':no', id::text, 'it''s' from zz_sqlcheck -- :no ' 
@@ -42,6 +42,25 @@ check "query where data should change" dml_modify "select 1" 'This statement ret
 check "change where a query is needed" dml_selcel "delete from zz_sqlcheck" 'This statement returns no rows'
 check "change that returns a value" dml_selcel "with d as (delete from zz_sqlcheck returning id) select id from d" ""
 check "message of a query with a trailing semicolon" dml_selrow "select 1;" ""
+
+echo "Says what to do, and for which bind"
+check "text stored as a number" dml_modify "update zz_sqlcheck set name = :name, id = :price" \
+  'Column "id" is of type bigint but expression is of type character varying. :price is text. Write CAST(NULLIF(:price, '"''"') as BIGINT)'
+check "text stored as a date" dml_modify "insert into zz_sqlcheck (id, name, born) values (1, :name, :born)" \
+  'Column "born" is of type date but expression is of type character varying. :born is text. Write CAST(NULLIF(:born, '"''"') as DATE)'
+check "that advice" dml_modify "insert into zz_sqlcheck (id, born) values (CAST(NULLIF(:price, '') as BIGINT), CAST(NULLIF(:born, '') as DATE))" ""
+check "coalesce" dml_selrow "select coalesce(:x, id), :y from zz_sqlcheck" 'COALESCE types character varying and bigint cannot be matched. :x is text. Write CAST(NULLIF(:x, '"''"') as BIGINT)'
+check "limit" dml_selrow "select id from zz_sqlcheck where name = :name limit :n" 'Argument of LIMIT must be type bigint, not type character varying. :n is text. Write CAST(NULLIF(:n, '"''"') as BIGINT)'
+check "function" dml_selrow "select round(:x)" 'Function round(character varying) does not exist. :x is text. If the function needs a number'
+check "field that is not a number, in a region" dml_report "select 1 from zz_sqlcheck where id = :id" \
+  'Operator does not exist: bigint = character varying. :id is text. If it is a number, give the field id the data type Number' "'{}'" "'{id}', true"
+check "number field compared with text" dml_report "select 1 from zz_sqlcheck where name = :id" 'Operator does not exist: text = numeric. :id is a number, because its field' "'{id}'"
+check "misplaced bind" dml_selrow "select id from zz_sqlcheck order :x" 'Syntax error at or near ":x".'
+check "jsonb operator" dml_selrow "select 1 from zz_sqlcheck where tags ? 'a'" 'The operators ?, ?| and ?& cannot be used here'
+check "question marks in text" dml_selrow "select 'why?' as \"what?\" /* ? */ -- ?" ""
+check "jsonb function" dml_selrow "select 1 from zz_sqlcheck where jsonb_exists(tags, :key)" ""
+check "array slice" dml_selrow "select nums[1:3] from zz_sqlcheck" ':3 is taken for the value of a field. In an array slice, put a space after the colon: [1 : 3].'
+check "array slice, as advised" dml_selrow "select nums[1 : 3] from zz_sqlcheck" ""
 
 echo "Never executes"
 for attack in \

@@ -74,11 +74,15 @@ begin
     raise exception 'Checked Value and Unchecked Value must differ.';
   end if;
 
-  update field set help_text = nullif(trim(p_help), ''), placeholder = nullif(p_placeholder, ''), max_length = v_max_length,
-         checked_value = v_checked, unchecked_value = v_unchecked
+  -- What was not edited stays as it is stored, line breaks and spaces included.
+  update field set help_text = case when summit_ide_same(help_text, p_help) then help_text else nullif(trim(p_help), '') end,
+         placeholder = case when summit_ide_same(placeholder, p_placeholder) then placeholder else nullif(p_placeholder, '') end,
+         max_length = v_max_length,
+         checked_value = case when summit_ide_same(checked_value, p_checked) then checked_value else v_checked end,
+         unchecked_value = case when summit_ide_same(unchecked_value, p_unchecked) then unchecked_value else v_unchecked end
    where id::text = p_id
-     and (help_text, placeholder, max_length, checked_value, unchecked_value)
-         is distinct from (nullif(trim(p_help), ''), nullif(p_placeholder, ''), v_max_length, v_checked, v_unchecked);
+     and not (summit_ide_same(help_text, p_help) and summit_ide_same(placeholder, p_placeholder) and max_length is not distinct from v_max_length
+              and summit_ide_same(checked_value, p_checked) and summit_ide_same(unchecked_value, p_unchecked));
   return p_id;
 end
 $fn$;
@@ -147,13 +151,13 @@ values (-24000, -24000, -24000, 1);
 -- Row link -> field form in edit mode (the form derives regionId from the
 -- field id, so only id: is passed)
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
-values (-24001, -50, 'fields-sprt-link', 'static', 'TEXT', 'static');
+values (-24001, -50, 'fields-sprt-link', 'static', 'TEXT', 'dml_selcel');
 
 insert into region_field (id, region_id, field_id, field_num)
 values (-24001, -24000, -24001, 2);
 
 insert into source (id, "source")
-values (-24001, '##__CONTEXTPATH__##/run/-20000/-24100?pageParams=id:');
+values (-24001, 'select ''-24100?pageParams=regionId:'' || :regionId || '',id:''');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-24001, -24001, -24001, 'Y');
@@ -189,7 +193,7 @@ values (-24100, -24100, -24100, 1);
 
 -- GET: populate the form
 insert into source (id, "source")
-values (-24100, 'select f.*, i.help_text, i.placeholder, i.max_length, i.checked_value, i.unchecked_value from summit_ide_field(:id) f join field i on i.id = f.id');
+values (-24100, 'select f.*, i.help_text, i.placeholder, i.max_length, i.checked_value, i.unchecked_value from summit_ide_field(:id, :regionId) f join field i on i.id = f.id');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num)
 values (-24100, -24100, 'RENDER_PG1', 1);
@@ -226,7 +230,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-24102, -61, 'name',                     'static',     'TEXT',     null, 'Queries of this page get the value as :name. Use letters, digits and underscores, such as customer_id. The name of a button is also its text.', null),
   (-24180, -61, 'label',                    'static',     'TEXT',     null, 'Leave it blank for a hidden field or a button.', null),
   (-24181, -63, 'label_type_code',          'dml_select', 'DROPDOWN', null, 'A mandatory label only marks the field: add a validation to the page to require a value.', null),
-  (-24103, -62, 'field_num',                'static',     'NUMBER',   null, null, null),
+  (-24103, -62, 'field_num',                'static',     'NUMBER',   null, 'Fields show in the order of their numbers. Leave it blank to add this one at the end.', null),
 
   (-24104, -63, 'template_id',              'dml_select', 'DROPDOWN', null, 'What the user sees. Input Item - Number takes whole numbers, Decimal Number any. A value that the user should see but not change is Display Only.', null),
   (-24105, -63, 'field_type_code',          'dml_select', 'DROPDOWN', null, 'Text for most items, also for a date or a checkbox. Number only for a number: the user cannot submit anything else, and report queries and field conditions can compare it with a number column. A drop-down, a radio group and a button have a data type of their own.', null),
@@ -242,7 +246,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-24108, -64, 'default_source',           'static',     'TEXT',     null, 'For example N, or select current_date. For a drop-down, a radio group or a checkbox: the value to store, not the text to show. Also the script of a JavaScript button, the address a report row opens (item type Link table rows to URL, without the id at the end), the text of a Help text, and the question of a button with confirmation.', null),
 
   (-24183, -63, 'condition_type',           'dml_select', 'DROPDOWN', null, null, null),
-  (-24184, -64, 'condition_source',         'static',     'TEXT',     null, 'For example, show a Delete button only for an existing row: select 1 from customer where id = :id. Here a field with the data type Number is a number, so it needs no CAST.', null),
+  (-24184, -64, 'condition_source',         'static',     'TEXT',     null, 'For example, show a Delete button only for an existing row: select 1 from customer where id = :id. This needs :id to have the data type Number; for a text field write CAST(id as VARCHAR) = :id.', null),
 
   (-24109, -80, 'Save',                     'static',     'SUBMIT',   null, null, null),
   (-24110, -80, 'Update',                   'static',     'SUBMIT',   null, null, null),
@@ -267,7 +271,7 @@ select field_id, -24100, field_id, row_number() over (order by n)
 -- Labels
 insert into label (id, template_id, label_type_code, text, notes) values
   (-24100, -1000, 'LEFT_MAND', 'Field Name',           'Also the bind variable / submitted parameter name'),
-  (-24101, -1000, 'LEFT_MAND', 'Field Number',         'Render order within the region'),
+  (-24101, -1000, 'LEFT_OPT',  'Field Number',         'Render order within the region'),
   (-24102, -1000, 'LEFT_MAND', 'Item Type',            'Input item template; -80..-89 render as buttons'),
   (-24103, -1000, 'LEFT_MAND', 'Data Type',            'Drives bind variable typing (NUMBER -> numeric)'),
   (-24104, -1000, 'LEFT_OPT',  'Options or Value From', 'How the field value source is processed'),
@@ -307,10 +311,10 @@ insert into field_label (id, field_id, label_id) values
 -- Field templates = the two render field DTO classes (this also excludes the
 -- old dto.entry.FieldDto template id 13).
 insert into source (id, "source") values
-  (-24101, 'select id, description from template where class_name in (''org.awiki.kamikaze.summit.dto.render.FieldDto'', ''org.awiki.kamikaze.summit.dto.render.DropDownFieldDto'') order by case when id = -61 then 0 when id between -79 and -62 then 1 else 2 end, id desc'),
+  (-24101, 'select id, description from template where class_name in (''org.awiki.kamikaze.summit.dto.render.FieldDto'', ''org.awiki.kamikaze.summit.dto.render.DropDownFieldDto'') or CAST(id as VARCHAR) = :template_id order by case when id = -61 then 0 when id between -79 and -62 then 1 else 2 end, id desc'),
   (-24102, 'select code, description from code_field_type order by sort_order'),
-  (-24103, 'select ''static'', ''Fixed text'' union all select ''dml_select'', ''Query of several rows (drop-down options)'' union all select ''dml_selcel'', ''Query of a single value'''),
-  (-24104, 'select ''none'', ''(none)'' union all select ''static'', ''Fixed text'' union all select ''dml_selcel'', ''Query of a single value'''),
+  (-24103, 'select ''static'', ''Fixed text'' union all select ''dml_select'', ''Query of several rows (drop-down options)'' union all select ''dml_selcel'', ''Query of a single value'' union all select code, description from code_source_type where code = :source_type_code and code not in (''static'', ''dml_select'', ''dml_selcel'')'),
+  (-24104, 'select ''none'', ''(none)'' union all select ''static'', ''Fixed text'' union all select ''dml_selcel'', ''Query of a single value'' union all select code, description from code_source_type where code = :default_source_type_code and code not in (''static'', ''dml_selcel'')'),
   (-24181, 'select code, description from code_label_type order by sort_order'),
   (-24183, 'select ''none'', ''Always'' union all select ''EXISTS'', ''Only if the query below finds a row'' union all select ''NOTEXISTS'', ''Only if the query below finds no row'' union all select ''TEXT_TRUE'', ''Only if the query below returns the text true''');
 
@@ -366,7 +370,7 @@ insert into page_processing_conditional (id, page_processing_id, conditional_id)
 ---------------------------------------------------------------------------
 
 insert into source (id, "source") values
-  (-24112, 'select summit_ide_delete_field(:id)'),
+  (-24112, 'select summit_ide_delete_field(:id, :regionId)'),
   (-24113, 'select ''true'' where :REQUEST = ''Delete''');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message)
@@ -392,12 +396,10 @@ insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-24106, -24114, 'dml_selcel', 'TEXT_TRUE');
 
 insert into validation (id, page_id, "name", validation_num, validation_type_code, field_name, error_message) values
-  (-24100, -24100, 'name not null',      1, 'NOT_NULL', 'name',      'Field Name is required.'),
-  (-24101, -24100, 'field_num not null', 2, 'NOT_NULL', 'field_num', 'Field Number is required.');
+  (-24100, -24100, 'name not null',      1, 'NOT_NULL', 'name',      'Field Name is required.');
 
 insert into validation_conditional (id, validation_id, conditional_id) values
-  (-24100, -24100, -24106),
-  (-24101, -24101, -24106);
+  (-24100, -24100, -24106);
 
 ---------------------------------------------------------------------------
 -- Branches: after a Save, land on the NEW field's edit page (the POST1

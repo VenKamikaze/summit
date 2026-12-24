@@ -34,7 +34,13 @@ declare
   v_url text := nullif(trim(p_url), '');
   v_num bigint := summit_ide_whole_number('Order', p_num);
   v_id bigint;
+  shown navigation_entry;
 begin
+  select * into shown from navigation_entry where id::text = p_id;
+  if shown.id is not null and summit_ide_same(shown.label, p_label) and shown.page_id is not distinct from v_page and summit_ide_same(shown.url, p_url)
+     and shown.parent_id is not distinct from v_parent and shown.navigation_num is not distinct from v_num then
+    return p_id;
+  end if;
   if v_page is not null and v_url is not null then
     raise exception 'Choose a page or enter an address, not both.';
   end if;
@@ -122,7 +128,7 @@ insert into page (id, template_id, name) values
 insert into application_page (id, application_id, page_id, page_num) values
   (-28400, -20000, -28400, 24);
 insert into source (id, source) values
-  (-28400, 'select ''none'', ''(none)'' union all select CAST(page_id as VARCHAR), label from (select p.id as page_id, coalesce(p.name, ''Page'') || '' ('' || ap.page_num || '')'' as label from application_page ap join page p on p.id = ap.page_id where ap.application_id = CAST(:applicationId as BIGINT) order by ap.page_num, p.id) t'),
+  (-28400, 'select ''none'', ''(none)'' union all select CAST(page_id as VARCHAR), label from (select p.id as page_id, coalesce(p.name, ''Page'') || '' ('' || ap.page_num || '')'' as label from application_page ap join page p on p.id = ap.page_id where ap.application_id = CAST(:applicationId as BIGINT) order by ap.page_num, p.id) t union all select CAST(p.id as VARCHAR), coalesce(p.name, ''Page'') || '' (of another application)'' from page p where CAST(p.id as VARCHAR) = :page_id and not exists (select 1 from application_page ap where ap.page_id = p.id and ap.application_id = CAST(:applicationId as BIGINT))'),
   (-28401, 'Choose a page that can be opened on its own, such as a report. A form page needs to know which row to show.'),
   (-28402, 'For anything else: /run/&lt;application id&gt;/&lt;page id&gt;?name=value, or the full address of another site. Without a page and an address the entry is a heading for the entries below it.'),
   (-28403, 'select ''none'', ''(top level)'' union all select CAST(id as VARCHAR), entry from (select id, entry, path from summit_ide_navigation_list(CAST(:applicationId as BIGINT)) where not ids && array[coalesce(CAST(:id as BIGINT), 0)] order by path) t'),

@@ -47,7 +47,7 @@ assert_http_ok "GET fields report"
 assert_contains "hidden regionId field populated from pageParams" \
   'name="regionId" id="-24000" value="-21000"'
 assert_contains "row link targets the field form in edit mode" \
-  'id="region--24000-sprt-link" value="/run/-20000/-24100?pageParams=id:"'
+  'id="region--24000-sprt-link" value="-24100?pageParams=regionId:-21000,id:"'
 assert_contains "Create button passes id:0 + regionId in pageParams format" \
   "location.href='/run/-20000/-24100?pageParams=id:0,regionId:' + document.getElementById('-24000').value;"
 

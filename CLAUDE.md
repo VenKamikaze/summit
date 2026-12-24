@@ -188,7 +188,7 @@ report row-link -50.
 - Page-processing sources (dml_selrow/dml_modify) and PAGE_PROCESSING conditionals
   get binds from the parameter map / submitted form — ALWAYS VARCHAR. Compare
   numeric columns with `CAST(col as VARCHAR) = :bind`; numeric DML values need
-  `CAST(:bind as NUMERIC)`.
+  `CAST(NULLIF(:bind, '') as NUMERIC)`, or a blank input fails.
 - A page parameter that was not passed binds as NULL in render processing (blank form),
   but fails a submit ("No value supplied for the SQL parameter"). "Create" links pass
   `pageParams=id:0` (id 0 never exists → blank form, NOTEXISTS → Save).
@@ -313,14 +313,6 @@ deferred items:
 Oracle pagination ordering; `dto/edit` + `PageEditController` are an older
 abandoned approach (`Old*` services too) — ignore them.
 
-**2026-12-24**: IDE pages for what a page does (`summitdev-20261224-ide-p8-*.sql`, ids -28000..-28499,
-t_130–t_132): page overview (-28000, target of the pages report), processing form (-28100), validation
-form (-28200), navigation report and form (-28300, -28400). The field form also maintains label, dropdown
-options and display condition. The forms call PL/pgSQL functions `summit_ide_*`; `p8-1-functions.sql` has
-the shared ones. `summit_ide_sql_error` checks SQL by creating a function with it that is rolled back, so
-it is never executed; never replace that by EXPLAIN or PREPARE with the text concatenated. `Save without
-checking` skips the check. A SOURCE or CONDITIONAL that others use too is copied, not changed.
-
 **2026-12-24**: pages from a table (`summitdev-20261224-ide-p7-wizard.sql`, block
 -26000..-26299): quick start (-26200, application from just a name), wizard (-26000,
 table → report and/or form), result page (-26100). The generator is PL/pgSQL
@@ -331,3 +323,14 @@ pages use the helpers `summit_clean_input`, `summit_valid_input` and
 in `summit_ide_tables()`, or the wizard offers them. Verified by t_110-t_112.
 Line breaks in submitted values are normalised to LF, and textarea template -64 starts
 with a line break of its own (`ddl-textarea-template-20261224.sql`).
+
+**2026-12-24**: IDE pages for what a page does (`summitdev-20261224-ide-p8-*.sql`, ids -28000..-28499,
+t_130–t_133): page overview (-28000, target of the pages report), processing form (-28100), validation
+form (-28200), navigation report and form (-28300, -28400). The field form also maintains label, dropdown
+options and display condition. The forms call PL/pgSQL functions `summit_ide_*`; `p8-1-functions.sql` has
+the shared ones. `summit_ide_sql_error` checks SQL by creating a function with it that is rolled back, so
+it is never executed; never replace that by EXPLAIN or PREPARE with the text concatenated. `Save without
+checking` skips the check. A SOURCE, CONDITIONAL or LABEL that others use too is copied, not changed.
+The IDE forms must write only what was edited: an unedited Update leaves every metadata row as it is, with
+its id (t_133 submits all forms of all applications). So a dropdown always lists the current value too, and
+save functions compare with what the form showed (`summit_ide_same`).

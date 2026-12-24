@@ -106,10 +106,10 @@ insert into application_page (id, application_id, page_id, page_num) values
   (-28000, -20000, -28000, 20);
 insert into source (id, source) values
   (-28000, 'window.open(document.getElementById(''-28002'').value);'),
-  (-28001, 'location.href=''##__CONTEXTPATH__##/run/-20000/-20102?pageParams=id:'' + document.getElementById(''-28000'').value;'),
+  (-28001, 'location.href=''##__CONTEXTPATH__##/run/-20000/-20102?pageParams=id:'' + document.getElementById(''-28000'').value + '',applicationId:'' + document.getElementById(''-28001'').value;'),
   (-28002, 'select id, application_id, run_url, info from summit_ide_page_overview(:id)'),
   (-28003, 'select r.id, pr.region_num as "Order", r.name as "Region", r.code_region_type as "Type", (select count(*) from region_field rf where rf.region_id = r.id) as "Fields" from page_region pr join region r on r.id = pr.region_id where pr.page_id = :id order by pr.region_num'),
-  (-28004, '##__CONTEXTPATH__##/run/-20000/-23100?pageParams=id:'),
+  (-28004, 'select ''-23100?pageParams=pageId:'' || :id || '',id:'''),
   (-28005, 'What the page shows, from top to bottom: reports and forms. Open a region to add fields and buttons to it.'),
   (-28006, 'location.href=''##__CONTEXTPATH__##/run/-20000/-23100?pageParams=id:0,pageId:'' + document.getElementById(''-28006'').value;'),
   (-28007, 'select id, runs as "Runs", num as "Order", does as "Does", button as "When button", source as "Source", message as "Success message" from summit_ide_processing_list(CAST(:id as BIGINT)) order by point, num'),
@@ -142,7 +142,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-28004, -81, 'Run page', 'static', 'SUBMIT', 'static'),
   (-28005, -81, 'Page settings', 'static', 'SUBMIT', 'static'),
   (-28006, -60, 'id', 'static', 'NUMBER', null),
-  (-28007, -50, 'regions-sprt-link', 'static', 'TEXT', 'static'),
+  (-28007, -50, 'regions-sprt-link', 'static', 'TEXT', 'dml_selcel'),
   (-28008, -90, 'help_regions', 'static', 'TEXT', 'static'),
   (-28009, -81, 'Create region', 'static', 'SUBMIT', 'static'),
   (-28010, -60, 'id', 'static', 'NUMBER', null),

@@ -518,9 +518,15 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       return result;
     }
     catch(RuntimeException e) {
-      log.error("Submit of page " + pageDto.getId() + " failed and was rolled back", e);
+      final String description = errorDescriber.describeFailedSubmit(e);
+      if(errorDescriber.isRaisedByAuthor(e)) {
+        log.info("Submit of page " + pageDto.getId() + " refused: " + description);
+      }
+      else {
+        log.error("Submit of page " + pageDto.getId() + " failed and was rolled back", e);
+      }
       final PageSubmitResult result = new PageSubmitResult();
-      result.getErrors().add(errorDescriber.describeFailedSubmit(e));
+      result.getErrors().add(description);
       askForPasswordsAgain(pageDto, submittedFormParams, result);
       return result;
     }
