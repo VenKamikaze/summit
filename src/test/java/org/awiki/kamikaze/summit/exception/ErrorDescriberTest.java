@@ -1,7 +1,9 @@
 package org.awiki.kamikaze.summit.exception;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.SQLException;
 
@@ -69,6 +71,8 @@ class ErrorDescriberTest {
 
         assertEquals("Pick a table first.", describer(false).describeFailedSubmit(e));
         assertEquals("Pick a table first.", describer(true).describeFailedSubmit(e));
+        assertTrue(describer(true).isRaisedByAuthor(e));
+        assertFalse(describer(true).isRaisedByAuthor(new IllegalStateException("broken")));
     }
 
     @Test

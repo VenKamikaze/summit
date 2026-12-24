@@ -39,6 +39,19 @@ run('Creating tables in the browser', {
       await page.locator('[name="Update"]').waitFor();
       t.eq('the row opens in the form', 'Müller; Söhne', await t.value(page, 'name'));
     },
+    'pasted data is corrected without starting over': async (t) => {
+      const page = await t.open(FROM_DATA);
+      await page.locator('[name=table_name]').fill('ZZ Browser Sheet');
+      await page.locator('[name=data]').fill('2024,x\n2025,y');
+      await t.submit(page, 'Continue');
+      await page.locator('.summit-warning', { hasText: 'The first row looks like data' }).waitFor();
+      await page.locator('[name="Correct the Data"]').click();
+      await page.waitForURL(`**${FROM_DATA}?draft=*`);
+      t.eq('the data is there', '2024,x\n2025,y', await t.value(page, 'data'));
+      await page.locator('[name=first_row]').selectOption('names');
+      await t.submit(page, 'Continue');
+      t.eq('read again', '2024 whole number\nx text', await t.value(page, 'columns'));
+    },
     'files that are no text or too large are refused': async (t) => {
       const page = await t.open(FROM_DATA);
       await choose(page, file('book.xlsx', 'PK\x03\x04xx', 'latin1'));

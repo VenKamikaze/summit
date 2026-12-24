@@ -1,4 +1,4 @@
-/* Forms: form region -103 and the field templates -60 to -64, -80 and up. */
+/* Forms: form region -103 and the field templates -60 to -74, -80 and up. */
 @import url("theme.css");
 
 .region > form {
@@ -47,13 +47,47 @@ label.label_mandatory::after {
   font: inherit;
 }
 
-.field > input[type="number"] {
+.field > :is(input, textarea)::placeholder {
+  color: var(--summit-muted);
+  opacity: 1;
+}
+
+.field > :is(input[type="number"], input[type="date"], input[type="datetime-local"]) {
   max-width: 14rem;
 }
 
 .field > textarea {
   max-width: 60rem;
+  /* As high as its text, where the browser supports it */
+  field-sizing: content;
+  min-height: 6.5rem;
+  max-height: 40rem;
   resize: vertical;
+}
+
+/* Help text (template -90), below the field it is about */
+.region > form > .field-help {
+  display: block;
+  margin-top: calc(0.375rem - var(--summit-gap));
+  padding-right: max(0px, calc(100% - 60rem));
+  padding-left: calc(var(--summit-label-width) + 1rem);
+}
+
+/* Not below a field */
+.region > form > .field-help:first-of-type {
+  margin-top: 0;
+  padding-left: 0;
+}
+
+.region > form > .field-help:has(> .field-group) {
+  margin-top: 0.5rem;
+  padding-left: 0;
+}
+
+.field-group {
+  margin: 0;
+  color: var(--summit-text);
+  font-size: 1.0625rem;
 }
 
 /* Source code, by field name */
@@ -134,10 +168,59 @@ label.label_mandatory::after {
   margin-left: auto;
 }
 
-.field .fielderror {
-  flex-basis: 100%;
+/* Checkboxes and radio groups */
+.field > input[type="checkbox"],
+.field-option > input[type="radio"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--summit-accent);
+}
+
+.field > input[type="checkbox"] {
+  align-self: center;
+}
+
+.field-options {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+
+.field-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+}
+
+.field-display {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Below the input, in line with it */
+.field > .field-help,
+.field > .fielderror {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+}
+
+.field > label:first-child ~ :is(.field-help, .fielderror) {
+  padding-left: calc(var(--summit-label-width) + 1rem);
+}
+
+.fielderror {
   color: var(--summit-danger);
   font-weight: 600;
+}
+
+.field > [aria-invalid="true"]:is(input, select, textarea) {
+  border-color: var(--summit-danger);
+  box-shadow: 0 0 0 1px var(--summit-danger);
 }
 
 @media (max-width: 48rem) {
@@ -145,10 +228,15 @@ label.label_mandatory::after {
     flex-basis: 100%;
   }
 
+  .field > label:first-child ~ :is(.field-help, .fielderror),
+  .region > form > .field-help {
+    padding-left: 0;
+  }
+
   .field > input,
   .field > select,
   .field > textarea,
-  .field > input[type="number"] {
+  .field > :is(input[type="number"], input[type="date"], input[type="datetime-local"]) {
     max-width: none;
   }
 }

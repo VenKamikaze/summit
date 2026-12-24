@@ -5,7 +5,7 @@ const { run } = require('./lib');
 const APP_FORM = '/run/-20000/-21100';
 const REGION_FORM = '/run/-20000/-23100';
 const PAGES_REPORT = -20000;
-const REGIONS_REPORT = -23000;
+const REGIONS_REPORT = -28001;
 const NAME = 'ZZ Browser Form';
 const NUM = 999120;
 
@@ -15,7 +15,16 @@ const SPECIAL = `${NAME} <b>"it's"</b> & &amp; 100% +1 a=b;c,d:e \\n é 漢 \u{1
 const pages = `select id from page where name like '${NAME}%'`;
 const regions = `select id from region where name like '${NAME}%'`;
 
+// Parameters in the address of a page that have several values, or several joined with a comma.
+const repeated = (page) => {
+  const parameters = [...new URL(page.url()).searchParams];
+  return parameters.filter(([name, value], i) => /,/.test(value) || parameters.findIndex((p) => p[0] === name) !== i).join(' ');
+};
+const DEMO_BRANCHES = '-30304, -30305'; // of the demo form of input items
+
 function cleanup(t) {
+  t.sql(`update page_processing set page_id = -30210 where id in (${DEMO_BRANCHES});
+    delete from demo_item where title = '${NAME}'`);
   t.sql(`create temp table zz_sources as select source_id from region_source where region_id in (${regions});
     delete from region_source where region_id in (${regions});
     delete from source where id in (select source_id from zz_sources);
@@ -58,12 +67,16 @@ run('Forms in the browser', {
       t.eq('rows left', '0', t.sql(`select count(*) from application where application_num = ${NUM + 1}`));
     },
 
-    'the report shows its rows after Update leads back to it': async (t) => {
+    'a page is renamed by way of the report and its overview': async (t) => {
       const page = await t.open(`/run/-20000/-20002?pageParams=applicationId:${appId(t)}`);
       await t.rows(page, PAGES_REPORT, `${NAME} Page 1`).click();
+      await page.waitForURL(/\/-28000\?/);
+      await page.locator('[name="Page settings"]').click();
       await page.waitForURL(/\/-20102\?/);
       await page.locator('form [name="name"]').fill(`${NAME} Page 1b`);
       await t.submit(page, 'Update');
+      await page.waitForURL(/\/-28000\?/);
+      await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Pages' }).click();
       await t.rows(page, PAGES_REPORT, `${NAME} Page 1b`).waitFor();
       t.eq('rows of this application only', 2, await t.rows(page, PAGES_REPORT).count());
       t.sql(`update page set name = '${NAME} Page 1' where name = '${NAME} Page 1b'`);
@@ -98,10 +111,30 @@ run('Forms in the browser', {
       t.eq('dialogs', 0, t.dialogs.length);
     },
 
+    'a page without a branch keeps a ticked checkbox': async (t) => {
+      const row = `select to_jsonb(d) - 'id' - 'created_at' from demo_item d where title = '${NAME}'`;
+      t.sql(`update page_processing set page_id = -30200 where id in (${DEMO_BRANCHES})`);
+      const page = await t.open('/run/-10000/-30210?pageParams=id:0');
+      await page.locator('[name="title"]').fill(NAME);
+      await page.locator('[type="checkbox"][name="is_active"]').check();
+      await page.locator('[type="checkbox"][name="is_featured"]').check();
+      await page.locator('[type="radio"][name="priority"]').first().check();
+      await t.submit(page, 'Save');
+      const saved = t.sql(row);
+      for (const time of ['first', 'second']) {
+        t.eq(`parameters given twice before the ${time} update`, '', repeated(page));
+        t.eq(`ticked before the ${time} update`, true, await page.locator('[type="checkbox"][name="is_active"]').isChecked());
+        await t.submit(page, 'Update');
+        t.eq(`message of the ${time} update`, 1, await page.locator('.summit-success').count());
+        t.eq(`row after the ${time} update`, saved, t.sql(row));
+      }
+      t.eq('stored', 'Y|t', t.sql(`select is_active, is_featured from demo_item where title = '${NAME}'`));
+    },
+
     'a refused form keeps what was typed': async (t) => {
       const page = await t.open(`${REGION_FORM}?pageParams=id:0,pageId:${pageId(t, 2)}`);
       await page.locator('form [name="name"]').fill('');
-      // The number is required as well, so nothing can be saved here.
+      // Not valid SQL, so nothing can be saved here.
       await page.locator('form [name="source"]').fill(`select '${NAME}'\n&lt;`);
       await t.submit(page, 'Save');
       t.eq('text area after the refusal', `select '${NAME}'\n&lt;`, await t.value(page, 'source'));

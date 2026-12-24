@@ -16,8 +16,11 @@
 source "$(dirname "$0")/verify-lib.bash"
 require_app
 
+NO_EXTRAS=("source=" "label=" "label_type_code=LEFT_OPT" "condition_type=none" "condition_source=")
 REPORT="/run/-20000/-24000"
 FORM="/run/-20000/-24100"
+# The inputs for help text and input settings, left empty (see t_150)
+SETTINGS=("help_text=" "placeholder=" "max_length=" "checked_value=" "unchecked_value=")
 TEST_NAME="zzverifyfield"
 
 cleanup() {
@@ -44,7 +47,7 @@ assert_http_ok "GET fields report"
 assert_contains "hidden regionId field populated from pageParams" \
   'name="regionId" id="-24000" value="-21000"'
 assert_contains "row link targets the field form in edit mode" \
-  'id="region--24000-sprt-link" value="/run/-20000/-24100?pageParams=id:"'
+  'id="region--24000-sprt-link" value="-24100?pageParams=regionId:-21000,id:"'
 assert_contains "Create button passes id:0 + regionId in pageParams format" \
   "location.href='/run/-20000/-24100?pageParams=id:0,regionId:' + document.getElementById('-24000').value;"
 
@@ -71,7 +74,7 @@ assert_contains "source type dropdown from CODE_SOURCE_TYPE" \
 assert_contains "default source type has the (none) sentinel option" \
   '<option  value="none">(none)</option>'
 assert_contains "textarea for the default value source" \
-  '<textarea name="default_source" id="-24108" rows="10" cols="80">'
+  '<textarea name="default_source" id="-24108" rows="10" cols="80" aria-describedby="-24108-help">'
 
 echo "Edit mode for an existing field (applications list row link -21001)"
 http_get "${FORM}?pageParams=id:-21001"
@@ -89,11 +92,11 @@ assert_not_contains "Save button hidden" 'name="Save"'
 
 echo "POST Save with a default source inserts FIELD + REGION_FIELD + SOURCE + FIELD_SOURCE"
 http_get "${FORM}?pageParams=id:0,regionId:${HOST_REGION}"   # refresh CSRF token
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=0" "regionId=${HOST_REGION}" "name=${TEST_NAME}" "field_num=1" \
   "template_id=-61" "field_type_code=TEXT" "source_type_code=static" \
-  "default_source_type_code=static" "default_source=ZZ Verify Field Default" \
+  "default_source_type_code=static" "default_source=ZZ Verify Field Default" "${NO_EXTRAS[@]}" \
   "Save=Save"
 assert_eq "POST Save redirects" "302" "${RESPONSE_CODE}"
 assert_sql "field row created with codes intact (NULLIF kept 'static')" \
@@ -122,11 +125,11 @@ assert_not_contains "Save button hidden for new field" 'name="Save"'
 
 echo "POST Save with (none) + empty default source inserts FIELD + REGION_FIELD only"
 http_get "${FORM}?pageParams=id:0,regionId:${HOST_REGION}"
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=0" "regionId=${HOST_REGION}" "name=${TEST_NAME}2" "field_num=2" \
   "template_id=-60" "field_type_code=TEXT" "source_type_code=static" \
-  "default_source_type_code=none" "default_source=" \
+  "default_source_type_code=none" "default_source=" "${NO_EXTRAS[@]}" \
   "Save=Save"
 assert_eq "POST Save redirects" "302" "${RESPONSE_CODE}"
 NEW_ID2="$(sql "select id from field where name = '${TEST_NAME}2'")"
@@ -146,11 +149,11 @@ assert_contains "text field renders with its static default value" \
 assert_contains "default value rendered" 'ZZ Verify Field Default'
 
 echo "POST Update modifies FIELD, REGION_FIELD and the default SOURCE via one CTE"
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=${NEW_ID}" "regionId=${HOST_REGION}" "name=${TEST_NAME}renamed" "field_num=3" \
   "template_id=-61" "field_type_code=TEXT" "source_type_code=static" \
-  "default_source_type_code=static" "default_source=ZZ Verify Field Default Renamed" \
+  "default_source_type_code=static" "default_source=ZZ Verify Field Default Renamed" "${NO_EXTRAS[@]}" \
   "Update=Update"
 assert_eq "POST Update redirects" "302" "${RESPONSE_CODE}"
 assert_eq "Update branches to the fields report for the host region" \
@@ -169,11 +172,11 @@ http_get "${FORM}?pageParams=id:${NEW_ID}"
 assert_contains "Delete button shown for an existing field" 'name="Delete"'
 
 echo "POST Delete removes FIELD + REGION_FIELD + FIELD_SOURCE + SOURCE"
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=${NEW_ID}" "regionId=${HOST_REGION}" "name=${TEST_NAME}renamed" "field_num=3" \
   "template_id=-61" "field_type_code=TEXT" "source_type_code=static" \
-  "default_source_type_code=static" "default_source=x" "Delete=Delete"
+  "default_source_type_code=static" "default_source=x" "${NO_EXTRAS[@]}" "Delete=Delete"
 assert_eq "POST Delete redirects" "302" "${RESPONSE_CODE}"
 assert_eq "Delete branches to the fields report for the host region" \
   "${SUMMIT_URL}/run/-20000/-24000?regionId=${HOST_REGION}" "${REDIRECT_URL}"
@@ -183,5 +186,70 @@ assert_sql "region_field row deleted in the same statement" "0" \
   "select count(*) from region_field where field_id = ${NEW_ID}"
 assert_sql "default source deleted in the same statement" "0" \
   "select count(*) from source where source like 'ZZ Verify Field Default%'"
+
+echo "Update keeps, adds and removes what belongs to a field"
+# usage: update_field <name=value>...  ; the last value of a name wins, so defaults come first
+post_field() {
+  local -A v=([id]="${NEW_ID2}" [regionId]="${HOST_REGION}" [name]="${TEST_NAME}2" [field_num]=2 [template_id]=-61 [field_type_code]=TEXT
+    [source_type_code]=static [source]="" [default_source_type_code]=none [default_source]="" [label]="" [label_type_code]=LEFT_OPT
+    [condition_type]=none [condition_source]="" [help_text]="" [placeholder]="" [max_length]="" [checked_value]="" [unchecked_value]="")
+  local kv button="Update=Update" args=()
+  for kv in "$@"; do
+    case "${kv}" in Save*|Update=*|Delete=*) button="${kv}" ;; *) v[${kv%%=*}]="${kv#*=}" ;; esac
+  done
+  for kv in "${!v[@]}"; do args+=("${kv}=${v[${kv}]}"); done
+  http_post_form_body "${FORM}" "__SUMMIT_FORM_ID__=form--24100" "${args[@]}" "${button}"
+}
+field_state() { # label|type|value source|default type|default source|condition type|condition
+  sql "select concat_ws('|', label, label_type_code, source, default_source_type_code, default_source, condition_type, condition_source) from summit_ide_field('${NEW_ID2}')"
+}
+post_field "default_source=ZZ Verify Field Default late"
+assert_eq "a default entered in an update is kept, as static text" "LEFT_OPT|static|ZZ Verify Field Default late|none" "$(field_state)"
+post_field "default_source=ZZ Verify Field Default late" "label=ZZ Label" "label_type_code=LEFT_MAND" \
+  "condition_type=EXISTS" "condition_source=select 1 from region where id = -21000"
+assert_eq "label and condition added" \
+  "ZZ Label|LEFT_MAND|static|ZZ Verify Field Default late|EXISTS|select 1 from region where id = -21000" "$(field_state)"
+http_get "/run/-20000/${HOST_PAGE}"
+assert_contains "label renders, and the condition holds" '>ZZ Label</label>'
+post_field "label=ZZ Label" "condition_type=NOTEXISTS" "condition_source=select 1 from region where id = -21000"
+http_get "/run/-20000/${HOST_PAGE}"
+assert_not_contains "field is hidden by the changed condition" "name=\"${TEST_NAME}2\""
+post_field "condition_type=EXISTS" "condition_source=select 1 from page where id = :name"
+assert_contains "wrong condition is rejected" 'Condition Query: Operator does not exist: bigint = character varying'
+assert_contains "the entered condition is still there" 'select 1 from page where id = :name</textarea>'
+assert_eq "nothing was saved" "ZZ Label|LEFT_OPT|none|NOTEXISTS|select 1 from region where id = -21000" "$(field_state)"
+post_field "source_type_code=dml_select" "source=select 1"
+assert_contains "only a drop-down can have a list of rows" 'Options or Value From: only a drop-down can have a query for several rows'
+post_field "template_id=-63" "field_type_code=NUMBER"
+assert_contains "drop-down type and template go together" 'Data Type: choose &quot;Drop-Down or Radio Group&quot; for the Item Type &quot;Input Item - DropDown&quot;.'
+assert_eq "the data type is marked, and nothing else" "field_type_code" "$(grep -o '<[a-z]* [^>]*aria-invalid="true"' <<< "${RESPONSE_BODY}" | sed 's/.*name="\([^"]*\)".*/\1/')"
+post_field "field_type_code=SUBMIT"
+assert_contains "the data type of a button for a text item" 'Data Type: the Item Type &quot;Input Item - Text&quot; is not a button.'
+post_field "template_id=-80"
+assert_sql "the item type sets the data type of a button" "SUBMIT" "select field_type_code from field where id = ${NEW_ID2}"
+post_field "template_id=-63" \
+  "source=select code, description from code_field_type where :zzparam is null or code = :zzparam"
+assert_eq "options stored; the rest is removed" "LEFT_OPT|select code, description from code_field_type where :zzparam is null or code = :zzparam|none|none" "$(field_state)"
+assert_sql "nothing is left of the removed parts" "0|0|1" \
+  "select (select count(*) from label where text = 'ZZ Label'), (select count(*) from field_conditional where field_id = ${NEW_ID2}), (select count(*) from field_source where field_id = ${NEW_ID2})"
+http_get "/run/-20000/${HOST_PAGE}"
+assert_contains "drop-down shows its options" 'value="TEXT">Text Field</option>'
+http_get "/run/-20000/${HOST_PAGE}?zzparam=NUMBER"
+assert_contains "options depend on a parameter" 'value="NUMBER">Number</option>'
+assert_not_contains "options depend on a parameter (others gone)" 'value="TEXT">Text Field</option>'
+post_field "source_type_code=dml_selcel" "source=select '<b>' || :zzparam"
+http_get "/run/-20000/${HOST_PAGE}?zzparam=x"
+assert_contains "a queried value is escaped" 'value="&lt;b&gt;x"'
+
+echo "Editing a field does not change a source it shares"
+sql "insert into field_source (id, field_id, source_id, flag_default_value) select summit_ide_next_id('field_source'), -21001, source_id, 'N' from field_source where field_id = ${NEW_ID2}" > /dev/null
+post_field "source=ZZ own copy"
+assert_sql "both have their own" "ZZ own copy|select '<b>' || :zzparam" \
+  "select (select source from summit_ide_field('${NEW_ID2}')), (select source from summit_ide_field('-21001'))"
+sql "with d as (delete from field_source where field_id = -21001 and flag_default_value = 'N' returning source_id) select summit_ide_drop_source(0)" > /dev/null
+sql "delete from source where source = 'select ''<b>'' || :zzparam'" > /dev/null
+post_field "Delete=Delete" "source=ZZ own copy"
+assert_sql "delete removes the field and its source" "0|0" \
+  "select (select count(*) from field where id = ${NEW_ID2}), (select count(*) from source where source = 'ZZ own copy')"
 
 verify_summary

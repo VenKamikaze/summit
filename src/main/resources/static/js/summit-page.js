@@ -15,6 +15,13 @@ Summit.Page = Summit.Page || {
     this.contextPath = contextPath;
     this.apiPath = apiPath;
     this.initialiseNavigation($(".summit-nav"));
+    this.focusFirstError();
+  },
+
+  /* After a refused submit, continue with the first field to correct. */
+  focusFirstError : function() {
+    var field = $("[aria-invalid='true']").first();
+    (field.is("[role='radiogroup']") ? field.find("input").first() : field).trigger("focus");
   },
 
   /* Entries with children, and on small screens the navigation as a whole, open and close with a

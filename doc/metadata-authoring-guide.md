@@ -7,6 +7,9 @@ The canonical worked examples are the Summit IDE files in
 `src/main/resources/sql/postgres/summitdev/summitdev-20260702-ide-p*.sql` —
 copy from those, they encode every rule below.
 
+Most of this can be done in the IDE without SQL files: open a page from the pages report to
+see its regions, processing and validations. The forms explain each choice and check your SQL.
+
 ## 1. The mental model
 
 Everything a user sees at `/run/{applicationId}/{pageId}` is rows in these
@@ -68,9 +71,21 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 | -62   | number input                               |
 | -63   | dropdown (select)                          |
 | -64   | textarea (e.g. SQL source entry)           |
+| -65   | date                                       |
+| -66   | date and time                              |
+| -67   | checkbox                                   |
+| -68   | radio group                                |
+| -69   | display only                               |
+| -70   | display only, also submitted (hidden)      |
+| -71   | password                                   |
+| -72   | email                                      |
+| -73   | URL                                        |
+| -74   | decimal number (-62 takes whole numbers)   |
+| -90   | help text: shows its source, has no input  |
 | -80   | submit button                              |
 | -81   | javascript button (onclick from source)    |
 | -83   | submit button that asks first (Delete)     |
+| -84   | submit button, secondary look              |
 | -1000 | field label                                |
 
 **One re-runnable file per page.** Every summitdev file starts with a
@@ -90,12 +105,13 @@ their SQL types, depend on where the source is attached:
 |----------------------------------------------------------|---------------------------------|-------------------------------------------|
 | report region source, FIELD conditional                  | the region's FIELDS             | by field_type_code: NUMBER → NUMERIC, else VARCHAR; unpopulated → NULL |
 | page-processing source, PAGE_PROCESSING / VALIDATION conditional | parameter map / submitted form  | **always VARCHAR**                         |
+| field source, default value source, dropdown options     | request parameters, else values selected by RENDER_PG1; unknown → NULL | **always VARCHAR** |
 
 Consequences:
 
 - In page-processing SQL, compare numeric columns as
   `CAST(col as VARCHAR) = :bind` and cast numeric DML values as
-  `CAST(:bind as NUMERIC)`. In field-bound SQL, compare directly: `col = :id`.
+  `CAST(NULLIF(:bind, '') as NUMERIC)`, or a blank input fails. In field-bound SQL, compare directly: `col = :id`.
 - In a `RENDER_PG1` source a parameter that was not passed is NULL, so a form opened
   without its id is blank. In processing on submit it is an error ("No value supplied
   for the SQL parameter"): the form lacks that field. Links to a blank form still pass
@@ -104,10 +120,9 @@ Consequences:
   submit is refused, the page is rendered again from the submitted form only, without
   the parameters of the URL.
   An empty value (`id:`) arrives as `''`, which binds as SQL NULL for a NUMBER field.
-- The bind scraper is a naive `:word` regex that **skips a bind if a later
-  quoted literal starts with a non-word character**: `NULLIF(:x, '')` hides
-  `:x`; `:REQUEST = 'Save'` is fine. Avoid `''` literals after binds; literals
-  before all binds are harmless.
+- `:word` is a bind anywhere except in literals, quoted identifiers, comments and `::casts`.
+- An input that was left empty submits `''`, so use `NULLIF(:x, '')` where the column
+  should be null, and always inside a cast: `CAST(NULLIF(:x, '') as DATE)`.
 - Fields are only visible as binds to sources in the **same region** —
   duplicate hidden fields into every region that needs them.
 - `:REQUEST` is reserved: on POST it holds the submitted button's name.
@@ -126,10 +141,13 @@ No table yet? **Tables** in the IDE's navigation (also reached from the wizard) 
 wizard with it:
 
 - **Create Table**: one column per line, such as `price number(10,2) default 0`, `status one of: new, paid` or
-  `customer -> customer`. The page lists all types. The resulting statement is shown before it is run.
+  `customer -> customer`. Quote a name that ends like a
+  type: `"Phone number" text`. The page lists all types. The resulting statement is shown before it is run.
 - **From a Spreadsheet**: paste cells or choose a CSV file (at most 10,000 rows and 1,000,000 characters). Types are
   guessed where the data leaves no doubt, and can be changed in the same format. All rows are loaded or none, with
   the row and column of what does not fit. A reference can be loaded by key or by the name of the row.
+  `date mm/dd/yyyy`, `date and time dd/mm/yyyy`, `number decimal comma` and `empty: N/A` say how the data is written.
+  **Correct the Data** on the next page goes back to it.
 - Choosing a table in the list shows its columns and adds new ones. Tables are not dropped or altered otherwise: use psql.
 
 A column comment `Label: Größe (cm)` is used as the column's label; other comments become its help text.
@@ -145,8 +163,14 @@ ordinary metadata: adjust it with the IDE forms. What it decides for you:
 - A blank value is stored as NULL. Not-null columns get a NOT_NULL validation, typed
   columns a `summit_valid_input('<type>', :field)` one, and unique keys a NOTEXISTS one
   that compares values, not text (`summit_clean_input`).
+- Input items follow the column: date, timestamp, numeric and not-null boolean (a checkbox; a nullable
+  one is a drop-down, as a checkbox would lose the null), and email or URL if the name ends in `email`,
+  `url` or `website`. A `timestamptz` is text with its zone. The comment on a column becomes the help text.
+- Columns that look like passwords or hashes (`password`, `*_hash`, `secret` ...) are not in the report, and
+  password items in the form: never shown, and kept if left empty. The form stores what is typed, so hash it
+  yourself in the Save and Update processings, see §5.1.
 - Update keeps a text column if `summit_unchanged(col, :field)`: forms cannot tell `''`
-  from NULL, and a single-line input drops line breaks. Do the same in your own forms.
+  from NULL, and browsers change line breaks. Do the same in your own forms.
 - A blank `id` means a new row. 0 can be a key, so do not use it for this.
 - New rows start with the column defaults, from a second RENDER_PG1 processing.
 - Foreign keys become dropdowns, or a typed key if the other table has over 1000 rows.
@@ -262,6 +286,56 @@ Field names double as: the HTML input name, the bind-variable name, the
 `source_select` target, and (for buttons) the `:REQUEST` value. Keep them
 lowercase-snake-case matching the DB columns and life is easy.
 `label_type_code`: `LEFT_MAND` / `LEFT_OPT` (mandatory adds the marker).
+
+`field.help_text` is shown below the input, `placeholder` in it while it is empty,
+and `max_length` limits typing (only in the browser: add a validation if it matters).
+
+#### Input items
+
+The demo form `/run/-10000/-30210?pageParams=id:0` (`test_form_dml.sql`) has one of each.
+The field type is TEXT unless noted; the select returns the plain column.
+
+| item                | template   | in the Save/Update SQL                                              |
+|---------------------|------------|---------------------------------------------------------------------|
+| date                | -65        | `CAST(NULLIF(:x, '') as DATE)`                                      |
+| date and time       | -66        | `CAST(NULLIF(:x, '') as TIMESTAMP)`                                 |
+| checkbox            | -67        | `:x` (Y or N), boolean column: `CAST(:x as BOOLEAN)`                |
+| radio group         | -68        | `NULLIF(:x, '')`; type DROPDOWN, options as in §5.7                 |
+| decimal, whole number | -74, -62 | `CAST(NULLIF(:x, '') as NUMERIC)`; type NUMBER                      |
+| password            | -71        | keep the current one if empty: `coalesce(<hash of NULLIF(:x, '')>, password_hash)` |
+
+- **Dates** are ISO in both directions (`2027-01-15`, `2027-01-15T09:30`), so neither
+  the select nor the save needs a format. In your own `to_char` use `YYYY-MM-DD"T"HH24:MI`.
+- A **time with time zone** needs a choice of zone, in both directions: select
+  `starts_at at time zone 'Europe/Berlin'`, and save
+  `CAST(NULLIF(:starts_at, '') as TIMESTAMP) at time zone 'Europe/Berlin'`.
+  Without it the item is a text input with the zone in it.
+- `now()` has microseconds, which the item cannot hold. Store `date_trunc('second', now())`, or make
+  the column a `timestamp(0)`. As a default value, use `select date_trunc('minute', localtimestamp)`.
+- A value that an input cannot hold (microseconds, a time zone, `infinity`, a time in a date
+  item, an invalid email address or URL) is shown in a text input instead, a value with line breaks
+  in a textarea, and an unknown value of a list becomes an extra option. So submitting an unchanged
+  form does not change it. The exception is null in a checkbox.
+- **Checkbox**: `field.checked_value` and `unchecked_value` replace Y and N. A checkbox has no
+  third state: null is shown unchecked, and saving the form stores the unchecked value, also if the
+  user did not touch it. Use a radio group if that matters. Any other value that is neither is
+  kept until the user checks the box.
+- `t` and `f`, which a boolean column returns, match any word that PostgreSQL casts to the same
+  boolean, and `1.00` matches 1: in checked values and in options. Otherwise the text must be equal.
+- A **radio group** with nothing selected submits `''`. Offer an option with the key `''` if the
+  user must be able to undo a choice.
+- **Display only** (-69) is not submitted. -70 is, but the user can change what is submitted,
+  as with any hidden field: read the value from the database if it matters.
+- A **password** is never shown. If a submit is refused, the user is asked to enter it again. It is left out of
+  the URL of a redirect without a branch.
+- A message of RAISE EXCEPTION that starts with the label of a field marks that field, as a validation does:
+  `raise exception 'Due Date: ...'`.
+- A **default value** (`field_source` with flag Y) is for new rows. If a RENDER_PG1 processing
+  finds a row, its value counts, also if it is null. A static one is plain text: no entities, no markup.
+- A field can be in several regions of a page. The first has the field ID as its element ID, any further one
+  `<region ID>_<field ID>`.
+- In your own select template the options come from a child template (`parent_id`), see -68/-1068 and
+  `InternalReplacementVariables.txt`.
 
 ### 5.2 GET: populate the form (RENDER_PG1)
 
@@ -382,6 +456,9 @@ insert into validation_conditional (id, validation_id, conditional_id)
 values (-25020, -25020, -25023);
 ```
 
+The error is also shown at the field that `field_name` names. Set it for source-backed
+validations too, if they are about one field.
+
 `NOT_NULL` checks the submitted parameter; source-backed validation types go
 through the conditional evaluator.
 
@@ -410,8 +487,8 @@ blank form shows Save.
 Recipe (dropdowns only work because of the `FieldMapper` @ObjectFactory —
 dispatch is by DTO class): template **-63**, `field_type_code 'DROPDOWN'`,
 `source_type_code 'dml_select'`, field_source `flag_default_value = 'N'`, and a
-**bind-free** two-column source (key, display value) — option sources receive
-no binds at runtime:
+two-column source (key, display value). It can use `:name` for a parameter or a value
+of the page, always VARCHAR and NULL if there is none, e.g. for the pages of one application:
 
 ```sql
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
@@ -421,12 +498,16 @@ values (-25037, 'select CAST(id as VARCHAR), name from template where class_name
 insert into field_source (id, field_id, source_id, flag_default_value) values (-25026, -25026, -25037, 'N');
 ```
 
-The selected option is whichever key string-equals the field's populated value
-(from RENDER_PG1 source_select or a page param). For an *optional* dropdown,
-add a `'none'` sentinel row (`select 'none', '- None -' union all ...`) and
-strip it in the Save SQL with `NULLIF(:bind, 'none')` — remember the scraper
-rule: the NULLIF's `''`-style literal trap doesn't apply here because `'none'`
-starts with a word character.
+The selected option is the one whose key equals the field's populated value
+(from RENDER_PG1 source_select or a page param; `t` and `1.00` see §5.1), else the default value: its key as static
+text, or a query for it. For an *optional* dropdown,
+add an empty key (`select '', '- None -' union all ...`) and save it with
+`NULLIF(:bind, '')`. Without one, a row whose value is null shows a blank option that
+a new row does not have.
+
+Other fields can have such a query too, for one value: `source_type_code 'dml_selcel'` with a
+field_source flag `'N'` always decides the value unless a parameter does;
+`default_source_type_code 'dml_selcel'` with flag `'Y'` only fills an empty field.
 
 ## 6. Navigating between pages
 
@@ -444,8 +525,8 @@ Page templates -100 and -105 show the application's navigation. Without any
 setup it lists the application's pages that can be opened without parameters, in
 `page_num` order: pages without RENDER_PG1 processing whose region queries have
 no binds. If there are more than eight, the first seven are shown and
-the rest go in a "More" group. To choose the entries yourself, insert `NAVIGATION_ENTRY`
-rows; one row
+the rest go in a "More" group. To choose the entries yourself, use Navigation on the
+application form in the IDE, or insert `NAVIGATION_ENTRY` rows; one row
 replaces the whole default list.
 
 ```sql
@@ -473,7 +554,7 @@ insert into page_breadcrumb (id, page_id, parent_page_id, source) values (-25060
 ```
 
 - Binds are the page's parameters, always VARCHAR. One that was not passed is null, not
-  an error. The bind scraper is not involved, so `''` after a bind is fine here.
+  an error.
 - Return a row in create mode too (the `(select 1) one left join` above).
 - A page above cannot be opened if one of its parameters is null (or there is no row).
   The trail then leaves it out and goes on with the one above that.
@@ -518,17 +599,16 @@ When something is wrong, the page says so (to those who may use the IDE, unless 
 ## 8. Gotcha checklist (fast reference)
 
 - [ ] Binds: field-typed vs parameter-map-VARCHAR — CAST accordingly (§2).
-- [ ] No `''` (or other non-word-leading) quoted literal after any bind.
+- [ ] `CAST(NULLIF(:x, '') as ...)` for optional dates and numbers: an empty input submits `''`.
 - [ ] Create links pass `id:0`; every bind of a POST1 source has a field in the form.
 - [ ] `flag_default_value='Y'` ⇒ `default_source_type_code` set.
 - [ ] Buttons: field_type `SUBMIT`, template in -80..-89; form has a button named for each `:REQUEST` it handles.
 - [ ] Delete buttons use template -83, which asks first. A static field source replaces the question
       (`flag_default_value='Y'`; plain text without double quotes).
 - [ ] Report link column aliased plain lowercase `id`; row-link field uses template -50.
-- [ ] A label has another id than its field if a script looks up the field: both become HTML ids.
 - [ ] Report templates keep fields in a sibling `regionFields-<id>` div.
 - [ ] Need a value back from DML (generated id)? `dml_selcel` CTE, not `dml_modify`.
 - [ ] Hidden bind fields duplicated into every region whose source needs them.
-- [ ] Dropdown option sources are bind-free, two columns, key as VARCHAR.
+- [ ] Dropdown option sources have two columns; their binds are VARCHAR.
 - [ ] File is re-runnable: deletes own rows (children first), owns its own page rows, references (not creates) other files' pages.
 - [ ] Sequences bumped past manual ids before `nextval` inserts (`select setval(...)` guard, see p2 file).

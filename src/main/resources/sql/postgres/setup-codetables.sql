@@ -35,9 +35,9 @@ insert into CODE_REGION_POSITION
 insert into CODE_FIELD_TYPE
  values ('TEXT', 'Text Field', 1);
 insert into CODE_FIELD_TYPE
- values ('NUMBER', 'Whole Number Field', 2);
+ values ('NUMBER', 'Number', 2);
 insert into CODE_FIELD_TYPE
- values ('DROPDOWN', 'Drop-Down Field', 3);
+ values ('DROPDOWN', 'Drop-Down or Radio Group', 3);
 
 -- Button type (still treated as a field)
 insert into CODE_FIELD_TYPE

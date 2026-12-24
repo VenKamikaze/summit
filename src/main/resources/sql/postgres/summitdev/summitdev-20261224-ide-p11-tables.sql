@@ -1062,11 +1062,11 @@ insert into template (id, parent_id, description, class_name, source) values
   (-31004, null, 'IDE - Warning, if there is any text', 'org.awiki.kamikaze.summit.dto.render.FieldDto',
    '<div class="field"><div class="summit-warning" id="##__ID__##">##__DATA__##</div></div>'),
   (-31002, null, 'IDE - Column descriptions', 'org.awiki.kamikaze.summit.dto.render.FieldDto',
-   '<div class="field">##__LABEL-LEFT__##<textarea class="summit-code" name="##__NAME__##" id="##__ID__##" rows="12" cols="80" spellcheck="false" placeholder="name text required&#10;price number(10,2)&#10;ordered on date default today&#10;status one of: new, paid, shipped">
-##__DATA__##</textarea></div>'),
+   '<div class="field">##__LABEL-LEFT__##<textarea class="summit-code" name="##__NAME__##" id="##__ID__##" rows="12" cols="80"##__ATTRIBUTES__## spellcheck="false" placeholder="name text required&#10;price number(10,2)&#10;ordered on date default today&#10;status one of: new, paid, shipped">
+##__DATA__##</textarea>##__FIELD-ERROR__####__HELP__##</div>'),
   (-31003, null, 'IDE - Spreadsheet data', 'org.awiki.kamikaze.summit.dto.render.FieldDto',
-   '<div class="field">##__LABEL-LEFT__##<textarea class="summit-code" name="##__NAME__##" id="##__ID__##" rows="14" cols="80" spellcheck="false" wrap="off" placeholder="Copy the cells in your spreadsheet, with their column names, and paste them here">
-##__DATA__##</textarea></div>')
+   '<div class="field">##__LABEL-LEFT__##<textarea class="summit-code" name="##__NAME__##" id="##__ID__##" rows="14" cols="80"##__ATTRIBUTES__## spellcheck="false" wrap="off" placeholder="Copy the cells in your spreadsheet, with their column names, and paste them here">
+##__DATA__##</textarea>##__FIELD-ERROR__####__HELP__##</div>')
 on conflict (id) do update set description = excluded.description, class_name = excluded.class_name, source = excluded.source;
 
 insert into page (id, template_id, "name") values
@@ -1120,17 +1120,16 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
 insert into region_field (id, region_id, field_id, field_num)
 select id, -31000, id, case when id = -31013 then 0 else -31000 - id + 1 end from field where id between -31013 and -31000;
 
--- Not the ids of the fields: both become HTML ids, and scripts look up the fields.
 insert into label (id, template_id, label_type_code, text, notes) values
-  (-31052, -1000, 'LEFT_MAND', 'Table Name',  'Any name: "Customer Orders" becomes the table customer_orders'),
-  (-31053, -1000, 'LEFT_OPT',  'Application', 'The application that gets the pages for this table'),
-  (-31054, -1000, 'LEFT_MAND', 'Columns',     'One per line: a name, then its type'),
-  (-31055, -1000, 'LEFT_OPT',  'Types',       'What can follow a column name'),
-  (-31056, -1000, 'LEFT_OPT',  'Data',        'What was read, and its first rows'),
-  (-31057, -1000, 'LEFT_OPT',  'Statement',   'What Create Table is going to run');
+  (-31002, -1000, 'LEFT_MAND', 'Table Name',  'Any name: "Customer Orders" becomes the table customer_orders'),
+  (-31003, -1000, 'LEFT_OPT',  'Application', 'The application that gets the pages for this table'),
+  (-31004, -1000, 'LEFT_MAND', 'Columns',     'One per line: a name, then its type'),
+  (-31005, -1000, 'LEFT_OPT',  'Types',       'What can follow a column name'),
+  (-31006, -1000, 'LEFT_OPT',  'Data',        'What was read, and its first rows'),
+  (-31007, -1000, 'LEFT_OPT',  'Statement',   'What Create Table is going to run');
 
 insert into field_label (id, field_id, label_id)
-select id, id + 50, id from label where id between -31057 and -31052;
+select id, id, id from label where id between -31007 and -31002;
 
 insert into source (id, "source") values
   (-31003, 'select k, v from (select 0 as n, '''' as k, ''New application, named after the table'' as v union all select 1, CAST(id as VARCHAR), concat(application_num, '' - '', name) from application where id not in (-1, -20000)) o order by n, v'),
@@ -1246,14 +1245,14 @@ insert into region_field (id, region_id, field_id, field_num)
 select id, -31100, id, -31100 - id + 1 from field where id between -31107 and -31100;
 
 insert into label (id, template_id, label_type_code, text, notes) values
-  (-31151, -1000, 'LEFT_MAND', 'Table Name',  'Any name: "Customer Orders" becomes the table customer_orders'),
-  (-31152, -1000, 'LEFT_OPT',  'Application', 'The application that gets the pages for this table'),
-  (-31153, -1000, 'LEFT_OPT',  'File',        'Fills in the data below'),
-  (-31154, -1000, 'LEFT_MAND', 'Data',        'Cells copied from a spreadsheet, or CSV text'),
-  (-31155, -1000, 'LEFT_OPT',  'First Row',   'Does the first row have the names of the columns?');
+  (-31101, -1000, 'LEFT_MAND', 'Table Name',  'Any name: "Customer Orders" becomes the table customer_orders'),
+  (-31102, -1000, 'LEFT_OPT',  'Application', 'The application that gets the pages for this table'),
+  (-31103, -1000, 'LEFT_OPT',  'File',        'Fills in the data below'),
+  (-31104, -1000, 'LEFT_MAND', 'Data',        'Cells copied from a spreadsheet, or CSV text'),
+  (-31105, -1000, 'LEFT_OPT',  'First Row',   'Does the first row have the names of the columns?');
 
 insert into field_label (id, field_id, label_id)
-select id, id + 50, id from label where id between -31155 and -31151;
+select id, id, id from label where id between -31105 and -31101;
 
 -- The file is read in the browser. Files that are not UTF-8 are most likely from Excel on Windows.
 insert into source (id, "source") values
@@ -1386,12 +1385,12 @@ insert into region_field (id, region_id, field_id, field_num)
 select id, case when id > -31310 then -31300 else -31310 end, id, -31300 - id + 1 from field where id between -31316 and -31300;
 
 insert into label (id, template_id, label_type_code, text, notes) values
-  (-31363, -1000, 'LEFT_MAND', 'Column',    'A name and a type as on Create Table, for example: price number(10,2) default 0'),
-  (-31364, -1000, 'LEFT_OPT',  'Statement', 'What Add Column is going to run');
+  (-31313, -1000, 'LEFT_MAND', 'Column',    'A name and a type as on Create Table, for example: price number(10,2) default 0'),
+  (-31314, -1000, 'LEFT_OPT',  'Statement', 'What Add Column is going to run');
 
 insert into field_label (id, field_id, label_id) values
-  (-31363, -31313, -31363),
-  (-31364, -31314, -31364);
+  (-31313, -31313, -31313),
+  (-31314, -31314, -31314);
 
 insert into source (id, "source") values
   (-31300, 'select column_name as "Column", type_words as "Type", is_required as "Required", default_value as "Default", refers_to as "Refers To", description as "Label or Comment" from summit_ide_table_columns(:table) x order by column_num'),
