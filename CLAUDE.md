@@ -97,6 +97,10 @@ report row-link -50.
   formatters build the HTML. Page parameters arrive as `?pageParams=key:value,key2:v2`
   **and** (since 2026-07-02) as plain query parameters (pageParams wins on
   duplicates) — the latter so post-submit redirects render.
+- A request holds ONE connection at a time (`spring.jpa.open-in-view=false`), otherwise as many requests as the
+  pool has connections block each other. So metadata is loaded and mapped in a short read-only transaction
+  (`loadPage`), and there is no lazy loading after it. Region/field SQL runs outside any transaction, as Postgres
+  refuses everything after the first failure in one. Only POST1 processings + branches share a transaction.
 - Report regions render their table CLIENT-side: the page embeds JS that calls
   `GET/POST /api/filter/json/{regionId}` (`PageRestController`) and mustache-renders
   the JSON into `#mustacheReportRegion-<regionId>`. Filtering/pagination are built

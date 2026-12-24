@@ -4,21 +4,16 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-import org.awiki.kamikaze.summit.dto.render.RegionDto;
-import org.awiki.kamikaze.summit.mapper.RegionMapper;
-import org.awiki.kamikaze.summit.repository.RegionRepository;
 import org.awiki.kamikaze.summit.service.BindVarService;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable.Column;
-import org.awiki.kamikaze.summit.util.component.CycleAvoidingMappingContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 public abstract class ReportSourceProcessorService implements TabularQuerySourceProcessorService {
@@ -27,8 +22,6 @@ public abstract class ReportSourceProcessorService implements TabularQuerySource
   
   NamedParameterJdbcTemplate jdbc;
   BindVarService bindVarService;
-  RegionMapper regionMapper;
-  RegionRepository regionRepo;
   
   @Autowired
   public void setJdbc(NamedParameterJdbcTemplate jdbc) {
@@ -40,25 +33,15 @@ public abstract class ReportSourceProcessorService implements TabularQuerySource
     this.bindVarService = bindVarService;
   }
 
-  @Autowired
-  public void setRegionMapper(@Lazy RegionMapper regionMapper) {
-    this.regionMapper = regionMapper;
-  }
-
-  @Autowired
-  public void setRegionRepo(RegionRepository regionRepo) {
-    this.regionRepo = regionRepo;
-  }
-
   /**
    * Cachable list of columns associated with a particular region.
    * @param regionId
+   * @param source the query of the region
    * @return
    */
   @Cacheable(value="reportColumnList")
-  public Collection<String> getColumnList(long regionId, final List<BindVar> bindVars) {
-    RegionDto regionDto = regionMapper.map(regionRepo.findById(regionId).get(), new CycleAvoidingMappingContext());
-    final SourceProcessorResultTable table = executeQuery(regionDto.getSource().iterator().next(), bindVars);
+  public Collection<String> getColumnList(long regionId, final String source, final List<BindVar> bindVars) {
+    final SourceProcessorResultTable table = executeQuery(source, bindVars);
     table.setId(String.valueOf(regionId));
     return getColumnNames(table);
   }
