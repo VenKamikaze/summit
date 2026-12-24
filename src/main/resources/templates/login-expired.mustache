@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your login has expired | Summit IDE</title>
+<link type="text/css" rel="stylesheet" href="{{contextPath}}/styles/main.css">
+<link type="text/css" rel="stylesheet" href="{{contextPath}}/styles/form.css">
+</head>
+<body class="summit-login">
+<header class="summit-header"><span class="summit-brand">Summit IDE</span></header>
+<main class="main-content" id="main">
+<h1 class="page-title">Your login has expired</h1>
+<div class="region">
+<p>Nothing was changed yet. What you entered is kept on this page. Open the login in a new tab, log in, then come back here and submit again.</p>
+<form action="{{action}}" method="post">
+<input type="hidden" name="_csrf" value="{{csrfToken}}">
+{{#parameters}}<input type="hidden" name="{{name}}" value="{{value}}">
+{{/parameters}}
+<a class="summit-button summit-button-primary" href="{{contextPath}}/login" target="_blank">Open the login</a>
+<input type="submit" class="summit-button-secondary" value="Submit again">
+</form>
+</div>
+</main>
+</body>
+</html>

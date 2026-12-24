@@ -101,6 +101,12 @@ IDE_URL="http://localhost:${PORT}/run/-20000/-21000"
     if [[ "${status}" == 2* ]]; then
       printf '\n  The Summit IDE is running: %s\n  Stop it with Ctrl-C.\n\n' "${IDE_URL}"
       exit
+    elif [ "${status}" = 302 ]; then
+      printf '\n  The Summit IDE is running and asks for a login: %s\n  Stop it with Ctrl-C.\n\n' "${IDE_URL}"
+      exit
+    elif [ "${status}" = 404 ]; then
+      printf '\n  Summit is running on port %s, but without the IDE (see "Access to the Summit IDE" in the log above).\n  Stop it with Ctrl-C.\n\n' "${PORT}"
+      exit
     elif [ "${status}" != 000 ]; then
       printf '\n  Summit is running, but %s answers with HTTP status %s.\n  Open it, or see the log above, for the reason.\n\n' "${IDE_URL}" "${status}"
       exit
