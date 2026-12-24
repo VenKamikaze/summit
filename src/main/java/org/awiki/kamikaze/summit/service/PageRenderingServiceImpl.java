@@ -40,10 +40,12 @@ import org.awiki.kamikaze.summit.service.formatter.ProxyFormatterService;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.ReportSourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
+import org.awiki.kamikaze.summit.service.report.SQLReportQueryBuilderService;
 import org.awiki.kamikaze.summit.util.component.CycleAvoidingMappingContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -77,6 +79,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private TransactionTemplate transaction;
   private TransactionTemplate metadataTransaction;
   private NavigationService navigationService;
+  private SQLReportQueryBuilderService reportSQLQueryBuilder;
 
   
   @Autowired
@@ -124,6 +127,10 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     this.navigationService = navigationService;
   }
 
+  @Autowired
+  public void setReportSQLQueryBuilder(@Qualifier("reportSQLQueryBuilder") SQLReportQueryBuilderService reportSQLQueryBuilder) {
+    this.reportSQLQueryBuilder = reportSQLQueryBuilder;
+  }
 
   @Autowired
   public void setErrorDescriber(ErrorDescriber errorDescriber) {
@@ -409,7 +416,8 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         source = regionDto.getReportSource();
         
         // All fields turned into bind variables, with variable name coming from the field name.
-        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), source, bindVarService.convertFieldsToBindVars(regionItems));
+        // The browser gets the rows, a page at a time. Here, a query without rows shows mistakes in the source.
+        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), bindVarService.convertFieldsToBindVars(regionItems));
         
         // m2s: this is creating a double-up of SPRT templates and resulting in two requests per render
         // resultTable.setTemplateDto(regionDto.getTemplateDto());

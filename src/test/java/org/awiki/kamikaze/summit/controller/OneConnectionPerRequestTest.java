@@ -75,7 +75,7 @@ class OneConnectionPerRequestTest
     @ParameterizedTest
     @ValueSource(strings = { "/run/-20000/-21000", "/run/-20000/-21100?id=-20000", "/run/-20000/-24100?id=0", "/edit/-20000/-21100",
             "/api/filter/json/-21000?searchText=a&getTotalCount=true", "/api/filter/json/-20000/-21000", "/api/filter/-20000/-21000/name?searchText=a",
-            "/api/field/-21100" })
+            "/api/filter/csv/-21000", "/api/field/-21100" })
     void aRequestNeedsOneConnection(final String url) throws Exception {
         mvc.perform(get(url).cookie(session)).andExpect(status().isOk());
     }

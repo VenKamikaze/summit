@@ -101,6 +101,8 @@ report row-link -50.
   pool has connections block each other. So metadata is loaded and mapped in a short read-only transaction
   (`loadPage`), and there is no lazy loading after it. Region/field SQL runs outside any transaction, as Postgres
   refuses everything after the first failure in one. Only POST1 processings + branches share a transaction.
+- Rendering a report region runs its source without rows (`buildColumnsQuery`), which shows mistakes in it; the
+  rows come from the filter API. That also asks for the columns first, every time: a table can change.
 - Report regions render their table CLIENT-side: the page embeds JS that calls
   `GET/POST /api/filter/json/{regionId}` (`PageRestController`) and mustache-renders
   the JSON into `#mustacheReportRegion-<regionId>`. Search, sort and pages are a query

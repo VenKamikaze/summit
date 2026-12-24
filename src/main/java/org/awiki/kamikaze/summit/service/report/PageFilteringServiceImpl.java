@@ -257,7 +257,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
       report.source = source;
       report.processor = sourceProcessors.getReportSourceProcessorService(regionDto.getCodeSourceType());
       report.bindVars = bindVarService.createBindVarsFromFields(source, fieldService.fieldsToMap(fields));
-      report.columns = report.processor.getColumnList(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), report.bindVars);
+      report.columns = report.processor.getColumnList(reportSQLQueryBuilder.buildColumnsQuery(source), report.bindVars);
       if (query.isSearch()) {
         report.bindVars.add(new BindVar(reportSQLQueryBuilder.getSearchValue(query), java.sql.Types.VARCHAR, "searchText"));
       }
