@@ -144,7 +144,8 @@ PL/pgSQL functions in `summitdev-20261224-ide-p9-lifecycle.sql` (IDE pages -2900
 usage in the authoring guide §7.1). All work on the model in `summit_ide_metadata_tables()`:
 which table belongs to which, and what its `*_id` columns mean. **Describe every new metadata
 table or reference column there**, or copies and exports miss it (`t_140` checks). A copy is an
-export plus an import, so both have the same coverage.
+export plus an import, so both have the same coverage. Tables that are not exported on purpose
+(codes, sessions, `summit_sql_file`) are listed in `t_140`.
 
 ## Processor / formatter dispatch
 

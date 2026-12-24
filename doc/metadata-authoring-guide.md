@@ -524,11 +524,17 @@ EOF
 - An import makes a new application with new ids. It does not update one that exists: delete
   that first (`select summit_ide_delete_application(<id>, '<number>')`) to keep the number.
 - Copies and imports lead to themselves: `/run/<app>/<page>` for a page that is part of it,
-  `/filter/json/<region>`, and the field and region ids in `getElementById('...')` and
-  `$('#...')`. Ids in any other form (computed URLs, ids as SQL values) stay as they are.
+  `/filter/json/<region>` or `/filter/json/<app>/<page>`, and the field and region ids in
+  `getElementById('...')` and in the selectors of `$()`, `jQuery()` and `querySelector()`.
+  Ids in any other form (computed URLs, URLs with a host, ids as SQL values) stay as they are.
 - Templates of your own are included in an export, and created on import unless an equal one
-  exists. Copies use the same templates. Deleting never deletes templates.
+  exists. Copies use the same templates. Deleting never deletes templates. An import never
+  adds below a standard template (-1..-1999), and refuses templates that nothing in it uses.
+- A dropdown's options use the child of the field's template with class `DropDownOptionItemDto`,
+  or else the standard -1063.
 - Deleting keeps a page, region, field, label, source or conditional that something else uses.
+  A page in several applications has to be chosen in one of them first, as does a region on
+  several pages. Navigation headings go with the last entry below them.
 - A new metadata table or reference column has to be described in `summit_ide_metadata_tables()`
   (`summitdev-20261224-ide-p9-lifecycle.sql`); `t_140` fails until it is.
 

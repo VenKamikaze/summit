@@ -10,6 +10,7 @@ const FIELD = '/run/-20000/-24100?pageParams=id:-21002';
 const PAGES = [LIST, APP, '/run/-20000/-20002?pageParams=applicationId:-20000', '/run/-20000/-20102?pageParams=id:-21000',
   '/run/-20000/-23000?pageParams=pageId:-21000', REGION, '/run/-20000/-24000?pageParams=regionId:-21000', FIELD,
   '/run/-20000/-26200', '/run/-20000/-26000?pageParams=applicationId:-19000', '/run/-20000/-26100?pageParams=applicationId:-19000',
+  '/run/-20000/-29100?pageParams=id:-19000', '/run/-20000/-29200', '/run/-20000/-29400?pageParams=id:-19001', '/run/-20000/-29500?pageParams=id:-19001',
   '/run/-19000/-19001', '/run/-19000/-19002'];
 
 const trail = (page) => page.getByRole('navigation', { name: 'Breadcrumb' });
