@@ -21,6 +21,7 @@ pre { font-family: var(--summit-font-code, monospace); background: var(--summit-
 <body>
 <main id="summit-error-page">
 <h1>{{#heading}}{{heading}}{{/heading}}{{^heading}}{{#error}}{{error}}{{/error}}{{/heading}}</h1>
+{{#submitErrors}}<p class="message">{{.}}</p>{{/submitErrors}}
 {{#message}}<p class="message">{{message}}</p>{{/message}}
 <dl>
 {{#application}}<dt>Application</dt><dd>{{application}}</dd>{{/application}}

@@ -21,15 +21,34 @@ public interface BindVarMapper
         // A NUMBER field populated with a blank value (e.g. a form re-rendered
         // after a failed validation) binds as SQL NULL, same as an unpopulated
         // field - new BigDecimal("") can only ever throw.
-        return f.getProcessedSource().toString().trim().isEmpty()
-           ? mapOther(f)
-           : new BindVar(new BigDecimal(f.getProcessedSource().toString()), java.sql.Types.NUMERIC, f.getName());
+        final String value = f.getProcessedSource().toString().trim();
+        if(value.isEmpty()) {
+          return mapOther(f);
+        }
+        if(! isNumber(value)) {
+          // Data: the request was already refused because of it, and the form is being shown again.
+          if(f.isProcessedSourceData()) {
+            return mapOther(f);
+          }
+          throw new IllegalArgumentException("Field '" + f.getName() + "' is a NUMBER field, but its source gives '" + value + "'.");
+        }
+        return new BindVar(new BigDecimal(value), java.sql.Types.NUMERIC, f.getName());
       }
       return new BindVar(f.getProcessedSource(), java.sql.Types.VARCHAR, f.getName());
 	}
     return mapOther(f);
   }
   
+  static boolean isNumber(final String value) {
+    try {
+      new BigDecimal(value.trim());
+      return true;
+    }
+    catch(NumberFormatException e) {
+      return false;
+    }
+  }
+
   default BindVar mapOther(@NonNull PageItem<?> p) {
     return new BindVar(null, java.sql.Types.NULL, p.getName());
   }

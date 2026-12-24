@@ -117,6 +117,7 @@ report row-link -50.
   naming application, page, metadata at fault (`PageItemException`), cause and SQL. A region that fails (fields,
   source or conditionals) is replaced by an inline error, the rest of the page renders. The filter API answers
   errors as JSON (`message`, `location`, `source`) with a 4xx/5xx status. `ErrorDescriber` decides what is shown.
+- A non-numeric value for a NUMBER field is refused: an error in the form on submit, HTTP 400 in a URL or API call.
 - A submit's POST1 processings and branches share one transaction. On any error it is rolled back and the page
   re-renders (HTTP 200) with the submitted values and the error in the notification area. The message of a
   PL/pgSQL `RAISE EXCEPTION` is shown as is, so functions can use it to talk to the user.
@@ -208,6 +209,9 @@ export plus an import, so both have the same coverage.
   the report an `id` column; those get the class `row-link`.
 
 ## Security state (placeholder)
+
+`summit.show-error-details` is on by default (this is a dev tool): it shows SQL, table names and database
+messages to anyone who can reach the server. Set it to false in production.
 
 Spring Security permits all requests; in-memory user admin/password exists but is
 unused. CSRF is real: CookieCsrfTokenRepository(httpOnly=false), token inlined
