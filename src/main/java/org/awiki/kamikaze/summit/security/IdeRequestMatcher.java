@@ -1,6 +1,7 @@
 package org.awiki.kamikaze.summit.security;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.function.LongPredicate;
 
 import org.springframework.security.web.servlet.util.matcher.MvcRequestMatcher;
@@ -22,13 +23,15 @@ import jakarta.servlet.http.HttpServletRequest;
 public class IdeRequestMatcher implements RequestMatcher
 {
   private final IdeAccess access;
-  private final MvcRequestMatcher region;
+  private final List<MvcRequestMatcher> regions;
   private final List<MvcRequestMatcher> pages; // in the order of precedence in Spring MVC
   private final List<MvcRequestMatcher> metadata;
 
   public IdeRequestMatcher(final IdeAccess access, final HandlerMappingIntrospector introspector) {
     this.access = access;
-    this.region = new MvcRequestMatcher(introspector, "/api/filter/json/{regionId}");
+    this.regions = List.of(
+        new MvcRequestMatcher(introspector, "/api/filter/json/{regionId}"),
+        new MvcRequestMatcher(introspector, "/api/filter/csv/{regionId}"));
     this.pages = List.of(
         new MvcRequestMatcher(introspector, "/run/{applicationId}/{pageId}"),
         new MvcRequestMatcher(introspector, "/api/filter/json/{applicationId}/{pageId}"),
@@ -42,9 +45,9 @@ public class IdeRequestMatcher implements RequestMatcher
     if(metadata.stream().anyMatch(m -> m.matches(request))) {
       return true;
     }
-    final MatchResult regionMatch = region.matcher(request);
-    if(regionMatch.isMatch()) {
-      return testId(regionMatch, "regionId", access::isIdeRegion);
+    final Optional<MatchResult> regionMatch = regions.stream().map(m -> m.matcher(request)).filter(MatchResult::isMatch).findFirst();
+    if(regionMatch.isPresent()) {
+      return testId(regionMatch.get(), "regionId", access::isIdeRegion);
     }
     return pages.stream().map(m -> m.matcher(request)).filter(MatchResult::isMatch).findFirst()
         .map(m -> testId(m, "applicationId", IdeAccess::isIdeApplication) || testId(m, "pageId", access::isIdePage))

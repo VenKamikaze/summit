@@ -161,6 +161,7 @@ ordinary metadata: adjust it with the IDE forms. What it decides for you:
   from NULL, and browsers change line breaks. Do the same in your own forms.
 - A blank `id` means a new row. 0 can be a key, so do not use it for this.
 - New rows start with the column defaults, from a second RENDER_PG1 processing.
+- The report has the key as `_id`, which is not shown; a key that people type is a column as well.
 - Foreign keys become dropdowns, or a typed key if the other table has over 1000 rows.
 - The form's breadcrumb is the report followed by the record's name. The report joins the
   application's navigation if that has entries of its own.
@@ -192,17 +193,42 @@ insert into region (id, template_id, "name", code_region_position, code_region_t
 values (-25010, -200, 'Widgets', 'body1', 'Report', 'dml_report');
 insert into page_region (id, page_id, region_id, region_num) values (-25010, -25001, -25010, 1);
 
--- First column MUST be aliased plain lowercase 'id' if you want row links:
--- summit-report.js matches the header cell named 'id' and appends its value
--- to the row-link URL prefix. Other column aliases become the table headers.
+-- Row links need the key as a column aliased _id (not shown) or id (shown), in lowercase:
+-- summit-report.js appends its value to the row-link URL prefix.
+-- Other column aliases become the table headers.
 insert into source (id, "source")
-values (-25010, 'select id, name as "Widget Name" from widget order by name');
+values (-25010, 'select id as _id, name as "Widget Name" from widget order by name, id');
 insert into region_source (id, region_id, source_id) values (-25010, -25010, -25010);
 ```
 
 Rendering is client-side: the page embeds JS that fetches
 `/api/filter/json/{regionId}` and mustache-renders the rows into
-`#mustacheReportRegion-<regionId>`. Search and pagination come for free.
+`#mustacheReportRegion-<regionId>`. These come for free with any query:
+
+- **Paging**, in the order of your `order by`. End it with a unique column, or rows with equal
+  values can move between pages.
+- **Sorting** by a click on a heading: up, down, back to your order. It sorts by value, so select
+  numbers and dates as they are, not as formatted text. NULLs come last, and rows with equal
+  values keep your order. Types without an order (json, point, arrays) get no sort button; cast
+  them to text to have one.
+- **Search** in all visible columns, ignoring case; `%` and `_` are ordinary characters.
+- **Download CSV**: all pages of the current search, in the current order, up to
+  `summit.report.csv-max-rows` rows (10000); if there are more, the page and the last line of the
+  file say so. It is UTF-8 with a byte order mark, for Excel. Text that a spreadsheet would run as
+  a formula (starting with `=`, `+`, `-` or `@`, unless it is a number) gets a `'` in front.
+- **Values**: NULL is blank, booleans are Yes and No, numbers are aligned to the right, line
+  breaks are kept, and a long text is shortened with a button to show it all. So do not cut texts
+  or translate booleans in the query. HTML in the data is always shown as text.
+- Search, sort and page are still there after going back in the browser.
+
+The parameters of the report API cannot be page parameters of a page with a report:
+`filterType`, `search`, `page`, `rows`, `_ignoreCase`, `_sortColumn`, `_sortDirection`.
+
+The key: `_id` is used for row links but left out of the table, the search and the file; the
+first visible column shows the link. Use it for generated keys. A key that means something to
+people is better shown under a proper heading: `select code as _id, code as "Code", ...`. With
+the alias `id` the column is shown, as in older reports.
+
 If the source has binds, they resolve from the region's own fields (typed —
 see §2), so a parameterised report needs a hidden field in the same region
 populated from a page param.
@@ -677,7 +703,7 @@ EOF
 - [ ] Buttons: field_type `SUBMIT`, template in -80..-89; form has a button named for each `:REQUEST` it handles.
 - [ ] Delete buttons use template -83, which asks first. A static field source replaces the question
       (`flag_default_value='Y'`; plain text without double quotes).
-- [ ] Report link column aliased plain lowercase `id`; row-link field uses template -50.
+- [ ] Report link column aliased plain lowercase `_id` (hidden) or `id` (shown); row-link field uses template -50.
 - [ ] Report templates keep fields in a sibling `regionFields-<id>` div.
 - [ ] Need a value back from DML (generated id)? `dml_selcel` CTE, not `dml_modify`.
 - [ ] Hidden bind fields duplicated into every region whose source needs them.

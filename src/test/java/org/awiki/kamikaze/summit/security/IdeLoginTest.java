@@ -86,7 +86,7 @@ class IdeLoginTest
         assertEquals(new TreeSet<>(Set.of(
                 // depends on the page or region
                 "/run/{applicationId}/{pageId}", "/api/filter/json/{regionId}", "/api/filter/json/{applicationId}/{pageId}",
-                "/api/filter/{applicationId}/{pageId}/{columnName}",
+                "/api/filter/{applicationId}/{pageId}/{columnName}", "/api/filter/csv/{regionId}",
                 // always metadata
                 "/edit/{applicationId}/{pageId}", "/api/field/{fieldId}",
                 // public
@@ -110,6 +110,7 @@ class IdeLoginTest
     @ValueSource(strings = {
             "/api/filter/json/-21000", "/api/filter/json/%2D21000?page=1&rows=5", "/api/filter/json/-021000",
             "/api/filter/json/-20000/-21000", "/api/filter/json/-30050/-21000", "/api/filter/json/-30050/-30051",
+            "/api/filter/csv/-21000", "/api/filter/csv/%2D21000?_sortColumn=_id", "/api/filter/csv/-021000",
             "/api/filter/-20000/-21000/id", "/api/filter/-30050/-21000/id",
             "/api/field/-21101", "/api/field/1" })
     void dataOfTheIdeIsRefusedAsJson(final String url) throws Exception {
@@ -134,6 +135,7 @@ class IdeLoginTest
         for(final Long region : jdbc.queryForList("select region_id from page_region join application_page using (page_id)"
                 + " where application_id = -20000", Long.class)) {
             mvc.perform(get("/api/filter/json/" + region)).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/filter/csv/" + region)).andExpect(status().isUnauthorized());
         }
     }
 
@@ -159,6 +161,7 @@ class IdeLoginTest
                 .andExpect(content().string(not(containsString("summit-logout"))));
         mvc.perform(get("/api/filter/json/-30050?page=1&rows=5")).andExpect(status().isOk());
         mvc.perform(get("/api/filter/json/-30050/-30050")).andExpect(status().isOk());
+        mvc.perform(get("/api/filter/csv/-30050")).andExpect(status().isOk()).andExpect(content().string(containsString("1,public row")));
         mvc.perform(submit("/run/-30050/-30050")).andExpect(status().isFound()).andExpect(redirectedUrl("/run/-30050/-30050"));
         mvc.perform(get("/styles/main.css")).andExpect(status().isOk());
         mvc.perform(get("/webjars/jquery/jquery.min.js")).andExpect(status().isOk());
@@ -194,6 +197,7 @@ class IdeLoginTest
         mvc.perform(get("/run/-20000/-21000").cookie(after)).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Log out")));
         mvc.perform(get("/api/filter/json/-21000").cookie(after)).andExpect(status().isOk());
+        mvc.perform(get("/api/filter/csv/-21000").cookie(after)).andExpect(status().isOk()).andExpect(content().string(containsString("Summit - IDE")));
         mvc.perform(get("/run/-30050/-30050").cookie(after)).andExpect(content().string(not(containsString("Log out"))));
         mvc.perform(get("/login").cookie(after)).andExpect(redirectedUrl("/run/-20000/-21000"));
     }
@@ -243,6 +247,12 @@ class IdeLoginTest
     @Test
     void theUsersOfApplicationsDoNotSeeErrorDetails() throws Exception {
         mvc.perform(get("/api/filter/json/-30051")).andExpect(status().isInternalServerError())
+                .andExpect(content().string(not(containsString("zz_secret_table"))));
+    }
+
+    @Test
+    void norInACsvDownload() throws Exception {
+        mvc.perform(get("/api/filter/csv/-30051")).andExpect(status().isInternalServerError())
                 .andExpect(content().string(not(containsString("zz_secret_table"))));
     }
 
