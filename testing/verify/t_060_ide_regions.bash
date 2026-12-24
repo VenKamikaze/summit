@@ -107,7 +107,7 @@ assert_sql "source + region_source rows created in the same statement" \
   "select s.source from source s join region_source rs on rs.source_id = s.id join region r on r.id = rs.region_id where r.name = '${TEST_NAME}'"
 NEW_ID="$(sql "select id from region where name = '${TEST_NAME}'")"
 assert_eq "Save branches to the new region's edit page (generated-id write-back)" \
-  "${SUMMIT_URL}${FORM}?id=${NEW_ID}" "${REDIRECT_URL}"
+  "${SUMMIT_URL}${FORM}?applicationId=&id=${NEW_ID}" "${REDIRECT_URL}"
 
 echo "The redirect after Save renders the new row in edit mode"
 http_get "${REDIRECT_URL#${SUMMIT_URL}}"
@@ -132,10 +132,10 @@ http_post_form "${FORM}" \
   "id=${NEW_ID}" "pageId=${HOST_ID}" "name=${TEST_NAME} Renamed" "region_num=2" \
   "template_id=-200" "code_region_position=body1" "code_region_type=Report" \
   "source_type_code=dml_report" \
-  "source=select 42 as id, 'ZZ Verify Renamed' as \"Verify Column\"" "Update=Update"
+  "source=select 42 as id, 'ZZ Verify Renamed' as \"Verify Column\"" "applicationId=-20000" "Update=Update"
 assert_eq "POST Update redirects" "302" "${RESPONSE_CODE}"
-assert_eq "Update branches to the overview of the host page" \
-  "${SUMMIT_URL}/run/-20000/-28000?id=${HOST_ID}" "${REDIRECT_URL}"
+assert_eq "Update branches to the overview of the host page, in the application it came from" \
+  "${SUMMIT_URL}/run/-20000/-28000?applicationId=-20000&id=${HOST_ID}" "${REDIRECT_URL}"
 assert_sql "region row updated" "${TEST_NAME} Renamed" \
   "select name from region where id = ${NEW_ID}"
 assert_sql "page_region row updated in the same statement" "2" \
@@ -158,10 +158,10 @@ http_post_form "${FORM}" \
   "__SUMMIT_FORM_ID__=form--23100" \
   "id=${NEW_ID}" "pageId=${HOST_ID}" "name=${TEST_NAME} Renamed" "region_num=2" \
   "template_id=-200" "code_region_position=body1" "code_region_type=Report" \
-  "source_type_code=dml_report" "source=x" "Delete=Delete"
+  "source_type_code=dml_report" "source=x" "applicationId=-20000" "Delete=Delete"
 assert_eq "POST Delete redirects" "302" "${RESPONSE_CODE}"
 assert_eq "Delete branches to the overview of the host page" \
-  "${SUMMIT_URL}/run/-20000/-28000?id=${HOST_ID}" "${REDIRECT_URL}"
+  "${SUMMIT_URL}/run/-20000/-28000?applicationId=-20000&id=${HOST_ID}" "${REDIRECT_URL}"
 assert_sql "region row deleted" "0" \
   "select count(*) from region where id = ${NEW_ID}"
 assert_sql "page_region row deleted in the same statement" "0" \

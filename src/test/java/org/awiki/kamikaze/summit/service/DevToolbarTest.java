@@ -47,7 +47,7 @@ class DevToolbarTest
         assertTrue(html.startsWith("<html><body>content<link rel=\"stylesheet\" href=\"/ctx/styles/dev-toolbar.css\" /><aside"), html);
         assertTrue(html.endsWith("</script></body></html>"), html);
         assertTrue(html.contains("Tom &amp; Co (5) <span class=\"page\">Page 3</span>"), html);
-        assertTrue(html.contains("href=\"/ctx/run/-20000/-23100?pageParams=id:9,pageId:2\""), html);
+        assertTrue(html.contains("href=\"/ctx/run/-20000/-23100?pageParams=id:9,pageId:2,applicationId:1\""), html);
         assertFalse(html.contains("\"><script>"), html);
     }
 

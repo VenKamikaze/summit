@@ -33,6 +33,31 @@
     } catch(e) { /* not remembered */ }
   });
 
+  /* The bar wraps on a narrow screen, so its height varies. */
+  function reserveRoom() {
+    var root = document.documentElement;
+    if(/flex|grid/.test(getComputedStyle(document.body).display)) {
+      root.classList.add("summit-dev-toolbar-room");
+    }
+    else {
+      var space = document.createElement("div");
+      space.id = "summit-dev-toolbar-space";
+      document.body.appendChild(space);
+    }
+    function update() {
+      root.style.setProperty("--summit-dev-toolbar-height", Math.ceil(bar.getBoundingClientRect().height) + "px");
+    }
+    update();
+    new ResizeObserver(update).observe(bar);
+  }
+  /* What follows the script in the page (nothing, normally) comes before the room */
+  if(document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", reserveRoom);
+  }
+  else {
+    reserveRoom();
+  }
+
   if(!regions) {
     return;
   }

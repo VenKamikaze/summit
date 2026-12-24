@@ -104,7 +104,7 @@ public class DevToolbar
       html.append("<li><details><summary>Edit region</summary><ul>");
       for(final Map<String, Object> region : regions) {
         final long id = ((Number) region.get("id")).longValue();
-        appendItem(html, regionForm(id) + ",pageId:" + pageId, nameOrId((String) region.get("name"), "Region", id), " data-region=\"" + id + "\"");
+        appendItem(html, regionForm(id) + ",pageId:" + pageId + ",applicationId:" + applicationId, nameOrId((String) region.get("name"), "Region", id), " data-region=\"" + id + "\"");
       }
       html.append("</ul></details></li>");
     }

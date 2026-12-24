@@ -21,7 +21,7 @@ assert_contains "names and numbers, escaped" '<p>ZZ Runtime &lt;App&gt; (-19000)
 assert_contains "page overview" "<a href=\"${IDE}/-28000?pageParams=id:-19001,applicationId:-19000\">Edit page</a>"
 assert_contains "pages of the application" "<a href=\"${IDE}/-20002?pageParams=applicationId:-19000\""
 assert_contains "new page" "<a href=\"${IDE}/-20102?pageParams=id:0,applicationId:-19000\">New page</a>"
-assert_contains "region, escaped" "<a href=\"${IDE}/-23100?pageParams=id:-19013,pageId:-19001\" data-region=\"-19013\">ZZ &lt;Broken&gt;</a>"
+assert_contains "region, escaped" "<a href=\"${IDE}/-23100?pageParams=id:-19013,pageId:-19001,applicationId:-19000\" data-region=\"-19013\">ZZ &lt;Broken&gt;</a>"
 assert_eq "one link per region" "5" "$(grep -o 'data-region="' <<< "${RESPONSE_BODY}" | wc -l)"
 assert_eq "no element ID is used twice" "" "$(grep -o ' id="[^"]*"' <<< "${RESPONSE_BODY}" | sort | uniq -d)"
 

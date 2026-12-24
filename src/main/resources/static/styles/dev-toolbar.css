@@ -7,7 +7,16 @@
   font: inherit;
 }
 
+#summit-dev-toolbar::before,
+#summit-dev-toolbar::after,
+#summit-dev-toolbar ::before,
+#summit-dev-toolbar ::after {
+  content: none;
+}
+
 #summit-dev-toolbar {
+  all: revert;
+  box-sizing: border-box;
   position: fixed;
   z-index: 1000;
   inset: auto 0 0 auto;
@@ -148,9 +157,22 @@
   outline-offset: 3px;
 }
 
-/* Scrolling to a focused field must not leave it behind the bar */
-html:has(#summit-dev-toolbar:not(.collapsed)) {
-  scroll-padding-bottom: 5rem;
+/* The script reserves the height of the bar at the end of the page, so that everything can be scrolled clear of it.
+ * A body that lays out its children itself (grid, flex) gets no extra one: there the root has the room. */
+#summit-dev-toolbar-space {
+  all: revert;
+  clear: both;
+  height: var(--summit-dev-toolbar-height, 0);
+}
+
+html.summit-dev-toolbar-room {
+  box-sizing: border-box;
+  padding-bottom: var(--summit-dev-toolbar-height, 0) !important;
+}
+
+/* Nor may scrolling to a focused field leave it behind the bar */
+html:has(#summit-dev-toolbar) {
+  scroll-padding-bottom: calc(var(--summit-dev-toolbar-height, 0px) + 1rem);
 }
 
 @media (max-width: 48rem) {
@@ -170,7 +192,12 @@ html:has(#summit-dev-toolbar:not(.collapsed)) {
 }
 
 @media print {
-  #summit-dev-toolbar {
+  #summit-dev-toolbar,
+  #summit-dev-toolbar-space {
     display: none;
+  }
+
+  html.summit-dev-toolbar-room {
+    padding-bottom: 0 !important;
   }
 }
