@@ -9,7 +9,16 @@ through an application's pages, the regions on a page and the fields in a region
 
 ## Quick start
 
-You need a JDK (17 or later), Maven, `psql`, and a PostgreSQL server. On Arch Linux: `pacman -S jdk17-openjdk maven postgresql`.
+You need a JDK (17 or later), Maven, `psql`, and a running PostgreSQL server. On Arch Linux, where a new server has to be initialised and started
+once:
+
+```bash
+sudo pacman -S jdk17-openjdk maven postgresql
+sudo -iu postgres initdb --locale=C.UTF-8 --encoding=UTF8 -D /var/lib/postgres/data
+sudo systemctl enable --now postgresql
+```
+
+Then:
 
 ```bash
 git clone https://github.com/VenKamikaze/summit.git
@@ -26,6 +35,8 @@ To use a PostgreSQL container instead of a local server, with docker or podman:
 ./run-ide.bash --container
 ```
 
+This needs no local server, only `psql`: skip the `initdb` and `systemctl` steps above.
+
 There is no login or access control yet: anyone who can reach the port can change every application. Do not expose it to a network.
 
 ### Settings
@@ -41,14 +52,18 @@ Set these in the environment for `run-ide.bash`, the database script and the tes
 
 ## Upgrading
 
-After updating the source, stop Summit and run:
+After updating the source, stop Summit, make a backup and upgrade the database:
 
 ```bash
+pg_dump -h localhost -U summit -f summit-backup.sql summit
 ./run-ide.bash --upgrade
 ```
 
-This applies the schema changes in date order and reloads the IDE. Your own applications are kept, but make a backup first (`pg_dump summit`).
-It is safe to repeat.
+This applies the schema changes that the database does not have yet and reloads the IDE. Your own applications are kept, and it is safe to
+repeat. Without `--upgrade`, `run-ide.bash` stops if the database is older than the source.
+
+An upgrade may replace the default templates (those with ids below 0), and your edits to them. To change one, copy it to a template with an id of your
+own and use that.
 
 The database can also be managed on its own with `src/main/resources/sql/postgres/create.bash`:
 
@@ -57,6 +72,7 @@ create.bash install          # new database; refuses to touch one that has table
 create.bash upgrade          # schema changes, then the IDE
 create.bash reload           # the IDE pages only
 create.bash install --drop   # start again from nothing; asks for confirmation
+create.bash status           # does the database need an install or an upgrade?
 create.bash --help
 ```
 

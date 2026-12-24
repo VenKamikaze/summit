@@ -11,8 +11,13 @@ Commands
             session tables, code tables, templates, the Summit IDE and demo data.
             Refuses to touch a database that already has tables, unless --drop is given.
   upgrade   bring an existing database up to date: apply the dated ddl-*-YYYYMMDD.sql
-            files in date order, then reload the IDE. Safe to repeat.
+            files it does not have yet, in date order, then reload the IDE. Safe to repeat.
+            Such a file may replace the default templates (ids below 0), and with them your
+            edits: put your own version of a template under an id of your own.
   reload    reload the IDE pages only (summitdev/summitdev-YYYYMMDD*.sql, in name order).
+  status    print one word about the database: missing (or not reachable as --user), empty,
+            incomplete (an install did not finish), foreign (not Summit's), behind (needs
+            upgrade) or current.
 
 Options
   -h, --host HOST       database server               (SUMMIT_DB_HOST, localhost)
@@ -23,7 +28,6 @@ Options
                                                       (SUMMIT_ADMIN_USER, postgres)
       --no-demo         install without the demo applications
                         (some of testing/verify needs the demo applications)
-      --if-missing      install: succeed without changes if Summit is installed already
       --drop            install: drop the database first. Asks you to type its name.
       --yes             do not ask
       --tablespace NAME create the database in this tablespace
@@ -54,14 +58,13 @@ DB_PASSWORD="${SUMMIT_DB_PASSWORD:-summit_dev}"
 ADMIN_USER="${SUMMIT_ADMIN_USER:-postgres}"
 DEMO=1
 DROP=0
-IF_MISSING=0
 ASSUME_YES=0
 TABLESPACE=""
 TABLESPACE_DIR=""
 
 need_value() { [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value"; }
 case "${1:-}" in
-  install|upgrade|reload) COMMAND="$1"; shift ;;
+  install|upgrade|reload|status) COMMAND="$1"; shift ;;
 esac
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -73,7 +76,6 @@ while [ $# -gt 0 ]; do
     --tablespace)     need_value "$@"; TABLESPACE="$2"; shift ;;
     --tablespace-dir) need_value "$@"; TABLESPACE_DIR="$2"; shift ;;
     --no-demo)        DEMO=0 ;;
-    --if-missing)     IF_MISSING=1 ;;
     --drop)           DROP=1 ;;
     --yes)            ASSUME_YES=1 ;;
     --help)           usage; exit 0 ;;
@@ -81,8 +83,10 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ "${COMMAND}" = install ] || [ $((DROP + IF_MISSING)) -eq 0 ] || die "--drop and --if-missing only go with install"
-[ $((DROP + IF_MISSING)) -lt 2 ] || die "--drop and --if-missing exclude each other"
+[ "${COMMAND}" = install ] || [ "${DROP}" -eq 0 ] || die "--drop only goes with install"
+# psql would read some other names as a connection string, and JDBC as part of its URL.
+[[ "${DB_NAME}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] \
+  || die "unusable database name '${DB_NAME}': use letters, digits, '_', '-' and '.' only"
 [ -z "${TABLESPACE_DIR}" ] || [ -n "${TABLESPACE}" ] || die "--tablespace-dir needs --tablespace"
 
 command -v psql > /dev/null || die "psql is not on your PATH. Install the PostgreSQL client (Arch: pacman -S postgresql)."
@@ -95,7 +99,7 @@ export PGCLIENTENCODING=UTF8 PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=wa
 # Never prompts: -w makes a missing or wrong password an error.
 app_psql() {
   PGPASSWORD="${DB_PASSWORD}" psql -X -w -q -v ON_ERROR_STOP=1 \
-    -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" "$@"
+    -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${CONNECT_TO:-${DB_NAME}}" "$@"
 }
 
 is_local() { [[ "${DB_HOST}" =~ ^(localhost|127\..*|::1|/.*)$ ]]; }
@@ -124,18 +128,44 @@ connect_admin() {
     fi
   fi
   admin_psql <<< "select 1" > /dev/null || die "no admin connection as ${ADMIN_USER} to ${DB_HOST}:${DB_PORT}.
-Is the server running? For a remote or containerised server set SUMMIT_ADMIN_PASSWORD."
+Is the server running? For a remote or containerised server set SUMMIT_ADMIN_PASSWORD.
+After installing PostgreSQL on Arch Linux it has to be initialised and started once:
+  sudo -iu postgres initdb --locale=C.UTF-8 --encoding=UTF8 -D /var/lib/postgres/data
+  sudo systemctl enable --now postgresql"
 }
 
 # --------------------------------------------------------------- loading ----
 
-# Runs one file as the application role, in one transaction. The files' own transaction
-# statements are blanked (keeping line numbers) as they would commit half a file.
+# SUMMIT_SQL_FILE lists the files a database has, with their checksums. It is created by this
+# script alone, before anything else in an install; the row INSTALLED is written last. So:
+#   tables but no SUMMIT_SQL_FILE           -> older than this mechanism; every delta is due
+#   SUMMIT_SQL_FILE without the INSTALLED row -> an install that did not finish
+INSTALLED="(installed)"
+RECORD_TABLE="create table if not exists summit_sql_file (name varchar(200) primary key, checksum varchar(64) not null, applied timestamptz not null);"
+
+checksum() { sha256sum < "$1" | cut -d' ' -f1; }
+
+record_sql() { # <name> <checksum>
+  echo "insert into summit_sql_file values ('$1', '$2', now()) on conflict (name) do update set checksum = excluded.checksum, applied = excluded.applied;"
+}
+
+# Runs one file as the application role, and records it, in one transaction. The files' own
+# transaction statements are blanked (keeping line numbers) as they would commit half a file.
 run_file() {
   echo "  $1"
-  sed -E 's/^[[:space:]]*(start[[:space:]]+transaction|begin|commit)[[:space:]]*;[[:space:]]*\r?$//I' "$1" \
-    | app_psql -1 -f - -o /dev/null \
+  { sed -E 's/^[[:space:]]*(start[[:space:]]+transaction|begin|commit)[[:space:]]*;[[:space:]]*\r?$//I' "$1"
+    printf "\n;\n"; record_sql "$1" "$(checksum "$1")"
+  } | app_psql -1 -f - -o /dev/null \
     || die "$1 failed and was rolled back (the line number above refers to this file); nothing after it ran."
+}
+
+# Prints those of the given files that the database does not have in their current version.
+missing_files() {
+  local recorded f
+  recorded="$(app_psql -tA -F ' ' -c "select name, checksum from summit_sql_file")" || return 1
+  for f in "$@"; do
+    grep -qxF "$f $(checksum "$f")" <<< "${recorded}" || echo "$f"
+  done
 }
 
 # Dated deltas by date, then name. New files are picked up by their name alone.
@@ -154,11 +184,49 @@ run_files() {
   for f in "$@"; do run_file "$f"; done
 }
 
-load_deltas() { echo "Applying schema and template changes"; run_files $(dated_deltas); }
+# Runs the first delta the database lacks and everything dated after it: later deltas may patch
+# what an earlier one replaces, so a changed or inserted file cannot run on its own.
+load_deltas() {
+  local missing f due=0
+  missing="$(missing_files $(dated_deltas))" || die "could not read which files ${DB_NAME} has"
+  if [ -z "${missing}" ]; then
+    echo "Schema and templates are up to date"
+    return
+  fi
+  echo "Applying schema and template changes"
+  for f in $(dated_deltas); do
+    [ "$f" = "${missing%%$'\n'*}" ] && due=1
+    [ "${due}" -eq 0 ] || run_file "$f"
+  done
+}
+
 load_ide() { echo "Loading the IDE"; run_files $(ide_files); }
 
-table_count() {
-  app_psql -tA -c "select count(*) from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema')"
+# One word, see --help. Needs a working app_psql.
+database_state() {
+  local found missing
+  # information_schema would hide tables that belong to somebody else.
+  found="$(app_psql -tA -c "select case
+      when not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where c.relkind in ('r', 'p', 'v', 'm', 'f') and n.nspname <> 'information_schema' and n.nspname !~ '^pg_') then 'empty'
+      when to_regclass('summit_sql_file') is not null then 'recorded'
+      when to_regclass('application_page') is null or to_regclass('template') is null then 'foreign'
+      else 'unrecorded' end")" || return 1
+  case "${found}" in
+    recorded)
+      if [ "$(app_psql -tA -c "select count(*) from summit_sql_file where name = '${INSTALLED}'")" != 1 ]; then found=incomplete
+      else
+        missing="$(missing_files $(dated_deltas) $(ide_files))" || return 1
+        found=current
+        [ -z "${missing}" ] || found=behind
+      fi ;;
+    unrecorded)
+      # Every finished install has the default page template; setup-backend.sql is the last file
+      # that the old create.bash and the instructions before it had in common.
+      if [ "$(app_psql -tA -c "select count(*) from template where id = -100")" = 1 ]; then found=behind
+      else found=incomplete; fi ;;
+  esac
+  echo "${found}"
 }
 
 # --------------------------------------------------------------- commands ---
@@ -180,6 +248,11 @@ drop_database() {
 
 create_role_and_database() {
   local clause=""
+  if [ "$(admin_psql <<< "select has_database_privilege(oid, 'postgres', 'connect') and rolcanlogin from pg_roles where rolname = :'role'")" = t ] \
+     && ! CONNECT_TO=postgres app_psql -c "select 1" -o /dev/null; then
+    die "role ${DB_USER} exists, but cannot log in with this password; nothing was changed.
+${PASSWORD_HINT}"
+  fi
   if [ "$(admin_psql <<< "select 1 from pg_roles where rolname = :'role'")" != 1 ]; then
     # \getenv would need psql 14; the password goes through stdin rather than the process list.
     admin_psql <<< "\\set password '$(sed "s/\\\\/\\\\\\\\/g; s/'/\\\\'/g" <<< "${DB_PASSWORD}")'
@@ -205,13 +278,17 @@ create role :\"role\" with login password :'password';" || die "could not create
   fi
 }
 
+PASSWORD_HINT="Set SUMMIT_DB_PASSWORD to its password, or change it as an admin: alter role ${DB_USER} password '...'"
+
 require_app_connection() {
   app_psql -c "select 1" -o /dev/null || die "cannot connect to ${DB_NAME} on ${DB_HOST}:${DB_PORT} as ${DB_USER}.
-If the role has another password, set SUMMIT_DB_PASSWORD, or change it as an admin: alter role ${DB_USER} password '...'"
+If the role has another password: ${PASSWORD_HINT}"
 }
 
+start_again() { echo "To start again from nothing, losing everything in this database: $0 install --drop"; }
+
 install() {
-  local tables
+  local state
   if [ "${DROP}" -eq 1 ]; then
     connect_admin
     drop_database
@@ -221,38 +298,62 @@ install() {
     create_role_and_database
   fi
   require_app_connection
-  if [ "${IF_MISSING}" -eq 1 ] && is_summit_database; then
-    echo "Already installed, left as it is (use the upgrade command after updating the source)"
-    exit 0
-  fi
-  tables="$(table_count)" || die "could not look at ${DB_NAME}"
-  [ "${tables}" -eq 0 ] || die "database ${DB_NAME} already has tables, nothing was changed.
+  state="$(database_state)" || die "could not look at ${DB_NAME}"
+  case "${state}" in
+    empty) ;;
+    incomplete) die "an earlier install into ${DB_NAME} did not finish; nothing was changed.
+$(start_again)" ;;
+    foreign) die "database ${DB_NAME} has tables, but not Summit's; nothing was changed. Use another database name." ;;
+    *) die "Summit is installed in ${DB_NAME} already; nothing was changed.
 To update it: $0 upgrade
-To start again from nothing, losing every application in it: $0 install --drop"
+$(start_again)" ;;
+  esac
 
   echo "Loading the schema into ${DB_NAME}"
+  app_psql -c "${RECORD_TABLE}" || die "could not create a table in ${DB_NAME}"
   run_files ddl.sql ddl-session-table-*.sql setup-codetables.sql setup-backend.sql
   load_ide
   if [ "${DEMO}" -eq 1 ]; then
     echo "Loading the demo applications"
     run_files test_dml.sql test_form_dml.sql
   fi
+  # The files above contain every delta.
+  { local f; for f in $(dated_deltas); do record_sql "$f" "$(checksum "$f")"; done; record_sql "${INSTALLED}" ""
+  } | app_psql -1 -f - || die "could not record the installation"
 }
 
-is_summit_database() {
-  [ "$(app_psql -tA -c "select to_regclass('application_page') is not null")" = t ]
-}
-
-require_summit_database() {
+require_installed() {
+  local state
   require_app_connection
-  is_summit_database \
-    || die "${DB_NAME} is not a Summit database; use: $0 install"
+  state="$(database_state)" || die "could not look at ${DB_NAME}"
+  case "${state}" in
+    empty|foreign) die "${DB_NAME} is not a Summit database; use: $0 install" ;;
+    incomplete) die "the install into ${DB_NAME} did not finish; nothing was changed.
+$(start_again)" ;;
+  esac
 }
+
+upgrade() {
+  require_installed
+  # In one transaction, or an interruption in between would look like an unfinished install.
+  { echo "${RECORD_TABLE}"; echo "insert into summit_sql_file values ('${INSTALLED}', '', now()) on conflict do nothing;"
+  } | app_psql -1 -f - || die "could not record the upgrade"
+  load_deltas
+  load_ide
+}
+
+reload() {
+  require_installed
+  [ "$(app_psql -tA -c "select to_regclass('summit_sql_file') is not null")" = t ] || die "this database is older than the source; use: $0 upgrade"
+  [ -z "$(missing_files $(dated_deltas))" ] || die "this database lacks schema changes that the IDE needs; use: $0 upgrade"
+  load_ide
+}
+
+if [ "${COMMAND}" = status ]; then
+  if app_psql -c "select 1" -o /dev/null 2> /dev/null; then database_state; else echo missing; fi
+  exit
+fi
 
 echo "Summit ${COMMAND}: database ${DB_NAME} on ${DB_HOST}:${DB_PORT} (SQL from ${SQL_DIR})"
-case "${COMMAND}" in
-  install) install ;;
-  upgrade) require_summit_database; load_deltas; load_ide ;;
-  reload)  require_summit_database; load_ide ;;
-esac
+"${COMMAND}"
 echo "Done: ${DB_NAME} is ready"

@@ -72,8 +72,16 @@ if [ "${CONTAINER}" -eq 1 ]; then
 The admin password is fixed when the container's volume is first created."
 fi
 
-"./${CREATE}" install --if-missing || exit 1
-if [ "${UPGRADE}" -eq 1 ]; then "./${CREATE}" upgrade || exit 1; fi
+state="$("./${CREATE}" status)" || exit 1
+case "${state}" in
+  current) ;;
+  behind)
+    # The new application does not work on an old schema: every page would fail.
+    [ "${UPGRADE}" -eq 1 ] || die "database ${SUMMIT_DB_NAME} is older than this source.
+Make a backup, then run: ./run-ide.bash --upgrade"
+    "./${CREATE}" upgrade || exit 1 ;;
+  *) "./${CREATE}" install || exit 1 ;; # explains itself if the database is not usable
+esac
 
 find_jar() { ls -t target/summit-sb-*.jar 2> /dev/null | head -1; }
 JAR="$(find_jar)"
@@ -89,8 +97,12 @@ export SPRING_DATASOURCE_USERNAME="${SUMMIT_DB_USER}" SPRING_DATASOURCE_PASSWORD
 IDE_URL="http://localhost:${PORT}/run/-20000/-21000"
 (
   while kill -0 $$ 2> /dev/null; do
-    if curl -sf -o /dev/null --max-time 5 "${IDE_URL}"; then
+    status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "${IDE_URL}")"
+    if [[ "${status}" == 2* ]]; then
       printf '\n  The Summit IDE is running: %s\n  Stop it with Ctrl-C.\n\n' "${IDE_URL}"
+      exit
+    elif [ "${status}" != 000 ]; then
+      printf '\n  Summit is running, but %s answers with HTTP status %s.\n  Open it, or see the log above, for the reason.\n\n' "${IDE_URL}" "${status}"
       exit
     fi
     sleep 1

@@ -38,6 +38,10 @@ java -jar target/summit-sb-*.jar     # run; expects postgres summit/summit_dev@l
 - Files are picked up by name, there is no list to maintain: deltas are `ddl-<topic>-YYYYMMDD.sql`
   (run in date order), IDE files `summitdev/summitdev-YYYYMMDD*.sql` (run in name order).
   Each file runs in one transaction; its own START TRANSACTION/COMMIT lines are ignored.
+- SUMMIT_SQL_FILE (made by create.bash only, not in ddl.sql) records the files a database has, with
+  checksums. `upgrade` runs the first delta that is new or changed and all later ones; `status` says
+  `behind` if a delta or IDE file is not recorded, and run-ide.bash then wants `--upgrade`. After
+  loading IDE files with psql by hand, `create.bash reload` records them.
 - A schema, code table or template change goes into the install file AND a re-runnable delta.
   Upgrading a fresh database must change nothing (t_120 compares dumps).
 - All summitdev SQL files are re-runnable (delete-their-own-rows-then-insert).
