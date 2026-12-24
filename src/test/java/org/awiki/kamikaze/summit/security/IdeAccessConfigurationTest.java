@@ -5,8 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
+
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.awiki.kamikaze.summit.config.IdeAccessProperties;
 import org.awiki.kamikaze.summit.config.SummitGlobalsConfig;
 import org.awiki.kamikaze.summit.config.WebSecurityConfig;
@@ -18,13 +22,17 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
+import org.springframework.boot.diagnostics.FailureAnalysis;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 
 /** What the summit.ide.* properties accept, and what follows from them. */
 class IdeAccessConfigurationTest
 {
-    private static final String BCRYPT_OF_SECRET = new WebSecurityConfig().passwordEncoder().encode("secret");
+    private static final String BCRYPT_OF_SECRET = new WebSecurityConfig().passwordEncoder().encode("a long secret");
 
     @EnableConfigurationProperties(IdeAccessProperties.class)
     static class Configuration
@@ -38,6 +46,11 @@ class IdeAccessConfigurationTest
         InMemoryUserDetailsManager users(final IdeAccess access, final IdeAccessProperties properties) {
             final WebSecurityConfig config = new WebSecurityConfig();
             return config.userDetailsService(config.passwordEncoder(), access, properties);
+        }
+
+        @Bean
+        static IdeConfigurationCheck check(final ConfigurableEnvironment environment) {
+            return new IdeConfigurationCheck(environment);
         }
     }
 
@@ -65,18 +78,22 @@ class IdeAccessConfigurationTest
     @ParameterizedTest
     @CsvSource({ "open,OPEN", "Login,LOGIN", "DISABLED,DISABLED" })
     void knownModes(final String value, final IdeAccess.Mode mode) {
-        CONTEXT.withPropertyValues("summit.ide.access=" + value, "summit.ide.password=x")
+        CONTEXT.withPropertyValues("summit.ide.access=" + value, "summit.ide.password=a long secret")
                 .run(context -> assertEquals(mode, context.getBean(IdeAccess.class).getMode()));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "summit.ide.access=closed", "summit.ide.access=", "summit.ide.access=true", "summit.ide.acces=login" })
+    @ValueSource(strings = { "summit.ide.access=closed", "summit.ide.access=", "summit.ide.access=true",
+            "summit.ide.acces=login", "summit.ide-access=login", "summit.ide.Access=login", "summit.ide.user-name=x", "SUMMIT_IDE_ACCESS=login",
+            "summit.ide=login", "spring.mvc.servlet.path=/app" })
     void mistakesDoNotLeaveTheIdeOpen(final String property) {
         CONTEXT.withPropertyValues(property).run(context -> assertNotNull(context.getStartupFailure()));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "summit.ide.username=dev", "summit.ide.password=", "summit.ide.password={bcrypt}secret", "summit.ide.password={nonsense}secret" })
+    @ValueSource(strings = { "summit.ide.username=dev", "summit.ide.password=", "summit.ide.password={bcrypt}secret", "summit.ide.password={nonsense}secret",
+            "summit.ide.password=y2", "summit.ide.password=11 secret c", "summit.ide.password={noop}secret", "summit.ide.pasword=a long secret",
+            "summit.ide.password=y2/secretsecretsecret.secret", "summit.ide.password={bcrypt}y2/secretsecretsecret" })
     void loginNeedsAUsablePassword(final String property) {
         CONTEXT.withPropertyValues("summit.ide.access=login", property).run(context -> {
             assertNotNull(context.getStartupFailure());
@@ -84,17 +101,42 @@ class IdeAccessConfigurationTest
                 assertFalse(e.getMessage().contains("secret"), e.getMessage());
             }
         });
-        CONTEXT.withPropertyValues("summit.ide.access=login", "summit.ide.password=x", "summit.ide.username=")
+        CONTEXT.withPropertyValues("summit.ide.access=login", "summit.ide.password=a long secret", "summit.ide.username=")
                 .run(context -> assertNotNull(context.getStartupFailure()));
+    }
+
+    /** Spring Boot ignores a misspelled environment variable. */
+    @ParameterizedTest
+    @CsvSource({ "SUMMIT_IDE_ACCESS,true", "SUMMIT_IDE_ACESS,false", "SUMMIT_IDEACCESS,false", "SUMMIT_IDE__ACCESS,false", "summit_ide_access,false",
+            "summit.ide.access,false", "SUMMIT_IDE_PASWORD,false", "SUMMIT_HOMEPATH,true", "SUMMIT_ID,true" })
+    void environmentVariablesMustBeSpelledRight(final String name, final boolean accepted) {
+        final StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new SystemEnvironmentPropertySource("test-systemEnvironment", Map.of(name, "disabled value")));
+        final IdeConfigurationCheck check = new IdeConfigurationCheck(environment);
+        if(accepted) {
+            check.postProcessBeanFactory(null);
+            return;
+        }
+        final IdeConfigurationException e = assertThrows(IdeConfigurationException.class, () -> check.postProcessBeanFactory(null));
+        assertTrue(e.getMessage().contains(name));
+        final FailureAnalysis analysis = new IdeConfigurationException.Analyzer().analyze(e);
+        assertFalse((analysis.getDescription() + analysis.getAction()).contains("disabled value"));
+    }
+
+    @ParameterizedTest // as bash leaves them: "$2y$12$..." without single quotes
+    @ValueSource(strings = { "y2", "y0", "a2/Wt.abcdefghijklmnopqrstuvwxyz", "y2bcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0" })
+    void theRemainsOfAnUnquotedHashAreExplained(final String password) {
+        CONTEXT.withPropertyValues("summit.ide.access=login", "summit.ide.password=" + password).run(context ->
+            assertTrue(ExceptionUtils.getRootCauseMessage(context.getStartupFailure()).contains("single quotes")));
     }
 
     @Test
     void passwordsArePlainOrEncoded() {
-        assertTrue(canLogIn("secret", "secret"));
-        assertFalse(canLogIn("secret", "Secret"));
-        assertTrue(canLogIn(BCRYPT_OF_SECRET, "secret"));
+        assertTrue(canLogIn("a long secret", "a long secret"));
+        assertFalse(canLogIn("a long secret", "A long secret"));
+        assertTrue(canLogIn(BCRYPT_OF_SECRET, "a long secret"));
         assertFalse(canLogIn(BCRYPT_OF_SECRET, BCRYPT_OF_SECRET));
-        assertTrue(canLogIn(BCRYPT_OF_SECRET.substring("{bcrypt}".length()), "secret"));
+        assertTrue(canLogIn(BCRYPT_OF_SECRET.substring("{bcrypt}".length()), "a long secret"));
     }
 
     @Test
@@ -109,7 +151,7 @@ class IdeAccessConfigurationTest
 
     @Test
     void credentialsMeanNothingUnlessThereIsALogin() {
-        CONTEXT.withPropertyValues("summit.ide.access=disabled", "summit.ide.password=x")
+        CONTEXT.withPropertyValues("summit.ide.access=disabled", "summit.ide.password=a long secret")
                 .run(context -> assertFalse(context.getBean(InMemoryUserDetailsManager.class).userExists("developer")));
     }
 

@@ -4,11 +4,13 @@ import java.util.regex.Pattern;
 
 import org.awiki.kamikaze.summit.security.IdeAccess;
 import org.awiki.kamikaze.summit.security.IdeAccessDenied;
+import org.awiki.kamikaze.summit.security.IdeConfigurationCheck;
+import org.awiki.kamikaze.summit.security.IdeConfigurationException;
 import org.awiki.kamikaze.summit.security.IdeRequestMatcher;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.context.properties.source.InvalidConfigurationPropertyValueException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.userdetails.User;
@@ -36,6 +38,15 @@ public class WebSecurityConfig {
   private static final Pattern ENCODED = Pattern.compile("\\{[^{}]+\\}.*", Pattern.DOTALL);
   private static final Pattern BCRYPT = Pattern.compile("\\$2[aby]?\\$\\d\\d\\$[./0-9A-Za-z]{53}");
 
+  /** What is left of a bcrypt hash after a shell expanded $2, $1 and the name after the last $ in it. */
+  private static final Pattern EXPANDED_BCRYPT = Pattern.compile("[aby]\\d([./][./0-9A-Za-z]{0,52}|[./0-9A-Za-z]{52})?");
+  private static final int MINIMUM_PASSWORD_LENGTH = 12;
+
+  @Bean
+  static IdeConfigurationCheck ideConfigurationCheck(final ConfigurableEnvironment environment) {
+    return new IdeConfigurationCheck(environment);
+  }
+
   /** The developer, if there is a login. Defined in any case, or Spring Boot adds a user of its own. */
   @Bean
   public InMemoryUserDetailsManager userDetailsService(final PasswordEncoder passwordEncoder, final IdeAccess access, final IdeAccessProperties properties) {
@@ -52,6 +63,8 @@ public class WebSecurityConfig {
       return "{bcrypt}" + password;
     }
     if(!ENCODED.matcher(password).matches()) {
+      requireUnexpanded(password);
+      requireLength(password);
       return passwordEncoder.encode(password);
     }
     boolean usable = !password.startsWith("{bcrypt}") || BCRYPT.matcher(password.substring("{bcrypt}".length())).matches();
@@ -62,10 +75,26 @@ public class WebSecurityConfig {
       usable = false;
     }
     if(!usable) {
-      throw new InvalidConfigurationPropertyValueException("summit.ide.password", "(hidden)",
-          "It starts with {...}, but is not a password encoded as {bcrypt} or another encoding known to Spring Security.");
+      throw new IdeConfigurationException("summit.ide.password starts with {...}, but is not a password encoded as {bcrypt} or another"
+          + " encoding known to Spring Security. If it is right in your shell script, check that it is in single quotes there.");
+    }
+    if(password.startsWith("{noop}")) {
+      requireLength(password.substring("{noop}".length()));
     }
     return password;
+  }
+
+  private static void requireUnexpanded(final String password) {
+    if(EXPANDED_BCRYPT.matcher(password).matches()) {
+      throw new IdeConfigurationException("summit.ide.password looks like the remains of a bcrypt hash that was not in single quotes,"
+          + " so that the shell replaced the parts that start with $.");
+    }
+  }
+
+  private static void requireLength(final String password) {
+    if(password.length() < MINIMUM_PASSWORD_LENGTH) {
+      throw new IdeConfigurationException("summit.ide.password must have at least " + MINIMUM_PASSWORD_LENGTH + " characters.");
+    }
   }
 
   @Bean

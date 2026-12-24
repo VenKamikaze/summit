@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
@@ -19,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -40,7 +42,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import jakarta.servlet.http.Cookie;
 
 /** summit.ide.access=login: which routes need a login, and the login itself, with sessions in the database. */
-@SpringBootTest(properties = { "summit.ide.access=login", "summit.ide.username=dev", "summit.ide.password=s3cret" })
+@SpringBootTest(properties = { "summit.ide.access=login", "summit.ide.username=dev", "summit.ide.password=correct-horse" })
 @AutoConfigureMockMvc
 @Transactional
 class IdeLoginTest
@@ -66,7 +68,7 @@ class IdeLoginTest
 
     /** The session cookie after logging in, continuing the given session if there is one. */
     private Cookie logIn(final Cookie session) throws Exception {
-        final MockHttpServletRequestBuilder request = submit("/login").param("username", "dev").param("password", "s3cret");
+        final MockHttpServletRequestBuilder request = submit("/login").param("username", "dev").param("password", "correct-horse");
         final MockHttpServletResponse response = mvc.perform(session == null ? request : request.cookie(session, CSRF))
                 .andExpect(status().isFound()).andReturn().getResponse();
         assertNotNull(response.getCookie("SESSION"));
@@ -116,6 +118,25 @@ class IdeLoginTest
         mvc.perform(post(URI.create(url)).cookie(CSRF).param("_csrf", CSRF.getValue())).andExpect(status().isUnauthorized());
     }
 
+    /** Whatever pages the IDE has by now, the wizard's included. */
+    @Test
+    void everyPageAndRegionOfTheIdeIsProtected() throws Exception {
+        final List<Long> pages = jdbc.queryForList("select page_id from application_page where application_id = -20000", Long.class);
+        assertTrue(pages.size() >= 9, pages.toString());
+        for(final Long page : pages) {
+            for(final String application : List.of("-20000", "-30050")) {
+                mvc.perform(get("/run/" + application + "/" + page)).andExpect(redirectedUrl("/login"));
+                mvc.perform(submit("/run/" + application + "/" + page)).andExpect(status().isUnauthorized());
+                mvc.perform(get("/api/filter/json/" + application + "/" + page)).andExpect(status().isUnauthorized());
+                mvc.perform(get("/api/filter/" + application + "/" + page + "/id")).andExpect(status().isUnauthorized());
+            }
+        }
+        for(final Long region : jdbc.queryForList("select region_id from page_region join application_page using (page_id)"
+                + " where application_id = -20000", Long.class)) {
+            mvc.perform(get("/api/filter/json/" + region)).andExpect(status().isUnauthorized());
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "/run/-20000;x=1/-21000", "/run/-20000/-21000;x", "/run//-20000/-21000", "/run/x/../-20000/-21000", "/run/-20000%2F-21000",
             "/api/filter/json;x/-21000", "/run/-20000/-21000%3B" })
@@ -150,7 +171,7 @@ class IdeLoginTest
     void submitsNeedACsrfToken() throws Exception {
         mvc.perform(post("/run/-20000/-21100")).andExpect(status().isForbidden());
         mvc.perform(post("/run/-30050/-30050")).andExpect(status().isForbidden());
-        mvc.perform(post("/login").param("username", "dev").param("password", "s3cret")).andExpect(status().isForbidden());
+        mvc.perform(post("/login").param("username", "dev").param("password", "correct-horse")).andExpect(status().isForbidden());
         mvc.perform(post("/logout")).andExpect(status().isForbidden());
     }
 
@@ -162,7 +183,7 @@ class IdeLoginTest
         mvc.perform(get("/api/filter/json/-21000").cookie(before)).andExpect(status().isUnauthorized()); // not where to continue to
 
         final MockHttpServletResponse response = mvc.perform(submit("/login").cookie(before, CSRF)
-                .param("username", "dev").param("password", "s3cret").param("continue", "https://example.com/")
+                .param("username", "dev").param("password", "correct-horse").param("continue", "https://example.com/")
                 .param("redirect", "https://example.com/")).andReturn().getResponse();
 
         assertEquals("http://localhost/run/-20000/-21100?pageParams=id:0", response.getRedirectedUrl());
@@ -179,13 +200,13 @@ class IdeLoginTest
 
     @Test
     void loginWithoutARequestedPageLeadsToTheIde() throws Exception {
-        mvc.perform(submit("/login").param("username", "dev").param("password", "s3cret")).andExpect(redirectedUrl("/run/-20000/-21000"));
+        mvc.perform(submit("/login").param("username", "dev").param("password", "correct-horse")).andExpect(redirectedUrl("/run/-20000/-21000"));
     }
 
     @Test
     void failedLoginDoesNotTellWhatWasWrong() throws Exception {
         mvc.perform(submit("/login").param("username", "dev").param("password", "no")).andExpect(redirectedUrl("/login?error"));
-        mvc.perform(submit("/login").param("username", "nobody").param("password", "s3cret")).andExpect(redirectedUrl("/login?error"));
+        mvc.perform(submit("/login").param("username", "nobody").param("password", "correct-horse")).andExpect(redirectedUrl("/login?error"));
         mvc.perform(submit("/login").param("username", "admin").param("password", "password")).andExpect(redirectedUrl("/login?error"));
         mvc.perform(get("/login?error")).andExpect(status().isOk()).andExpect(content().string(containsString("The username or password is wrong.")));
         mvc.perform(get("/login")).andExpect(content().string(not(containsString("wrong"))));

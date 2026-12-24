@@ -30,8 +30,15 @@ echo "Login mode needs a password"
 timeout 60 java -Xmx400m -jar "${JAR}" --server.port=0 --server.address=127.0.0.1 > "${LOG}" 2>&1
 assert_eq "the server does not start without one" "1" "$?"
 RESPONSE_BODY="$(cat "${LOG}")"
-assert_contains "it says which property is missing" "summit.ide.password"
-assert_contains "it says why" "It is required when summit.ide.access is login."
+assert_contains "it says which property is missing" "summit.ide.password is required"
+assert_contains "it says why" "when summit.ide.access is login."
+
+echo "Misspelled settings do not leave the IDE open"
+SUMMIT_IDE_ACESS=disabled timeout 60 java -Xmx400m -jar "${JAR}" --server.port=0 --server.address=127.0.0.1 --summit.ide.pasword=zz-not-shown > "${LOG}" 2>&1
+assert_eq "the server does not start" "1" "$?"
+RESPONSE_BODY="$(cat "${LOG}")"
+assert_contains "it names them" "Unknown setting: SUMMIT_IDE_ACESS, summit.ide.pasword."
+assert_not_contains "it does not show their values" "zz-not-shown"
 
 echo "Log in"
 SUMMIT_IDE_PASSWORD="${IDE_PASSWORD}" java -Xmx400m -jar "${JAR}" --server.port=0 --server.address=127.0.0.1 > "${LOG}" 2>&1 &
@@ -48,6 +55,9 @@ if [ -z "${PORT}" ]; then
   exit
 fi
 SUMMIT_URL="http://localhost:${PORT}"
+sleep 1 # the port is open just before the last start-up messages
+RESPONSE_BODY="$(cat "${LOG}")"
+assert_contains "the log says who may use the IDE, also on 127.0.0.1" "Access to the Summit IDE: login"
 
 http_get "/run/-20000/-21100?pageParams=id:0"
 assert_eq "an IDE page redirects" "302" "${RESPONSE_CODE}"

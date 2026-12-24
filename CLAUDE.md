@@ -221,11 +221,14 @@ Applications have no login of their own: every page and report of an application
 `summit.ide.access` (`IdeAccess`, `WebSecurityConfig`) decides who may use the IDE, i.e. see and change metadata and
 run any SQL as the database user:
 - `open` (default, for local development): anyone. Logs a WARN unless `server.address` is a loopback address.
-- `login`: needs `summit.ide.username` (default `developer`) and `summit.ide.password` (plain or `{bcrypt}...`, no
-  default). One shared login. Changing the credentials ends existing logins, a restart does not (sessions are in the
+- `login`: needs `summit.ide.username` (default `developer`) and `summit.ide.password` (`{bcrypt}...` or plain with at
+  least 12 characters, no default). One shared login. Changing the credentials ends existing logins, a restart does not (sessions are in the
   database). `server.servlet.session.timeout` (default 30 minutes without a request) sets when it expires.
 - `disabled`: the IDE is answered with 404.
-- Any other value, or an unknown `summit.ide.*` property, stops the start-up.
+- Any other value stops the start-up, and so does any setting that looks like `summit.ide` but has another name
+  (`IdeConfigurationCheck`; Spring Boot ignores misspelled environment variables). Throw `IdeConfigurationException` for
+  such errors: Spring Boot's own exceptions print the value, which may be the password.
+- `spring.mvc.servlet.path` is not supported.
 
 `IdeRequestMatcher` decides what belongs to the IDE by looking at the page or region that is served: the pages of
 applications -20000, -10000 and -1, also when requested through another application; pages and report data with a region

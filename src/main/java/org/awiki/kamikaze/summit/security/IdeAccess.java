@@ -6,6 +6,7 @@ import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import javax.crypto.SecretKeyFactory;
@@ -18,7 +19,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.web.ServerProperties;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.boot.context.properties.source.InvalidConfigurationPropertyValueException;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.core.Authentication;
@@ -76,13 +76,12 @@ public class IdeAccess
 
   private static Mode parseMode(final String value) {
     return Arrays.stream(Mode.values()).filter(m -> m.name().equalsIgnoreCase(value.trim())).findFirst()
-        .orElseThrow(() -> new InvalidConfigurationPropertyValueException("summit.ide.access", value,
-            "It must be one of open, login and disabled."));
+        .orElseThrow(() -> new IdeConfigurationException("summit.ide.access must be one of open, login and disabled."));
   }
 
   private static void requireValue(final String property, final String value) {
     if(StringUtils.isBlank(value)) {
-      throw new InvalidConfigurationPropertyValueException(property, value, "It is required when summit.ide.access is login.");
+      throw new IdeConfigurationException(property + " is required when summit.ide.access is login.");
     }
   }
 
@@ -140,6 +139,7 @@ public class IdeAccess
   @EventListener
   void logMode(final ApplicationReadyEvent event) {
     final InetAddress address = event.getApplicationContext().getBean(ServerProperties.class).getAddress();
+    log.info("Access to the Summit IDE: {}", mode.name().toLowerCase(Locale.ROOT));
     if(mode == Mode.OPEN && (address == null || !address.isLoopbackAddress())) {
       log.warn("The Summit IDE is open to everyone who can reach this server, including the use of any SQL as the database user."
           + " Set summit.ide.access to login or disabled, or server.address to 127.0.0.1 (see README.md).");
