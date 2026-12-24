@@ -20,6 +20,7 @@ import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.awiki.kamikaze.summit.domain.Application;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
+import org.awiki.kamikaze.summit.security.IdeAccess;
 import org.awiki.kamikaze.summit.service.formatter.FormatEnums;
 import org.awiki.kamikaze.summit.util.component.VariableManager;
 import org.slf4j.Logger;
@@ -63,6 +64,7 @@ public class NavigationServiceImpl implements NavigationService
 
   private NamedParameterJdbcTemplate jdbc;
   private VariableManager summitGlobalsVariableManager;
+  private IdeAccess ideAccess;
 
   @Autowired
   public void setNamedParameterJdbcTemplate(NamedParameterJdbcTemplate jdbc) {
@@ -73,6 +75,11 @@ public class NavigationServiceImpl implements NavigationService
   @Qualifier("summit-base")
   public void setVariableManager(VariableManager variableManager) {
     this.summitGlobalsVariableManager = variableManager;
+  }
+
+  @Autowired
+  public void setIdeAccess(IdeAccess ideAccess) {
+    this.ideAccess = ideAccess;
   }
 
   /** An item in the navigation or breadcrumb. The url is null for an item that is only a heading. */
@@ -101,7 +108,8 @@ public class NavigationServiceImpl implements NavigationService
     result.put(FormatEnums.REPLACEMENT_APPLICATION_NAME_VARIABLE.toString(),
             escapeDataForTemplate(Objects.toString(application.getName(), StringUtils.EMPTY)));
     result.put(FormatEnums.REPLACEMENT_APPLICATION_HOME_VARIABLE.toString(), escapeDataForTemplate(findFirstUrl(entries)));
-    result.put(FormatEnums.REPLACEMENT_NAVIGATION_VARIABLE.toString(), formatNavigation(entries, page.getId(), trail));
+    result.put(FormatEnums.REPLACEMENT_NAVIGATION_VARIABLE.toString(), formatNavigation(entries, page.getId(), trail)
+            + (application.getId() == IdeAccess.IDE_APPLICATION_ID && ideAccess.isLoggedIn() ? formatLogout() : StringUtils.EMPTY));
     result.put(FormatEnums.REPLACEMENT_BREADCRUMB_VARIABLE.toString(), formatBreadcrumb(trail));
     return result;
   }
@@ -171,6 +179,13 @@ public class NavigationServiceImpl implements NavigationService
       }
     }
     return StringUtils.EMPTY;
+  }
+
+  /** The formatter fills in the CSRF token, as it does in form templates. */
+  private String formatLogout()
+  {
+    return "<form class=\"summit-logout\" action=\"" + escapeDataForTemplate(contextPath()) + "/logout\" method=\"post\">"
+        + "<input type=\"hidden\" name=\"_csrf\" value=\"##__CSRF__##\" /><button type=\"submit\">Log out</button></form>";
   }
 
   static String formatNavigation(final List<Entry> entries, final Long currentPageId, final List<Entry> trail)

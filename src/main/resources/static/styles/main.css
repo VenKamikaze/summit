@@ -118,6 +118,34 @@ a:hover {
   font-weight: 700;
 }
 
+.summit-logout {
+  display: flex;
+  margin: 0 0 0 auto;
+}
+
+.summit-logout button {
+  padding: 0.75rem 1rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.summit-logout button:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.summit-logout button:focus-visible {
+  outline-offset: -4px;
+}
+
+/* The login pages, templates/login*.mustache */
+.summit-login .main-content {
+  max-width: 44rem;
+}
+
 /* ------------------------------------------------------------ page body -- */
 
 .main-content {
@@ -352,6 +380,14 @@ button:disabled {
     height: auto;
   }
 
+  .summit-side-nav .summit-logout {
+    margin-left: 0;
+  }
+
+  .summit-side-nav .summit-logout button {
+    padding-inline: 1.25rem;
+  }
+
   .summit-side-nav .main-content {
     width: 100%;
     margin-inline: 0;
@@ -395,6 +431,14 @@ button:disabled {
 
   .summit-nav {
     margin-left: -0.75rem;
+  }
+
+  .summit-logout {
+    margin-left: -0.75rem;
+  }
+
+  .summit-logout button {
+    padding: 0.6rem 0.75rem;
   }
 
   .summit-nav li > ul {
