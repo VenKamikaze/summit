@@ -592,7 +592,8 @@ declare
   v_first int;
   v_rows int;
   v_old summit_ide_draft;
-  v_evidence record;
+  v_for_names int := 0;
+  v_for_data int := 0;
   v_notes text;
   v_lines text := '';
   v_name text;
@@ -643,14 +644,14 @@ begin
     -- Text above numbers or dates is a name. A number, date or yes/no is data, but a year can be the
     -- name of a column that has other numbers. Anything else says nothing, and then names are likelier.
     select count(*) filter (where x.is_text and x.rest_type not in ('text', 'long text') or x.is_year and not x.rest_years) as for_names,
-           count(*) filter (where not x.is_text and not (x.is_year and not x.rest_years)) as for_data into v_evidence
+           count(*) filter (where not x.is_text and not (x.is_year and not x.rest_years)) as for_data into v_for_names, v_for_data
       from (select n.v !~* '^([+-]?[\d.,]+%?|\d+[-/.]\d+[-/.]\d+.*|yes|no|true|false)$' as is_text, n.v ~ '^(19|20)\d\d$' as is_year,
                    summit_ide_guess_type(v_draft, n.i, v_first + 1) as rest_type,
                    (select bool_and(summit_ide_cell(r.cells[n.i]) ~ '^(19|20)\d\d$') from summit_ide_draft_row r where r.draft_id = v_draft and r.row_num > v_first) as rest_years
               from (select i, summit_ide_cell(v_names[i]) as v from generate_series(1, v_name_count) i) n where n.v is not null) x;
   end if;
   if p_first_row = 'names' or (p_first_row = 'detect' and v_rows > 1
-      and (v_evidence.for_data = 0 or v_evidence.for_names >= v_evidence.for_data)) then
+      and (v_for_data = 0 or v_for_names >= v_for_data)) then
     if v_rows = 1 then
       raise exception 'There is only one row. Paste the rows below the names as well, or choose that the first row is data.';
     end if;

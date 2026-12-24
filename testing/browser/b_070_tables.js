@@ -41,7 +41,7 @@ run('Creating tables in the browser', {
     },
     'pasted data is corrected without starting over': async (t) => {
       const page = await t.open(FROM_DATA);
-      await page.locator('[name=table_name]').fill('ZZ Browser Sheet');
+      await page.locator('[name=table_name]').fill('ZZ Browser Correction');
       await page.locator('[name=data]').fill('2024,x\n2025,y');
       await t.submit(page, 'Continue');
       await page.locator('.summit-warning', { hasText: 'The first row looks like data' }).waitFor();

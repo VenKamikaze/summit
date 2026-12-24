@@ -204,6 +204,10 @@ assert_sql "the report joins an application's own navigation" "20|Unordered" \
 sql "insert into zz_wiz_no_order values ('{}', '(1,2)', 'n')" > /dev/null
 http_get_region_json "$(region_of "${REPORT_ID}")"
 assert_json "types without an order do not break the report" '[.body[0].cells[].value] | join("|")' "{}|(1,2)|n"
+sql "comment on column zz_wiz_no_order.name is 'Label: Customer''s \"best\" name'" > /dev/null
+generate_pages "${APP_ID}" zz_wiz_no_order report "Unordered 2"
+http_get_region_json "$(region_of "${REPORT_ID}")"
+assert_json "an apostrophe in a label becomes a typographic one in the heading" '.header.cells[-1].value' "Customer’s best name"
 generate_pages "${APP_ID}" zz_wiz_long report
 sql "insert into zz_wiz_long values (1, 2, 3, 4)" > /dev/null
 http_get_region_json "$(region_of "${REPORT_ID}")"

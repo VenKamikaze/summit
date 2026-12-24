@@ -81,6 +81,10 @@ assert_contains "and it says so" '2 rows with 2 cells each, separated by commas;
 data_form "" "ZZ Tab Data" $'x\ny' data
 assert_eq "the first row can be declared data" $'"Column 1" text' "$(draft_columns)"
 assert_sql "so both rows are" "2" "select count(*) from summit_ide_draft_row where draft_id = '${DRAFT}'"
+for i in 1 2 3 4 5 6 7 8; do # on every connection, and with cached plans
+  data_form "" "ZZ Tab Data" $'x\ny' data
+  [ -n "${DRAFT}" ] || _fail "read as declared, time ${i}"
+done
 data_form "" "ZZ Tab Data" $'Name,,name,id,ctid,名前,\na,b,c,d,e,f,\n' names
 assert_eq "missing, repeated and impossible names are replaced" \
   $'Name text\n"Column 2" text\n"name 2" text\n"Original id" text\n"Original ctid" text\n"Column 6 名前" text' "$(draft_columns)"
