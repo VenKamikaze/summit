@@ -9,7 +9,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
 
-@Mapper(componentModel = "springlazy", uses = {RegionMapper.class, FieldMapper.class, PageProcessingSourceMapper.class, SourceMetadataMapper.class},
+@Mapper(componentModel = "springlazy", uses = {RegionMapper.class, FieldMapper.class, PageProcessingSourceMapper.class},
    injectionStrategy = InjectionStrategy.SETTER)
 public interface SourceMapper 
 {
@@ -17,15 +17,15 @@ public interface SourceMapper
   @Mapping(target = "regions", ignore = true)
   @Mapping(target = "fields", ignore = true)
   @Mapping(target = "pageProcessingSource", ignore = true)
+  @Mapping(target = "sourceMetadata", ignore = true)
   SourceDto map(Source src, @Context CycleAvoidingMappingContext context);
-  @Mapping(target = "conditional", ignore = true) // FIXME? This isn't on the DTO?
   Source map(SourceDto dto, @Context CycleAvoidingMappingContext context);
   
   // These lead to everything else that uses this source, on any page.
   @Mapping(target = "regions", ignore = true)
   @Mapping(target = "fields", ignore = true)
   @Mapping(target = "pageProcessingSource", ignore = true)
+  @Mapping(target = "sourceMetadata", ignore = true)
   void updateDto(Source src, @MappingTarget SourceDto dto, @Context CycleAvoidingMappingContext context);
-  @Mapping(target = "conditional", ignore = true) // 
   void updateDomain(SourceDto dto, @MappingTarget Source src, @Context CycleAvoidingMappingContext context);
 }

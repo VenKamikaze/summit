@@ -98,6 +98,12 @@ report row-link -50.
   formatters build the HTML. Page parameters arrive as `?pageParams=key:value,key2:v2`
   **and** (since 2026-07-02) as plain query parameters (pageParams wins on
   duplicates) — the latter so post-submit redirects render.
+- A request holds ONE connection at a time (`spring.jpa.open-in-view=false`), otherwise as many requests as the
+  pool has connections block each other. So metadata is loaded and mapped in a short read-only transaction
+  (`loadPage`), and there is no lazy loading after it. Region/field SQL runs outside any transaction, as Postgres
+  refuses everything after the first failure in one. Only POST1 processings + branches share a transaction.
+- Rendering a report region runs its source without rows (`buildColumnsQuery`), which shows mistakes in it; the
+  rows come from the filter API. That also asks for the columns first, every time: a table can change.
 - Report regions render their table CLIENT-side: the page embeds JS that calls
   `GET/POST /api/filter/json/{regionId}` (`PageRestController`) and mustache-renders
   the JSON into `#mustacheReportRegion-<regionId>`. Search, sort and pages are a query
@@ -151,7 +157,7 @@ table or reference column there**, or copies and exports miss it (`t_140` checks
 export plus an import, so both have the same coverage. Every delete in the IDE goes through
 `summit_ide_run_delete`: a page, region or field that is used in several places is only taken out of the one
 it was opened from, so links to these forms pass `applicationId`, `pageId` or `regionId`. Tables that are not exported on purpose
-(codes, sessions, `summit_sql_file`) are listed in `t_140`.
+(codes, sessions, `summit_sql_file`, drafts of tables) are listed in `t_140`.
 
 ## Processor / formatter dispatch
 
@@ -369,3 +375,10 @@ checking` skips the check. A SOURCE, CONDITIONAL or LABEL that others use too is
 The IDE forms must write only what was edited: an unedited Update leaves every metadata row as it is, with
 its id (t_133 submits all forms of all applications). So a dropdown always lists the current value too, and
 save functions compare with what the form showed (`summit_ide_same`).
+
+**2026-12-24**: creating tables (`summitdev-20261224-ide-p11-tables.sql`, block -31000..-31399): list
+(-31200), one table and adding a column (-31300), create from a description (-31000) or from spreadsheet
+data (-31100); all lead to the wizard. `summit_ide_parse_columns` reads the column format into a fixed set of
+types; nothing typed reaches SQL without `quote_ident`/`quote_literal`. A draft is kept in `summit_ide_draft`
+and `summit_ide_draft_row` (created by that file) between review and creation, and only the reviewed
+statement is run. There is deliberately no way to drop a table. Verified by t_180-t_182 and b_070.

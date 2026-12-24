@@ -71,6 +71,7 @@ class ErrorDescriberTest {
 
         assertEquals("null value. Detail: Failing row contains (1, {bcrypt}***, Y).", describer(true).describe(e, "summary").message());
         assertFalse(describer(true).describeFailedSubmit(e).contains(hash));
+        assertEquals("Not {bcrypt}***.", describer(false).describeFailedSubmit(new UncategorizedSQLException("call", "select f()", new SQLException("ERROR: Not {bcrypt}" + hash + ".", "P0001"))));
     }
 
     @Test
@@ -82,5 +83,13 @@ class ErrorDescriberTest {
         assertEquals("Pick a table first.", describer(true).describeFailedSubmit(e));
         assertTrue(describer(true).isRaisedByAuthor(e));
         assertFalse(describer(true).isRaisedByAuthor(new IllegalStateException("broken")));
+    }
+
+    @Test
+    void raisedMessageKeepsItsLines() {
+        final Exception e = new UncategorizedSQLException("PreparedStatementCallback", "select f()",
+                new SQLException("ERROR: Line 1: no type.\nLine 3: no name.\n  Where: PL/pgSQL function f() line 3 at RAISE", "P0001"));
+
+        assertEquals("Line 1: no type.\nLine 3: no name.", describer(false).describeFailedSubmit(e));
     }
 }

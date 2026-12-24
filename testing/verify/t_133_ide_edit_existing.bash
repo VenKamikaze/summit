@@ -7,6 +7,7 @@
 
 source "$(dirname "$0")/verify-lib.bash"
 source "$(dirname "$0")/wizard-lib.bash"
+source "$(dirname "$0")/tables-lib.bash"
 require_app
 if ! command -v python3 > /dev/null; then
   echo "SKIP: needs python3"
@@ -17,6 +18,7 @@ APP="ZZ Edit Existing"
 WORK="$(mktemp -d)"
 cleanup() {
   delete_applications "${APP}"
+  sql "delete from summit_ide_draft where table_name = 'ZZ Edit Draft'" > /dev/null
   sql "set client_min_messages = warning; drop table if exists zz_edit_order, zz_edit_customer; delete from template where id = -39300;
        delete from page_region where id between -39399 and -39300; delete from region_field where id between -39399 and -39300;
        delete from field_label where id between -39399 and -39300; delete from application_page where id between -39399 and -39300" > /dev/null
@@ -78,6 +80,15 @@ snapshot after
 assert_eq "no metadata changed" "" "$(changes)"
 sql "update application set access_code = 'PUBLIC' where id = ${APP_ID}; update application_page set access_code = null, access_role = null where page_id = ${ORDER_FORM};
      update page set template_id = -100 where id = ${ORDER_FORM}; update region set template_id = -103 where template_id = -39300" > /dev/null
+
+echo "A draft of a table, submitted unedited"
+data_form "" "ZZ Edit Draft" $'Name,Amount\n"a, b",1\n\n"c\nd",2'
+draft() { sql "select concat(table_name, application_id, columns, statement, data_columns, data, first_row, (select string_agg(cells::text, ';' order by row_num) from summit_ide_draft_row where draft_id = d.id)) from summit_ide_draft d where table_name = 'ZZ Edit Draft'"; }
+BEFORE="$(draft)"
+for form in "-31000 Review" "-31100 Continue"; do
+  assert_eq "${form#* } accepted" "1" "$(sql "select '/run/-20000/${form% *}?draft=' || id || ' draft' from summit_ide_draft where table_name = 'ZZ Edit Draft'" | python3 "$(dirname "$0")/fixtures/resubmit.py" "${SUMMIT_URL}" "${form#* }")"
+  assert_eq "the draft is as before" "${BEFORE}" "$(draft)"
+done
 
 echo "An edit changes only what was edited"
 LOAD="$(sql "select id from page_processing where page_id = ${ORDER_FORM} and processing_type_code = 'RENDER_PG1'")"
