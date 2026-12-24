@@ -212,5 +212,6 @@ To bring only the application to another Summit, for example from your computer 
 ## Next
 
 - Before others can reach your server, read [Publishing an application](../README.md#publishing-an-application). The IDE is open to everyone until you do.
+- Everyone who can reach the server can use the shop. To require a login, open the application in the IDE and choose **Users and access**.
 - [The authoring guide](metadata-authoring-guide.md) explains the rules for queries and `:names`, and how to write pages as SQL files.
 - To remove this example, delete the application as in chapter 8, then its tables with `drop table shop_order, shop_customer;`.
