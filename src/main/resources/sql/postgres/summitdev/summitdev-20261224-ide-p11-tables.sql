@@ -32,6 +32,11 @@ create table if not exists summit_ide_draft
   data_columns int,            -- null without data
   data_summary text
 );
+alter table summit_ide_draft
+  add column if not exists notes text,           -- to consider at the next review
+  add column if not exists data text,            -- as pasted, to correct it
+  add column if not exists first_row text,
+  add column if not exists guessed_columns text; -- before the developer changed them
 
 create table if not exists summit_ide_draft_row
 (
@@ -82,8 +87,9 @@ drop function if exists summit_ide_parse_columns(text, text, int);
 -- kind is null if this is no type; problem is set if it is one with a mistake in it.
 --   kind   text | integer | number | date | timestamp | time | boolean | choice | reference | key | skip
 --   format how data is written: dmy | mdy (dates), comma (decimals); null for the usual way
+--   empty_text  what the data has instead of an empty cell
 create function summit_ide_parse_type(p_text text, out kind text, out sql_type text, out format text, out choices text[],
-                                      out ref text, out required boolean, out is_unique boolean, out default_text text, out problem text)
+                                      out ref text, out required boolean, out is_unique boolean, out default_text text, out empty_text text, out problem text)
 language plpgsql immutable as $fn$
 declare
   v text := trim(regexp_replace(p_text, '\s+', ' ', 'g'));
@@ -95,11 +101,15 @@ begin
   required := false;
   is_unique := false;
   loop
-    v := rtrim(v, ' ,');
+    v := rtrim(v, ' ,;');
     if default_text is null and v ~* (v_before || 'default$') then
       kind := 'text';
       problem := '"default" needs a value after it';
       return;
+    elsif empty_text is null and v ~* (v_before || 'empty ?: ?("[^"]+"|[^" ,]+)$') then
+      m := regexp_match(v, '^(.*)\mempty ?: ?("[^"]+"|[^" ,]+)$', 'i');
+      v := m[1];
+      empty_text := trim(both '"' from m[2]);
     elsif v ~* (v_before || '(required|mandatory|not null)$') then
       required := true;
       v := regexp_replace(v, '(required|mandatory|not null)$', '', 'i');
@@ -151,8 +161,9 @@ begin
   elsif v ~* '^date( ?\(?(dd[/.-]mm|mm[/.-]dd)[/.-]yyyy\)?)?$' then
     kind := 'date'; sql_type := 'date';
     format := case when v ~* 'dd[/.-]mm' then 'dmy' when v ~* 'mm[/.-]dd' then 'mdy' end;
-  elsif v ~* '^(date and time|date time|datetime|timestamp)$' then
+  elsif v ~* '^(date and time|date time|datetime|timestamp)( ?\(?(dd[/.-]mm|mm[/.-]dd)[/.-]yyyy( hh:mm)?\)?)?$' then
     kind := 'timestamp'; sql_type := 'timestamp';
+    format := case when v ~* 'dd[/.-]mm' then 'dmy' when v ~* 'mm[/.-]dd' then 'mdy' end;
   elsif v ~* '^time$' then
     kind := 'time'; sql_type := 'time';
   elsif v ~* '^(yes ?/ ?no|true ?/ ?false|boolean|bool)$' then
@@ -182,11 +193,20 @@ begin
     end if;
   elsif v ~* '^(key|skip)$' then
     kind := lower(v);
-    if required or is_unique or default_text is not null then
+    if required or is_unique or default_text is not null or empty_text is not null then
       problem := format('nothing can follow "%s"', kind);
     end if;
   end if;
 end
+$fn$;
+
+-- How a value of the type is written. The database accepts more, but not always as it was meant:
+-- 1/2/2026 depends on a setting, and it drops the time zone of 2026-12-31 14:30+02.
+create or replace function summit_ide_value_pattern(p_kind text) returns text
+language sql immutable as $fn$
+  select case p_kind when 'integer' then '^[+-]?\d+$' when 'key' then '^\+?\d+$' when 'number' then '^[+-]?(\d+\.?\d*|\.\d+)$'
+                     when 'date' then '^\d{4}-\d{1,2}-\d{1,2}$' when 'time' then '^\d{1,2}:\d\d(:\d\d(\.\d+)?)?( ?[AaPp][Mm])?$'
+                     when 'timestamp' then '^\d{4}-\d{1,2}-\d{1,2}([ T]+\d{1,2}:\d\d(:\d\d(\.\d+)?)?( ?[AaPp][Mm])?)?$' else '' end
 $fn$;
 
 -- The default as SQL: a literal of the column's type or the current date or time.
@@ -206,12 +226,13 @@ begin
     return 'localtimestamp(0)';
   elsif p_kind = 'time' and lower(p_value) = 'now' then
     return 'localtime(0)';
-  elsif p_kind in ('date', 'timestamp') and p_value !~ '^\d{4}-\d{1,2}-\d{1,2}' then
-    return null; -- 1/2/2026 depends on a setting, 'tomorrow' would be fixed to the day the table is made
-  elsif p_kind in ('integer', 'number') and p_value !~ '^[+-]?(\d+\.?\d*|\.\d+)$' then
+  elsif p_value !~ summit_ide_value_pattern(p_kind) then
     return null;
   end if;
   v_value := summit_clean_input(p_type, p_value);
+  if p_kind = 'number' and CAST(v_value as numeric) <> CAST(p_value as numeric) then
+    return null; -- 1.239 as number(10,2) would be rounded
+  end if;
   return case when p_kind in ('integer', 'number', 'boolean') then v_value else quote_literal(v_value) end;
 end
 $fn$;
@@ -219,9 +240,10 @@ $fn$;
 -- One row per line that is not blank, except those marked skip. Raises an exception that lists
 -- every mistake with its line number.
 --   p_data_columns  number of columns of the data to load: line n describes column n. Null without data.
+--   note            what the line may have been meant as instead
 create function summit_ide_parse_columns(p_table text, p_columns text, p_data_columns int)
 returns table (position_num int, col text, label text, kind text, sql_type text, format text, choices text[],
-               ref_oid oid, required boolean, is_unique boolean, default_sql text)
+               ref_oid oid, required boolean, is_unique boolean, default_sql text, empty_text text, note text)
 language plpgsql stable as $fn$
 declare
   v_problems text[] := '{}';
@@ -242,11 +264,12 @@ begin
     v_text := regexp_replace(v_line.t, '^([^:"]*?) ?(->|=>|→) ?', '\1 -> ');
 
     m := regexp_match(v_text, '^"((?:[^"]|"")*)" ?:? ?(.*)$');
-    if m is null and v_text !~* '^[^:]*\m(one|choice) of ?:' then
+    note := null;
+    if m is null and v_text !~* '^[^:]*\m((one|choice) of|empty) ?:' then
       m := regexp_match(v_text, '^([^:"]*[^:"0-9]): ?(.*)$'); -- not the colon of 10:30
     end if;
     if m is not null then
-      v_name := replace(m[1], '""', '"');
+      v_name := case when v_text like '"%' then replace(m[1], '""', '"') else m[1] end;
       v_type := summit_ide_parse_type(m[2]);
     else
       -- The name is as short as possible: up to the first word from which on the line is a type.
@@ -257,9 +280,21 @@ begin
         v_type := summit_ide_parse_type(array_to_string(v_words[i + 1 :], ' '));
         if v_type.kind is not null then
           v_name := array_to_string(v_words[1 : i], ' ');
+          m := regexp_match(v_text, '^((?:.* )?(phone|telephone|mobile|cell|fax|order|invoice|account|customer|serial|house|room|part|item|article|product|tracking|reference'
+            || '|card|passport|licen[cs]e|member|employee|staff|vat|tax|policy|case|ticket|batch|contract|flight|registration|postal|security|contact) number)(?:$|[ ,;])', 'i');
+          if m is null then
+            m := regexp_match(v_text, '^((?:.* )?(order|due|start|end|birth|invoice|delivery|shipping|expiry|payment) (date|time))(?:$|[ ,;])', 'i');
+          end if;
+          if m is not null and array_length(string_to_array(m[1], ' '), 1) = i + 1 then
+            note := format('Line %s is a column "%s" for a %s. If its name is "%s", write: "%4$s" %5$s', v_line.n, v_name, lower(v_words[i + 1]), m[1],
+              case when lower(v_words[i + 1]) = 'number' then 'text' else lower(v_words[i + 1]) end);
+          end if;
           exit;
         end if;
       end loop;
+    end if;
+    if v_text not like '"%' then
+      v_name := coalesce(nullif(rtrim(ltrim(v_name, ' -*•'), ' ,-=;'), ''), v_name); -- as in a list, or name = text
     end if;
 
     if v_type.kind is null then
@@ -280,6 +315,7 @@ begin
     required := v_type.required;
     is_unique := v_type.is_unique;
     default_sql := null;
+    empty_text := v_type.empty_text;
     ref_oid := null;
 
     if kind = 'key' then
@@ -302,6 +338,10 @@ begin
       continue;
     elsif col in ('ctid', 'xmin', 'xmax', 'cmin', 'cmax', 'tableoid') then
       v_problems := v_problems || format('Line %s: the database reserves the name "%s". Use another one.', v_line.n, col);
+      continue;
+    end if;
+    if empty_text is not null and p_data_columns is null then
+      v_problems := v_problems || format('Line %s: "empty:" says how data to load is written, but there is none.', v_line.n);
       continue;
     end if;
     if col = any (v_taken) then
@@ -338,7 +378,7 @@ begin
       if default_sql is null then
         v_problems := v_problems || format('Line %s: the default "%s" is not %s.', v_line.n, left(v_type.default_text, 60),
           case kind when 'text' then 'short enough' when 'choice' then 'one of the choices' when 'integer' then 'a whole number (in range)'
-                    when 'number' then 'a number that fits' when 'boolean' then 'yes or no' when 'date' then 'a date like 2026-12-31, or today'
+                    when 'number' then 'a number that fits ' || replace(sql_type, 'numeric', 'number') when 'boolean' then 'yes or no' when 'date' then 'a date like 2026-12-31, or today'
                     when 'timestamp' then 'a date and time like 2026-12-31 14:30, or now' else 'a time like 14:30, or now' end);
       end if;
     end if;
@@ -486,13 +526,15 @@ create or replace function summit_ide_cell(p_cell text) returns text
 language sql immutable as $fn$ select nullif(btrim(p_cell, E' \t\r\n\u00a0'), '') $fn$;
 
 -- What the column format calls the type that all values of a column of the data have. Text unless
--- that is certain: 007, 1/2/2026 and 1,5 stay as they are.
+-- that is certain: 007, 1/2/2026, 1,5 and 1,234 stay as they are.
 create or replace function summit_ide_guess_type(p_draft uuid, p_column int, p_first_row int) returns text
 language plpgsql stable as $fn$
 declare
   s record;
 begin
   select count(v) as n, bool_and(v ~ '^-?(0|[1-9]\d{0,17})$') as ints, bool_and(v ~ '^-?(0|[1-9]\d{0,29})(\.\d{1,30})?$') as numbers,
+         -- 1,234 alone could be a decimal comma; 1,234.50 is not
+         bool_and(v ~ '^-?((0|[1-9]\d{0,29})|[1-9]\d{0,2}(,\d{3})+)(\.\d{1,30})?$') and bool_or(v ~ ',.*\.') as grouped,
          bool_and(v ~ '^\d{4}-\d\d-\d\d$') as dates, bool_and(v ~ '^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d(\.\d{1,6})?)?$') as timestamps,
          bool_and(lower(v) in ('yes', 'no')) or bool_and(lower(v) in ('true', 'false')) as booleans,
          max(length(v)) as longest, bool_or(v ~ '\n') as has_lines
@@ -504,7 +546,7 @@ begin
   elsif s.ints then
     return (select case when max(abs(CAST(summit_ide_cell(cells[p_column]) as bigint))) > 2000000000 then 'big whole number' else 'whole number' end
               from summit_ide_draft_row where draft_id = p_draft and row_num >= p_first_row);
-  elsif s.numbers then
+  elsif s.numbers or s.grouped then
     return 'number';
   elsif (s.dates or s.timestamps) and not exists ( -- no 2026-02-30
       select 1 from summit_ide_draft_row where draft_id = p_draft and row_num >= p_first_row
@@ -530,7 +572,10 @@ $fn$;
 
 -- Stores pasted data as a draft with guessed columns, and returns the draft's id.
 --   p_first_row  names | data | detect
-create or replace function summit_ide_draft_from_data(p_application_id text, p_table_name text, p_data text, p_first_row text) returns text
+--   p_replaces   the draft whose data this corrects, or blank. Changes to the columns are kept if they
+--                were made to the same guess.
+drop function if exists summit_ide_draft_from_data(text, text, text, text);
+create or replace function summit_ide_draft_from_data(p_application_id text, p_table_name text, p_data text, p_first_row text, p_replaces text) returns text
 language plpgsql as $fn$
 declare
   v_max_length constant int := 1000000;
@@ -546,7 +591,9 @@ declare
   v_hint text;
   v_first int;
   v_rows int;
-  v_types text[] := '{}';
+  v_old summit_ide_draft;
+  v_evidence record;
+  v_notes text;
   v_lines text := '';
   v_name text;
   v_taken text[] := '{}';
@@ -588,14 +635,27 @@ begin
       to_char(v_rows, 'FM999,999,999'), to_char(v_max_rows, 'FM999,999,999');
   end if;
 
-  -- Names look like names: none missing or repeated, no numbers, dates or yes/no.
   select max(i) into v_name_count from generate_subscripts(v_names, 1) i where summit_ide_cell(v_names[i]) is not null;
+  if p_first_row = 'detect' and v_rows > 1 then
+    if v_count > 2 and (select count(summit_ide_cell(c)) from unnest(v_names) c) = 1 then
+      raise exception 'Row % has only one cell with content. If it is a title, delete it, so that the names of the columns come first. If not, choose what the first row is.', v_first;
+    end if;
+    -- Text above numbers or dates is a name. A number, date or yes/no is data, but a year can be the
+    -- name of a column that has other numbers. Anything else says nothing, and then names are likelier.
+    select count(*) filter (where x.is_text and x.rest_type not in ('text', 'long text') or x.is_year and not x.rest_years) as for_names,
+           count(*) filter (where not x.is_text and not (x.is_year and not x.rest_years)) as for_data into v_evidence
+      from (select n.v !~* '^([+-]?[\d.,]+%?|\d+[-/.]\d+[-/.]\d+.*|yes|no|true|false)$' as is_text, n.v ~ '^(19|20)\d\d$' as is_year,
+                   summit_ide_guess_type(v_draft, n.i, v_first + 1) as rest_type,
+                   (select bool_and(summit_ide_cell(r.cells[n.i]) ~ '^(19|20)\d\d$') from summit_ide_draft_row r where r.draft_id = v_draft and r.row_num > v_first) as rest_years
+              from (select i, summit_ide_cell(v_names[i]) as v from generate_series(1, v_name_count) i) n where n.v is not null) x;
+  end if;
   if p_first_row = 'names' or (p_first_row = 'detect' and v_rows > 1
-      and not exists (select 1 from generate_series(1, v_name_count) i
-                       where summit_ide_cell(v_names[i]) is null or summit_ide_cell(v_names[i]) ~* '^([+-]?[\d.,]+%?|\d+[-/.]\d+[-/.]\d+.*|yes|no|true|false)$')
-      and (select count(distinct lower(summit_ide_cell(c))) = v_name_count from unnest(v_names[1 : v_name_count]) c)) then
+      and (v_evidence.for_data = 0 or v_evidence.for_names >= v_evidence.for_data)) then
     if v_rows = 1 then
       raise exception 'There is only one row. Paste the rows below the names as well, or choose that the first row is data.';
+    end if;
+    if cardinality(v_names) >= v_count then
+      v_name_count := v_count; -- the last names are blank, not missing
     end if;
     perform summit_ide_raise_rows(array(
       select format('%s|Row %1$s has %s cells, but there are only %s names in row %s.', r.row_num, x.n, v_name_count, v_first)
@@ -604,6 +664,9 @@ begin
        where r.draft_id = v_draft and x.n > v_name_count order by r.row_num limit 11), v_hint);
   else
     v_names := null;
+    if p_first_row = 'detect' then
+      v_notes := 'The first row looks like data, so the columns have no names yet: change them below. If it does have the names, press Correct the Data and choose "Has the column names".';
+    end if;
   end if;
   if v_count > v_max_columns then
     raise exception 'The data has % columns, and at most % are possible.', v_count, v_max_columns;
@@ -638,13 +701,20 @@ begin
     v_lines := v_lines || case when v_name ~ '^[A-Za-z0-9_]+$' then v_name else '"' || replace(v_name, '"', '""') || '"' end || ' ' || v_type || E'\n';
   end loop;
 
+  v_lines := rtrim(v_lines, E'\n');
   if v_names is not null then
     delete from summit_ide_draft_row where draft_id = v_draft and row_num = v_first;
   end if;
+  if trim(p_replaces) <> '' then
+    select * into v_old from summit_ide_draft where CAST(id as text) = p_replaces and guessed_columns = v_lines;
+    delete from summit_ide_draft where CAST(id as text) = p_replaces;
+  end if;
   update summit_ide_draft
-     set columns = rtrim(v_lines, E'\n'), data_columns = v_count, application_id = summit_ide_draft_application(p_application_id),
-         statement = summit_ide_create_table_sql(p_table_name, v_lines, v_count),
-         data_summary = concat((select count(*) from summit_ide_draft_row where draft_id = v_draft), ' rows with ', v_count, ' cells each, ',
+     set columns = coalesce(v_old.columns, v_lines), guessed_columns = v_lines, data_columns = v_count, application_id = summit_ide_draft_application(p_application_id),
+         statement = summit_ide_create_table_sql(p_table_name, coalesce(v_old.columns, v_lines), v_count),
+         notes = v_notes, data = v_data, first_row = p_first_row,
+         data_summary = concat((select concat(count(*), case when count(*) = 1 then ' row' else ' rows' end) from summit_ide_draft_row where draft_id = v_draft),
+           ' with ', v_count, case when v_count = 1 then ' cell, ' when v_rows - case when v_names is null then 0 else 1 end = 1 then ' cells, ' else ' cells each, ' end,
            case when v_count > 1 then 'separated by ' || summit_ide_separator_name(v_separator) || '; ' end,
            case when v_names is null then 'the first row is data' else 'the first row has the names' end,
            (select E'\n\n' || string_agg(left(array_to_string(array(select coalesce(regexp_replace(c, '\s+', ' ', 'g'), '') from unnest(cells) c), ' | '), 200), E'\n' order by row_num)
@@ -679,9 +749,10 @@ $fn$;
 
 -- Inserts the draft's rows into the table just created for it.
 create or replace function summit_ide_load_data(p_draft uuid, p_table text, p_columns text, p_data_columns int) returns void
-language plpgsql as $fn$
+language plpgsql set enable_nestloop = off as $fn$ -- the planner knows nothing about rows this new
 declare
   c record;
+  v_from text := 'summit_ide_draft_row r';
   v_cell text;
   v_value text; -- the cell as text that the type accepts, whatever it looks like in the data
   v_wrong text;
@@ -690,6 +761,7 @@ declare
   v_ref_display text;
   v_problems text[] := '{}';
   v_found text[];
+  v_all_valid boolean;
   v_cols text[] := '{}';
   v_values text[] := '{}';
 begin
@@ -697,11 +769,15 @@ begin
              from summit_ide_parse_columns(p_table, p_columns, p_data_columns) p
              join pg_attribute a on a.attrelid = to_regclass(quote_ident(p_table)) and a.attname = p.col order by p.position_num loop
     v_cell := format('summit_ide_cell(r.cells[%s])', c.position_num);
+    if c.empty_text is not null then
+      v_cell := format('nullif(%s, %L)', v_cell, c.empty_text);
+    end if;
     v_value := case c.format
-      when 'dmy' then format('regexp_replace(%s, ''^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$'', ''\3-\2-\1'')', v_cell)
-      when 'mdy' then format('regexp_replace(%s, ''^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$'', ''\3-\1-\2'')', v_cell)
+      when 'dmy' then format('regexp_replace(%s, ''^(\d{1,2})[./-](\d{1,2})[./-](\d{4}),?(.*)$'', ''\3-\2-\1\4'')', v_cell)
+      when 'mdy' then format('regexp_replace(%s, ''^(\d{1,2})[./-](\d{1,2})[./-](\d{4}),?(.*)$'', ''\3-\1-\2\4'')', v_cell)
       when 'comma' then format('case when %1$s ~ ''^[+-]?\d{1,3}(\.\d{3})*(,\d*)?$'' or %1$s ~ ''^[+-]?\d+(,\d*)?$'' then translate(%1$s, '',.'', ''.'') else ''?'' end', v_cell)
-      else v_cell end;
+      else case when c.kind in ('integer', 'number') -- 1,234.50
+                then format('case when %1$s ~ ''^[+-]?\d{1,3}(,\d{3})+(\.\d*)?$'' then replace(%1$s, '','', '''') else %1$s end', v_cell) else v_cell end end;
     case c.kind
       when 'text' then
         v_wrong := case when c.sql_type = 'text' then 'false' else format('length(r.cells[%s]) > %s', c.position_num, substring(c.sql_type from '\d+')) end;
@@ -713,15 +789,16 @@ begin
         select quote_ident(a.attname), quote_ident(summit_ide_display_column(c.ref_oid, a.attnum)) into v_ref_key, v_ref_display
           from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0] where i.indrelid = c.ref_oid and i.indisprimary;
         -- By key, or else by the name that forms and reports show for the row.
-        v_value := format('(select min(CAST(f.%1$s as text)) from %3$s f where CAST(f.%1$s as text) = %4$s or (CAST(f.%2$s as text) = %4$s and not exists (select 1 from %3$s g where CAST(g.%1$s as text) = %4$s)) having count(*) = 1)',
-          v_ref_key, v_ref_display, c.ref_oid::regclass, v_cell);
+        -- Each distinct value is looked up once.
+        v_from := v_from || format(' left join (select d.v, coalesce(k.k, n.k) as k from (select distinct %5$s as v from summit_ide_draft_row r where r.draft_id = %4$L) d'
+          || ' left join (select CAST(%1$s as text) as k from %3$s) k on k.k = d.v'
+          || ' left join (select CAST(%2$s as text) as v, min(CAST(%1$s as text)) as k from %3$s group by 1 having count(*) = 1) n on n.v = d.v) m%6$s on m%6$s.v = %5$s',
+          v_ref_key, v_ref_display, c.ref_oid::regclass, p_draft, v_cell, c.position_num);
+        v_value := format('m%s.k', c.position_num);
         v_wrong := v_value || ' is null';
         v_reason := format('is not the key or the name of exactly one row of %s', c.ref_oid::regclass);
       else
-        v_wrong := format('case when %1$s !~ %2$L or summit_clean_input(%3$L, %1$s) is null then true else %4$s end', v_value,
-          case c.kind when 'integer' then '^[+-]?\d+$' when 'key' then '^\+?\d+$' when 'number' then '^[+-]?(\d+\.?\d*|\.\d+)$'
-                      when 'date' then '^\d{4}-\d{1,2}-\d{1,2}$' when 'timestamp' then '^\d{4}-\d{1,2}-\d{1,2}([ T]|$)' else '' end,
-          c.stored_type,
+        v_wrong := format('case when %1$s !~ %2$L or summit_clean_input(%3$L, %1$s) is null then true else %4$s end', v_value, summit_ide_value_pattern(c.kind), c.stored_type,
           -- 1.239 as number(10,2) would be rounded
           case when c.kind = 'number' then format('CAST(%s as numeric) <> CAST(%1$s as %s)', v_value, c.stored_type) else 'false' end);
         v_reason := case c.kind when 'integer' then 'is not a whole number (in range)' when 'key' then 'is not a whole number that can be a key'
@@ -729,21 +806,24 @@ begin
             || case when c.format = 'comma' then ' written with a decimal comma' else '' end
           when 'date' then case c.format when 'dmy' then 'is not a date written as 31/12/2026' when 'mdy' then 'is not a date written as 12/31/2026'
                            else 'is not a date written as 2026-12-31' end
-          when 'timestamp' then 'is not a date and time written as 2026-12-31 14:30' when 'time' then 'is not a time written as 14:30'
+          when 'timestamp' then format('is not a date and time written as %s 14:30, without a time zone',
+                                       case c.format when 'dmy' then '31/12/2026' when 'mdy' then '12/31/2026' else '2026-12-31' end) when 'time' then 'is not a time written as 14:30'
           else 'is not yes or no' end;
     end case;
 
-    execute format('select array(select concat(r.row_num, ''|Row '', r.row_num, '', '', %L, '': "'', left(%s, 60), ''" '', %L, ''.'') from summit_ide_draft_row r'
-                || ' where r.draft_id = %L and %2$s is not null and %5$s order by r.row_num limit 11)', c.label, v_cell, v_reason, p_draft, v_wrong) into v_found;
+    execute format('select array(select concat(r.row_num, ''|Row '', r.row_num, '', '', %L, '': "'', left(%s, 60), ''" '', %L, ''.'') from %s where r.draft_id = %L and %2$s is not null and %6$s order by r.row_num limit 11)',
+                   c.label, v_cell, v_reason, v_from, p_draft, v_wrong) into v_found;
+    v_all_valid := cardinality(v_found) = 0;
     v_problems := v_problems || v_found;
     if c.required and c.default_sql is null then
-      v_problems := v_problems || array(select format('%s|Row %1$s, %s: is empty, but the column is required.', r.row_num, c.label)
-        from summit_ide_draft_row r where r.draft_id = p_draft and summit_ide_cell(r.cells[c.position_num]) is null order by r.row_num limit 11);
+      execute format('select array(select concat(r.row_num, ''|Row '', r.row_num, '', '', %L, '': is empty, but the column is required.'')'
+                  || ' from summit_ide_draft_row r where r.draft_id = %L and %s is null order by r.row_num limit 11)', c.label, p_draft, v_cell) into v_found;
+      v_problems := v_problems || v_found;
     end if;
-    if c.is_unique and cardinality(v_found) = 0 then
+    if c.is_unique and v_all_valid then
       execute format('select array(select concat(max(x.n), ''|Row '', max(x.n), '', '', %L, '': "'', left(min(x.v), 60), ''" is already in row '', min(x.n), '', but the column is unique.'')'
-                  || ' from (select r.row_num as n, %s as v from summit_ide_draft_row r where r.draft_id = %L) x where x.v is not null group by CAST(x.v as %s) having count(*) > 1 order by max(x.n) limit 11)',
-                  c.label, case when c.kind = 'text' then format('case when %s is not null then r.cells[%s] end', v_cell, c.position_num) else v_value end, p_draft, c.stored_type) into v_found;
+                  || ' from (select r.row_num as n, %s as v from %s where r.draft_id = %L) x where x.v is not null group by CAST(x.v as %s) having count(*) > 1 order by max(x.n) limit 11)',
+                  c.label, case when c.kind = 'text' then format('case when %s is not null then r.cells[%s] end', v_cell, c.position_num) else v_value end, v_from, p_draft, c.stored_type) into v_found;
       v_problems := v_problems || v_found;
     end if;
 
@@ -755,8 +835,8 @@ begin
   end loop;
   perform summit_ide_raise_rows(v_problems, 'Nothing was created. Correct the data or the type of the column.');
 
-  execute format('insert into %I (%s) select %s from summit_ide_draft_row r where r.draft_id = %L order by r.row_num',
-    p_table, array_to_string(v_cols, ', '), array_to_string(v_values, ', '), p_draft);
+  execute format('insert into %I (%s) select %s from %s where r.draft_id = %L order by r.row_num',
+    p_table, array_to_string(v_cols, ', '), array_to_string(v_values, ', '), v_from, p_draft);
   if 'id' = any (v_cols) then
     execute format('select setval(pg_get_serial_sequence(%L, ''id''), max(id)) from %1$I', p_table);
   end if;
@@ -776,12 +856,13 @@ declare
   v_application bigint := summit_ide_draft_application(p_application_id);
   v_table text;
   v_statement text;
+  v_notes text;
   v_label constant text := summit_ide_typed_label(p_table_name);
 begin
   if trim(p_draft) <> '' then
     select * into d from summit_ide_draft where CAST(id as text) = p_draft for update;
-    if d.id is null then
-      raise exception 'This draft is gone: the table was created already, or the draft is more than a week old. See Tables, or start again.';
+    if d.id is null and p_request = 'Create Table' then -- Review starts a new one
+      raise exception '%', summit_ide_draft_gone();
     end if;
   end if;
   v_table := summit_ide_new_table_name(p_table_name);
@@ -789,13 +870,17 @@ begin
     raise exception 'The description of the columns is too long.';
   end if;
   v_statement := summit_ide_create_table_sql(p_table_name, p_columns, d.data_columns);
+  select string_agg(note, E'\n' order by position_num) into v_notes from summit_ide_parse_columns(v_table, p_columns, d.data_columns);
+  if p_request = 'Create Table' then -- shown only if it is not created
+    v_notes := concat_ws(E'\n', 'Nothing was created yet, because the statement has changed. Check it below, then press Create Table again.', v_notes);
+  end if;
 
   if d.id is null then
     delete from summit_ide_draft where created_at < localtimestamp - interval '7 days';
-    insert into summit_ide_draft (id, application_id, table_name, columns, statement)
-    values (gen_random_uuid(), v_application, p_table_name, p_columns, v_statement) returning * into d;
+    insert into summit_ide_draft (id, application_id, table_name, columns, statement, notes)
+    values (gen_random_uuid(), v_application, p_table_name, p_columns, v_statement, v_notes) returning * into d;
   elsif p_request <> 'Create Table' or d.statement <> v_statement then
-    update summit_ide_draft set application_id = v_application, table_name = p_table_name, columns = p_columns, statement = v_statement where id = d.id;
+    update summit_ide_draft set application_id = v_application, table_name = p_table_name, columns = p_columns, statement = v_statement, notes = v_notes where id = d.id;
   else
     begin
       execute v_statement;
@@ -816,6 +901,11 @@ begin
   end if;
   return '/run/-20000/-31000?draft=' || d.id;
 end
+$fn$;
+
+create or replace function summit_ide_draft_gone() returns text
+language sql immutable as $fn$
+  select 'This draft is gone: the table was created already, or the draft is more than a week old. See Tables, or start again.'
 $fn$;
 
 -- Up to 10000 rows are counted; above that the database's estimate is good enough.
@@ -969,6 +1059,8 @@ insert into template (id, parent_id, description, class_name, source) values
    '<div class="field">##__LABEL-LEFT__##<pre class="summit-code" id="##__ID__##">##__DATA__##</pre></div>'),
   (-31001, null, 'IDE - HTML from the field source', 'org.awiki.kamikaze.summit.dto.render.FieldDto',
    '<div class="field">##__LABEL-LEFT__##<div class="summit-field-html" id="##__ID__##">##__DATA__##</div></div>'),
+  (-31004, null, 'IDE - Warning, if there is any text', 'org.awiki.kamikaze.summit.dto.render.FieldDto',
+   '<div class="field"><div class="summit-warning" id="##__ID__##">##__DATA__##</div></div>'),
   (-31002, null, 'IDE - Column descriptions', 'org.awiki.kamikaze.summit.dto.render.FieldDto',
    '<div class="field">##__LABEL-LEFT__##<textarea class="summit-code" name="##__NAME__##" id="##__ID__##" rows="12" cols="80" spellcheck="false" placeholder="name text required&#10;price number(10,2)&#10;ordered on date default today&#10;status one of: new, paid, shipped">
 ##__DATA__##</textarea></div>'),
@@ -1021,10 +1113,12 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-31008, -80,    'Review',           'static',     'SUBMIT',   null),
   (-31009, -80,    'Create Table',     'static',     'SUBMIT',   null),
   (-31010, -81,    'From a Spreadsheet', 'static',   'SUBMIT',   'static'),
-  (-31011, -81,    'Cancel',           'static',     'SUBMIT',   'static');
+  (-31011, -81,    'Correct the Data', 'static',     'SUBMIT',   'static'),
+  (-31012, -81,    'Cancel',           'static',     'SUBMIT',   'static'),
+  (-31013, -31004, 'notes',            'static',     'TEXT',     null);
 
 insert into region_field (id, region_id, field_id, field_num)
-select id, -31000, id, -31000 - id + 1 from field where id between -31011 and -31000;
+select id, -31000, id, case when id = -31013 then 0 else -31000 - id + 1 end from field where id between -31013 and -31000;
 
 -- Not the ids of the fields: both become HTML ids, and scripts look up the fields.
 insert into label (id, template_id, label_type_code, text, notes) values
@@ -1041,6 +1135,7 @@ select id, id + 50, id from label where id between -31057 and -31052;
 insert into source (id, "source") values
   (-31003, 'select k, v from (select 0 as n, '''' as k, ''New application, named after the table'' as v union all select 1, CAST(id as VARCHAR), concat(application_num, '' - '', name) from application where id not in (-1, -20000)) o order by n, v'),
   (-31005, $html$<details class="summit-help"><summary>Types and examples</summary><table>
+<tr><td><code>"Phone number" text</code></td><td>a name in quotes; without them, <code>Phone number</code> is a column phone for a number</td></tr>
 <tr><td><code>name</code> or <code>name text</code></td><td>a line of text, up to 255 characters; <code>text(20)</code> for another limit</td></tr>
 <tr><td><code>notes long text</code></td><td>several lines, no limit</td></tr>
 <tr><td><code>quantity whole number</code></td><td>also <code>big whole number</code></td></tr>
@@ -1050,62 +1145,65 @@ insert into source (id, "source") values
 <tr><td><code>status one of: new, paid, shipped</code></td><td>a dropdown with these choices</td></tr>
 <tr><td><code>customer -&gt; customer</code></td><td>a row of the table customer</td></tr>
 </table><p>After the type: <code>required</code>, <code>unique</code>, <code>default 0</code>, or <code>default today</code> and <code>default now</code> for dates and times.
-A name can have several words; put it in quotes if it is misread: <code>"Date text" text</code>. A generated key <code>id</code> is always added.</p>
+A generated key <code>id</code> is always added.</p>
 <p>For data from a spreadsheet, line 1 is the first column of the data, and so on. Also possible there: <code>skip</code> to leave the column out, <code>date dd/mm/yyyy</code>,
-<code>date mm/dd/yyyy</code> and <code>number decimal comma</code> for how it is written, and <code>key</code> to use the column as the <code>id</code>.</p></details>
+<code>date mm/dd/yyyy</code>, <code>date and time dd/mm/yyyy</code> and <code>number decimal comma</code> for how it is written, <code>empty: N/A</code> after the type
+for what stands in empty cells, and <code>key</code> to use the column as the <code>id</code>.</p></details>
 <script type="text/javascript">if(!document.getElementById('-31000').value) { document.querySelector('.summit-help').open = true; }</script>$html$),
   (-31010, 'location.href=''##__CONTEXTPATH__##/run/-20000/-31100?applicationId='' + document.getElementById(''-31003'').value;'),
-  (-31011, 'location.href=''##__CONTEXTPATH__##/run/-20000/-31200'';');
+  (-31011, 'location.href=''##__CONTEXTPATH__##/run/-20000/-31100?draft='' + document.getElementById(''-31000'').value;'),
+  (-31012, 'location.href=''##__CONTEXTPATH__##/run/-20000/-31200'';');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-31003, -31003, -31003, 'N'),
   (-31005, -31005, -31005, 'Y'),
   (-31010, -31010, -31010, 'Y'),
-  (-31011, -31011, -31011, 'Y');
+  (-31011, -31011, -31011, 'Y'),
+  (-31012, -31012, -31012, 'Y');
 
 insert into source (id, "source") values
   (-31020, 'select 1 where length(:data_summary) > 0'),
   (-31021, 'select 1 where length(:statement) > 0'),
-  (-31022, 'select 1 where length(:draft) > 0'),
-  (-31030, 'select CAST(id as VARCHAR), table_name, CAST(application_id as VARCHAR), columns, data_summary, statement from summit_ide_draft where CAST(id as VARCHAR) = :draft'),
+  (-31022, 'select 1 where length(:notes) > 0'),
+  (-31030, 'select CAST(d.id as VARCHAR), d.table_name, CAST(d.application_id as VARCHAR), d.columns, d.data_summary, d.statement, case when d.id is null and length(:draft) > 0 then summit_ide_draft_gone() else d.notes end from (select 1) one left join summit_ide_draft d on CAST(d.id as VARCHAR) = :draft'),
   (-31031, 'select summit_ide_submit_table(:REQUEST, :draft, :applicationId, :table_name, :columns)'),
   (-31032, 'select CAST(:result as VARCHAR)'),
   (-31033, 'select 1'),
   (-31040, 'select ''true'' where :REQUEST in (''Review'', ''Create Table'')'),
   (-31041, 'select ''true'' where :REQUEST = ''Review'''),
-  (-31042, 'select ''true'' where :REQUEST = ''Create Table'' and not exists (select 1 from summit_ide_draft where CAST(id as VARCHAR) = :draft)'),
-  (-31043, 'select ''true'' where :REQUEST = ''Create Table'' and exists (select 1 from summit_ide_draft where CAST(id as VARCHAR) = :draft)');
+  (-31042, 'select ''true'' where :REQUEST = ''Create Table'' and not exists (select 1 from summit_ide_draft where CAST(id as VARCHAR) = :draft)');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code) values
   (-31020, -31020, 'dml_selcel', 'EXISTS'),
   (-31021, -31021, 'dml_selcel', 'EXISTS'),
   (-31022, -31022, 'dml_selcel', 'EXISTS'),
+  (-31023, -31020, 'dml_selcel', 'NOTEXISTS'),
   (-31040, -31040, 'dml_selcel', 'TEXT_TRUE'),
   (-31041, -31041, 'dml_selcel', 'TEXT_TRUE'),
-  (-31042, -31042, 'dml_selcel', 'TEXT_TRUE'),
-  (-31043, -31043, 'dml_selcel', 'TEXT_TRUE');
+  (-31042, -31042, 'dml_selcel', 'TEXT_TRUE');
 
 insert into field_conditional (id, field_id, conditional_id) values
   (-31006, -31006, -31020),
   (-31007, -31007, -31021),
-  (-31009, -31009, -31022);
+  (-31009, -31009, -31021),
+  (-31010, -31010, -31023),
+  (-31011, -31011, -31020),
+  (-31013, -31013, -31022);
 
--- The first POST1 does the work; the others only say what it did, which is known by whether
--- the draft is still there.
+-- The first POST1 does the work; the others only say what it did. The draft is gone
+-- if the table was created; otherwise its notes say why not.
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-31030, -31000, 'RENDER_PG1', 1, null),
   (-31031, -31000, 'POST1',      1, null),
   (-31032, -31000, 'POST1',      2, 'Check the statement below, then create the table.'),
   (-31033, -31000, 'POST1',      3, 'Table created. Now choose the pages for it.'),
-  (-31034, -31000, 'POST1',      4, 'The statement has changed, so nothing was created yet. Check it below, then press Create Table again.'),
-  (-31035, -31000, 'BRANCH1',    5, null);
+  (-31035, -31000, 'BRANCH1',    4, null);
 
 insert into page_processing_source (id, page_processing_id, source_id, source_type_code) values
   (-31030, -31030, -31030, 'dml_selrow'),
   (-31031, -31031, -31031, 'dml_selcel'),
   (-31032, -31032, -31033, 'dml_selcel'),
   (-31033, -31033, -31033, 'dml_selcel'),
-  (-31034, -31034, -31033, 'dml_selcel'),
   (-31035, -31035, -31032, 'dml_selcel');
 
 insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name) values
@@ -1115,13 +1213,13 @@ insert into page_processing_source_select (id, page_processing_source_id, field_
   (-31033, -31030, 3, 'columns'),
   (-31034, -31030, 4, 'data_summary'),
   (-31035, -31030, 5, 'statement'),
+  (-31037, -31030, 6, 'notes'),
   (-31036, -31031, 0, 'result');
 
 insert into page_processing_conditional (id, page_processing_id, conditional_id) values
   (-31031, -31031, -31040),
   (-31032, -31032, -31041),
   (-31033, -31033, -31042),
-  (-31034, -31034, -31043),
   (-31035, -31035, -31040);
 
 ---------------------------------------------------------------------------
@@ -1135,7 +1233,7 @@ insert into page_region (id, page_id, region_id, region_num)
 values (-31100, -31100, -31100, 1);
 
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
-  (-31100, -60,    'draft',         'static',     'TEXT',     null),    -- receives the new draft
+  (-31100, -60,    'draft',         'static',     'TEXT',     null),    -- the one to correct; receives the new one
   (-31101, -61,    'table_name',    'static',     'TEXT',     null),
   (-31102, -63,    'applicationId', 'dml_select', 'DROPDOWN', null),
   (-31103, -31001, 'file',          'static',     'TEXT',     'static'),
@@ -1194,8 +1292,9 @@ $(function() { // the fields below come later in the page
 </script>$html$),
   (-31105, 'select k, v from (values (1, ''detect'', ''Find out''), (2, ''names'', ''Has the column names''), (3, ''data'', ''Is data already'')) o(n, k, v) order by n'),
   (-31107, 'location.href=''##__CONTEXTPATH__##/run/-20000/-31200'';'),
-  (-31130, 'select summit_ide_draft_from_data(:applicationId, :table_name, :data, :first_row)'),
+  (-31130, 'select summit_ide_draft_from_data(:applicationId, :table_name, :data, :first_row, :draft)'),
   (-31131, '/run/-20000/-31000?draft=:draft'),
+  (-31132, 'select table_name, CAST(application_id as VARCHAR), data, first_row from summit_ide_draft where CAST(id as VARCHAR) = :draft'),
   (-31140, 'select ''true'' where :REQUEST = ''Continue''');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
@@ -1209,14 +1308,20 @@ values (-31140, -31140, 'dml_selcel', 'TEXT_TRUE');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-31130, -31100, 'POST1',   1, 'Check the names and types of the columns and press Review if you change them. Then create the table with its data.'),
-  (-31131, -31100, 'BRANCH1', 2, null);
+  (-31131, -31100, 'BRANCH1', 2, null),
+  (-31132, -31100, 'RENDER_PG1', 1, null);
 
 insert into page_processing_source (id, page_processing_id, source_id, source_type_code) values
   (-31130, -31130, -31130, 'dml_selcel'),
-  (-31131, -31131, -31131, 'static');
+  (-31131, -31131, -31131, 'static'),
+  (-31132, -31132, -31132, 'dml_selrow');
 
-insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name)
-values (-31130, -31130, 0, 'draft');
+insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name) values
+  (-31130, -31130, 0, 'draft'),
+  (-31131, -31132, 0, 'table_name'),
+  (-31132, -31132, 1, 'applicationId'),
+  (-31133, -31132, 2, 'data'),
+  (-31134, -31132, 3, 'first_row');
 
 insert into page_processing_conditional (id, page_processing_id, conditional_id) values
   (-31130, -31130, -31140),

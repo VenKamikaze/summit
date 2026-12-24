@@ -21,10 +21,13 @@ table_error() {
   assert_contains "$1: as an error" '<div class="summit-error">'
 }
 
-# Submit pasted data. Usage: data_form <application> <table name> <data> [names|data|detect]
+# Submit pasted data. Usage: data_form <application> <table name> <data> [names|data|detect] [<draft to correct>]
 data_form() {
-  http_post_form "${FROM_DATA}" "__SUMMIT_FORM_ID__=form--31100" "draft=" \
-    "applicationId=$1" "table_name=$2" "data=$3" "first_row=${4:-detect}" "Continue=Continue"
+  local file; file="$(mktemp /tmp/summit-verify-data.XXXXXX)"
+  printf '%s' "$3" > "${file}" # may be too long for a command line
+  http_post_form "${FROM_DATA}" "__SUMMIT_FORM_ID__=form--31100" "draft=${5:-}" \
+    "applicationId=$1" "table_name=$2" "data@${file}" "first_row=${4:-detect}" "Continue=Continue"
+  rm -f "${file}"
   DRAFT="$(sed -n 's/.*draft=\([0-9a-f-]*\)$/\1/p' <<< "${REDIRECT_URL}")"
 }
 

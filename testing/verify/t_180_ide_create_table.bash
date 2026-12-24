@@ -47,7 +47,7 @@ assert_sql "nothing was created yet" "t" "select to_regclass('zz_tab_customer') 
 
 table_form "Create Table" "${DRAFT}" "" "ZZ Tab Customer" $'name text required\nemail text unique\ncity'
 follow_redirect
-assert_contains "edits after the review are shown before they are run" '<div class="summit-success">The statement has changed, so nothing was created yet.'
+assert_contains "edits after the review are shown before they are run" '<div class="summit-warning" id="-31013">Nothing was created yet, because the statement has changed.'
 assert_contains "with the new statement" '  city varchar(255)'
 assert_sql "still nothing was created" "t" "select to_regclass('zz_tab_customer') is null"
 
@@ -61,6 +61,9 @@ assert_contains "new application preselected" "<option selected=\"selected\" val
 assert_contains "new table preselected" '<option selected="selected" value="zz_tab_customer">'
 assert_sql "the draft is gone" "0" "select count(*) from summit_ide_draft where table_name = 'ZZ Tab Customer'"
 table_error "submitting it twice is explained" "This draft is gone" "Create Table" "11111111-2222-3333-4444-555555555555" "" "ZZ Tab Customer" "name"
+http_get "${CREATE_TABLE}?draft=11111111-2222-3333-4444-555555555555"
+assert_contains "so is opening it again" '<div class="summit-warning" id="-31013">This draft is gone'
+assert_not_contains "with nothing to create" 'name="Create Table"'
 table_error "an existing table is refused" "There is already a table &quot;zz_tab_customer&quot;" Review "" "" "zz tab customer" "name"
 sql "insert into zz_tab_customer (name) values ('Ada')" > /dev/null
 
@@ -111,6 +114,9 @@ bad "size of a number"   'Line 1: write the size of a number' 'price number(2,5)
 bad "length of a text"   'Line 1: the length of a text' 'name text(0)'
 bad "same column twice"  'Line 2: the column &quot;order_date&quot; is already on line 1.' $'Order Date date\norderDate date'
 bad "default of the wrong type" 'Line 1: the default &quot;tomorrow&quot; is not a date like' 'due date default tomorrow'
+bad "default that would be rounded" 'Line 1: the default &quot;1.239&quot; is not a number that fits number(10,2).' 'price number(10,2) default 1.239'
+bad "default with a time zone" 'Line 1: the default &quot;2026-01-01 10:00+02&quot; is not a date and time' 'x date and time default 2026-01-01 10:00+02'
+bad "empty needs data"   'Line 1: &quot;empty:&quot; says how data to load' 'x number empty: N/A'
 bad "default out of range" 'Line 1: the default &quot;99999999999&quot; is not a whole number' 'n whole number default 99999999999'
 bad "default not a choice" 'Line 1: the default &quot;c&quot; is not one of the choices.' 'x one of: a, b default c'
 bad "no choices"         'Line 1: list the choices' 'x one of:'
@@ -131,6 +137,17 @@ bad_name "reserved word"        '&quot;order&quot; is a word of the SQL language
 bad_name "name of a sequence"   'The name &quot;page_seq&quot; is used' 'page_seq'
 bad_name "name of a type"       'already uses the name &quot;date&quot; for a type' 'date'
 table_error "unknown application" "This application does not exist." Review "" "-20000" "zz_tab_plain" "name"
+
+echo "Names that end like a type, and stray punctuation"
+table_form Review "" "" "zz_tab_plain" $'Phone number\nprice number\nOrder number unique\nmy due date\n"Fax number" text\nHouse number: text\n- size - text;\ncolour, text\nweight = number,'
+follow_redirect
+assert_contains "said on review, with the way out" '>Line 1 is a column &quot;Phone&quot; for a number. If its name is &quot;Phone number&quot;, write: &quot;Phone number&quot; text'
+assert_contains "also with modifiers" 'write: &quot;Order number&quot; text'
+assert_contains "and for dates" 'write: &quot;my due date&quot; date'
+assert_not_contains "not for price" 'write: &quot;price number'
+assert_not_contains "not for names in quotes" 'Line 5 is'
+assert_contains "the punctuation is not part of the names" $'  house_number varchar(255),\n  size varchar(255),\n  colour varchar(255),\n  weight numeric\n);'
+assert_not_contains "nor of the labels" 'Label: -'
 
 echo "Hostile input stays data"
 HOSTILE=$'"a""; drop table zz_tab_customer; --" text default \'\'\'); drop table zz_tab_customer; --\'

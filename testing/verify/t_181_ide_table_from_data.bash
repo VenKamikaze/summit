@@ -12,7 +12,7 @@ APP="ZZ Tab"
 cleanup() {
   delete_applications "${APP}"
   sql "delete from summit_ide_draft where table_name ilike 'zz%';
-       drop table if exists zz_tab_data, zz_tab_city;
+       drop table if exists zz_tab_data, zz_tab_city, zz_tab_big;
        drop type if exists zz_tab_data_size" > /dev/null 2>&1
 }
 cleanup
@@ -95,6 +95,63 @@ create_from_draft $'a skip\nb whole number default 5 required\nc number'
 assert_eq "columns can be left out; empty cells get the default" $'1|2|3\n2|5|6' "$(rows)"
 drop_data
 
+guess() { # <description> <expected columns, separated by |> <data>
+  data_form "" "ZZ Tab Data" "$3"
+  assert_eq "$1" "$2" "$(draft_columns | paste -sd'|')"
+}
+guess "years are names above other numbers"  'Region text|2024 whole number|2025 number' $'Region,2024,2025\nNorth,5,1.5'
+guess "but data above other years"   '"Column 1" whole number|"Column 2" text' $'2024,a\n2025,b'
+guess "repeated names"               'Name text|"Name 2" text' $'Name,Name\na,b'
+guess "a blank name"                 'Name text|"Column 2" text|Qty whole number' $'Name,,Qty\na,b,1'
+guess "text above numbers is a name" 'Qty whole number|5 text' $'Qty,5\n1,x'
+data_form "" "ZZ Tab Data" $'x,1\ny,2'
+follow_redirect
+assert_contains "a guess of data says what to do if it is wrong" '<div class="summit-warning" id="-31013">The first row looks like data'
+assert_contains "with the button for it" 'name="Correct the Data"'
+assert_not_contains "instead of starting over" 'name="From a Spreadsheet"'
+
+echo "Correct the data"
+data_form "" "ZZ Tab Data" $'Name,Amount\n"a, b",x\nc,2'
+FIRST="${DRAFT}"
+EDITED=$'"Full Name" text required\nAmount number'
+table_form Review "${DRAFT}" "" "ZZ Tab Data" "${EDITED}"
+http_get "${FROM_DATA}?draft=${DRAFT}"
+assert_contains "the page has the data again" $'Name,Amount\n&quot;a, b&quot;,x\nc,2</textarea>'
+assert_contains "and the table name" 'value="ZZ Tab Data"'
+data_form "" "ZZ Tab Data" $'Name,Amount\n"a, b",y\nc,2' detect "${DRAFT}"
+assert_eq "edited columns are kept" "${EDITED}" "$(draft_columns)"
+assert_sql "the old draft is replaced" "0" "select count(*) from summit_ide_draft where id = '${FIRST}'"
+data_form "" "ZZ Tab Data" $'Name,Amount\n"a, b",1\nc,2' detect "${DRAFT}"
+assert_eq "but not if other types are guessed now" $'Name text\nAmount whole number' "$(draft_columns)"
+data_form "" "ZZ Tab Data" $'n\n1'
+follow_redirect
+assert_contains "one row" '>1 row with 1 cell, the first row has the names'
+
+echo "Ways to write values"
+data_form "" "ZZ Tab Data" $'Total;Count;At;Us;Note\n1,234.50;1,234;31/12/2026 14:30;12/31/2026, 2:30 PM;N/A\n-1,000,000.00;7;1.2.2026;1/2/2026;x\n12;-;N/A;1/2/2026 10:00;y'
+assert_eq "1,234.50 is certainly a number, 1,234 is not" $'Total number\nCount text\nAt text\nUs text\nNote text' "$(draft_columns)"
+create_from_draft $'Total number(12,2)\nCount whole number empty: -\nAt date and time dd/mm/yyyy empty: N/A default 2000-01-01\nUs date and time mm/dd/yyyy\nNote text empty: "N/A"'
+assert_eq "loaded as written" $'1|1234.50|1234|2026-12-31 14:30:00|2026-12-31 14:30:00|\n2|-1000000.00|7|2026-02-01 00:00:00|2026-01-02 00:00:00|x\n3|12.00||2000-01-01 00:00:00|2026-01-02 10:00:00|y' "$(rows)"
+drop_data
+data_form "" "ZZ Tab Data" $'At,Time\n2026-12-31T10:00Z,10:00+02\n2026-12-31 10:00+02:00,10:00'
+COLUMNS=$'At date and time\nTime time'
+table_form Review "${DRAFT}" "" "ZZ Tab Data" "${COLUMNS}"
+table_error "a time zone is refused, not dropped" 'Row 2, At: &quot;2026-12-31T10:00Z&quot; is not a date and time written as 2026-12-31 14:30, without a time zone.' "Create Table" "${DRAFT}" "" "ZZ Tab Data" "${COLUMNS}"
+assert_contains "as an offset" 'Row 3, At: '
+assert_contains "with a time" 'Row 2, Time: &quot;10:00+02&quot;'
+
+echo "Large references"
+sql "create table zz_tab_big (id int primary key, name text); insert into zz_tab_big select i, 'Customer ' || i from generate_series(1, 10000) i" > /dev/null
+data_form "" "ZZ Tab Data" $'Ref,By name\n'"$(seq 10000 | sed 's/.*/&,Customer &/')"
+COLUMNS=$'Ref -> zz_tab_big\nBy name -> zz_tab_big unique'
+table_form Review "${DRAFT}" "" "ZZ Tab Data" "${COLUMNS}"
+START="$(date +%s)"
+table_form "Create Table" "${DRAFT}" "" "ZZ Tab Data" "${COLUMNS}"
+SECONDS_TAKEN=$(($(date +%s) - START))
+assert_sql "10000 rows with two references" "10000|0" "select count(*), count(*) filter (where ref <> by_name) from zz_tab_data"
+[ "${SECONDS_TAKEN}" -le 15 ] && _pass "in seconds (${SECONDS_TAKEN})" || _fail "took ${SECONDS_TAKEN} seconds"
+drop_data
+
 echo "Data that cannot be read"
 data_error "nothing"         "Paste the data first" "ZZ Tab Data" $' \n '
 data_error "short row"       "Row 3 has only 1 of 2 cells." "ZZ Tab Data" $'a,b\n1,2\n3'
@@ -103,6 +160,7 @@ assert_contains "the data is kept" $'a,b\n1,2\n3,4,5\n6,7</textarea>'
 data_error "blank rows count" "Row 4 has only 1 of 2 cells." "ZZ Tab Data" $'a,b\n1,2\n\n3'
 data_error "open quote"      "Row 2, cell 2: the quotes do not match." "ZZ Tab Data" $'a,b\n1,"x\n3,4'
 data_error "text after a quote" "Row 2, cell 1: the quotes do not match." "ZZ Tab Data" $'a,b\n"x" y,2'
+data_error "a title"         "Row 1 has only one cell with content. If it is a title, delete it" "ZZ Tab Data" $'Sales,,\na,b,c\n1,2,3'
 data_error "names only"      "There is only one row." "ZZ Tab Data" 'a,b' names
 data_error "too many columns" "The data has 101 columns, and at most 100 are possible." "ZZ Tab Data" "$(seq -s, 101)"
 data_error "no table name"   "Table Name is required." "" 'a,b'

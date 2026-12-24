@@ -506,7 +506,7 @@ begin
     end if;
     -- Postgres cuts names off at 63 bytes, which must not take the number with it.
     -- A label can be any text. In an alias, quotes end it or mislead the bind scraper, and :x looks like a bind.
-    v_base := coalesce(nullif(trim(regexp_replace(c.label, '["'':;#\\ ]+', ' ', 'g')), ''), 'Column');
+    v_base := coalesce(nullif(trim(regexp_replace(replace(c.label, '''', '’'), '["'':;#\\ ]+', ' ', 'g')), ''), 'Column');
     while octet_length(v_base) > 55 loop v_base := left(v_base, -1); end loop;
     v_heading := v_base;
     for i in 2..1000 loop
