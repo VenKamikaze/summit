@@ -64,6 +64,44 @@ label.label_mandatory::after {
   tab-size: 2;
 }
 
+.field > textarea.summit-code,
+.field > pre.summit-code {
+  font-family: var(--summit-font-code);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  tab-size: 8;
+}
+
+/* Text to read, such as a statement to review */
+.field > pre.summit-code {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 60rem;
+  max-height: 24rem;
+  margin: 0;
+  padding: 0.4rem 0.625rem;
+  overflow: auto;
+  border: 1px solid var(--summit-line);
+  border-radius: var(--summit-radius);
+  background: var(--summit-background);
+}
+
+.field > .summit-field-html {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 60rem;
+}
+
+.summit-field-html table td {
+  padding: 0.15rem 1rem 0.15rem 0;
+  vertical-align: top;
+}
+
+.summit-field-note {
+  display: block;
+  color: var(--summit-muted);
+}
+
 .field > :is(input, select, textarea):read-only:not(select, [type="submit"], [type="button"]) {
   background: var(--summit-background);
 }
