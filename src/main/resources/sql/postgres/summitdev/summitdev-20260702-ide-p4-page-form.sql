@@ -55,10 +55,10 @@ delete from page_processing_source where id in (-22000, -22001, -22002, -22003, 
 delete from page_processing where id in (-22000, -22001, -22002, -22003, -22004, -22005);
 delete from field_label where id in (-22000, -22001, -22002);
 delete from label where id in (-22000, -22001, -22002);
-delete from field_source where id in (-22001, -22007, -22009);
+delete from field_source where id in (-22001, -22007, -22009, -22003);
 delete from region_field where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009);
 delete from field where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009);
-delete from source where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009, -22010, -22011, -22012, -22013, -22014, -22015, -22016, -22017);
+delete from source where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009, -22010, -22011, -22012, -22013, -22014, -22015, -22016, -22017, -22018);
 delete from page_region where id = -22000;
 delete from region where id = -22000;
 delete from application_page where id = -20102;
@@ -115,7 +115,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-22000, -60, 'id',            'static',     'NUMBER',   null),
   (-22001, -60, 'applicationId', 'static',     'NUMBER',   null),
   (-22002, -61, 'name',          'static',     'TEXT',     null),
-  (-22003, -62, 'page_num',      'static',     'NUMBER',   null),
+  (-22003, -62, 'page_num',      'static',     'NUMBER',   'dml_selcel'),
   (-22004, -63, 'template_id',   'dml_select', 'DROPDOWN', null),
   (-22005, -80, 'Save',          'static',     'SUBMIT',   null),
   (-22006, -80, 'Update',        'static',     'SUBMIT',   null),
@@ -159,6 +159,13 @@ values (-22007, 'location.href=''##__CONTEXTPATH__##/run/-20000/-23000?pageParam
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-22007, -22007, -22007, 'Y');
+
+-- A new page gets the next free number
+insert into source (id, "source")
+values (-22018, 'select greatest(coalesce(max(page_num), 0), 0) + 1 from application_page where CAST(application_id as VARCHAR) = :applicationId');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-22003, -22003, -22018, 'Y');
 
 ---------------------------------------------------------------------------
 -- POST: Save = INSERT into PAGE + APPLICATION_PAGE (one CTE), Update = both.

@@ -6,6 +6,10 @@ import java.util.Set;
 
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.exception.SubmitNotShownException;
+import org.awiki.kamikaze.summit.security.AppAccess;
+import org.awiki.kamikaze.summit.security.AppAccessInterceptor;
+import org.awiki.kamikaze.summit.security.AppUser;
+import org.awiki.kamikaze.summit.service.DevToolbar;
 import org.awiki.kamikaze.summit.service.NavigationService;
 import org.awiki.kamikaze.summit.service.PageRenderingService;
 import org.awiki.kamikaze.summit.service.PageRenderingServiceImpl;
@@ -47,25 +51,44 @@ public class PageRenderController {
   private static final Logger logger = LoggerFactory.getLogger(PageRenderController.class);
 
   private PageRenderingService renderService;
+  private DevToolbar devToolbar;
+  private NavigationService navigationService;
+  private AppAccess appAccess;
 
   @Autowired
   public void setRenderService(PageRenderingService renderService) {
     this.renderService = renderService;
   }
 
-  private NavigationService navigationService;
+  @Autowired
+  public void setDevToolbar(DevToolbar devToolbar) {
+    this.devToolbar = devToolbar;
+  }
 
   @Autowired
   public void setNavigationService(NavigationService navigationService) {
     this.navigationService = navigationService;
   }
 
-  /** The start page of an application: the first one in its navigation. Shows nothing itself, so who may see it is up to that page. */
+  @Autowired
+  public void setAppAccess(AppAccess appAccess) {
+    this.appAccess = appAccess;
+  }
+
+  /**
+   * Leads to the first page in the navigation of an application that the user can open, or to its login if one is
+   * needed first. It must stay a mere redirect: AppAccessInterceptor lets it through, as access is decided on at the target.
+   */
   @GetMapping("/run/{applicationId}")
-  public RedirectView start(@PathVariable String applicationId) {
-    final String url = navigationService.getStartUrl(toId(applicationId));
+  public RedirectView start(@PathVariable String applicationId, HttpServletRequest request) {
+    final long id = toId(applicationId);
+    final AppUser user = AppUser.current();
+    String url = user == null && appAccess.isProtected(id) ? null : navigationService.getHomeUrl(id, user);
+    if(url == null && user == null && !appAccess.findClosedPages(id, null).isEmpty()) {
+      url = request.getContextPath() + AppAccessInterceptor.getLoginPath(id);
+    }
     if(url == null) {
-      throw new ResourceNotFoundException("Application " + applicationId + " has no page to start with: its navigation is empty, and it has no page that can be opened without parameters.");
+      throw new ResourceNotFoundException("Application " + applicationId + " has no page to start with: there is none in its navigation, or none that can be opened without parameters.");
     }
     final RedirectView redirect = new RedirectView(url); // has the context path already
     redirect.setExpandUriTemplateVariables(false);
@@ -91,7 +114,7 @@ public class PageRenderController {
     final String page = successMessages == null
             ? renderService.renderPageToString(toId(applicationId), toId(pageId), parameterMap)
             : renderService.renderPageToString(toId(applicationId), toId(pageId), parameterMap, successMessages, false);
-    return ResponseEntity.ok().contentType(HTML_UTF8).body(page);
+    return ResponseEntity.ok().contentType(HTML_UTF8).body(devToolbar.addTo(page, toId(applicationId), toId(pageId)));
   }
 
   /**
@@ -119,7 +142,7 @@ public class PageRenderController {
      // render in the notification area.
      try {
        final String page = renderService.renderPageAfterFailedSubmit(toId(applicationId), toId(pageId), formData, result);
-       return ResponseEntity.ok().contentType(HTML_UTF8).body(page);
+       return ResponseEntity.ok().contentType(HTML_UTF8).body(devToolbar.addTo(page, toId(applicationId), toId(pageId)));
      }
      catch(RuntimeException e) {
        throw new SubmitNotShownException(result.getErrors(), e);

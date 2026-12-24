@@ -6,6 +6,7 @@
  *   form in edit mode (id:), Create button -> create mode (id:0,pageId:<id>).
  * Form:    /run/-20000/-23100?pageParams=id:0,pageId:<pageId>  (create)
  *          /run/-20000/-23100?pageParams=id:<regionId>         (edit)
+ *          With applicationId:<id> it leads back to a page of several applications in that one.
  *
  * ID blocks: report -23000..-23099, form -23100..-23199. Re-runnable.
  *
@@ -70,8 +71,8 @@ delete from page_processing where id in (-23100, -23101, -23102, -23103, -23104,
 delete from field_label where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106);
 delete from label where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106);
 delete from field_source where id in (-23001, -23002, -23101, -23102, -23103, -23104, -23105, -23191, -23192, -23193, -23194);
-delete from region_field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193, -23194);
-delete from field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193, -23194);
+delete from region_field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193, -23194, -23195);
+delete from field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193, -23194, -23195);
 delete from region_source where id in (-23000);
 delete from source where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23112, -23113, -23114, -23115, -23116, -23117, -23118, -23190, -23191, -23192, -23193, -23194, -23195, -23196);
 delete from page_region where id in (-23000, -23100);
@@ -185,6 +186,7 @@ values (-23100, -23100, 0, 'id'),
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
   (-23100, -60, 'id',                   'static',     'NUMBER',   null),
   (-23101, -60, 'pageId',               'static',     'NUMBER',   null),
+  (-23195, -60, 'applicationId',        'static',     'NUMBER',   null),
   (-23102, -61, 'name',                 'static',     'TEXT',     null),
   (-23103, -62, 'region_num',           'static',     'NUMBER',   null),
   (-23104, -63, 'template_id',          'dml_select', 'DROPDOWN', null),
@@ -203,6 +205,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-23100, -23100, -23100, 1),
+  (-23195, -23100, -23195, 1),
   (-23101, -23100, -23101, 2),
   (-23102, -23100, -23102, 3),
   (-23103, -23100, -23103, 4),
@@ -338,8 +341,8 @@ where not exists (select 1 from code_processing_type where code = 'BRANCH1');
 
 insert into source (id, "source") values
   (-23112, 'select ''true'' where :REQUEST in (''Update'', ''Delete'')'),
-  (-23113, '/run/-20000/-28000?id=:pageId'),
-  (-23118, '/run/-20000/-23100?id=:id');
+  (-23113, '/run/-20000/-28000?applicationId=:applicationId&id=:pageId'),
+  (-23118, '/run/-20000/-23100?applicationId=:applicationId&id=:id');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num) values
   (-23105, -23100, 'BRANCH1', 4),

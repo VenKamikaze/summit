@@ -24,6 +24,8 @@ class NavigationServiceImplTest {
         assertTrue(needsParameters("select 1 from t where id = :id"));
         assertTrue(needsParameters("select 'it''s' from t where id=:id -- comment"));
         assertFalse(needsParameters("select id::text, '12:30', to_char(d, 'HH24:MI') as \"a:b\" from t -- see :id\n/* or\n :id */"));
+        assertFalse(needsParameters("select 1 from t where owner = :APP_USER"));
+        assertTrue(needsParameters("select 1 from t where owner = :APP_USER_ID"));
         assertFalse(NavigationServiceImpl.needsParameters("dml_report", null));
         assertFalse(NavigationServiceImpl.needsParameters("static", "<p style=\"color:red\">Note:this</p>"));
         assertFalse(NavigationServiceImpl.needsParameters(null, ":id"));
@@ -42,6 +44,14 @@ class NavigationServiceImplTest {
         assertEquals("mailto:a@example.org", NavigationServiceImpl.resolveUrl("mailto:a@example.org", ""));
         for(String bad : new String[] {null, " ", "javascript:alert(1)", " JavaScript:alert(1)", "java\tscript:alert(1)", "\u0001javascript:x", "data:text/html,x"}) {
             assertNull(NavigationServiceImpl.resolveUrl(bad, ""), bad);
+        }
+    }
+
+    @Test
+    void anApplicationStartsWithAPage() {
+        assertTrue(NavigationServiceImpl.isPage("/app/run/-1/2?x=1", "/app"));
+        for(String other : new String[] {"/run/1/2", "/app/run/1", "https://example.org/run/1/2", "//example.org/run/1/2", "?a=b"}) {
+            assertFalse(NavigationServiceImpl.isPage(other, "/app"), other);
         }
     }
 

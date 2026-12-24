@@ -83,9 +83,13 @@ public class ErrorDescriber
     return StringUtils.normalizeSpace(databaseMessage(root).replaceAll("(?<![.:;,!?])\\s*\\n\\s*", ". "));
   }
 
-  /** Without the PL/pgSQL call stack, which Postgres appends to the message. */
+  /**
+   * Without the PL/pgSQL call stack, which Postgres appends to the message, and without password hashes: it also
+   * quotes the row that it refused. application.properties masks those in the log.
+   */
   private static String databaseMessage(final Throwable root) {
-    return StringUtils.substringBefore(StringUtils.removeStart(root.getMessage(), "ERROR: "), "\n  Where: ").strip();
+    return StringUtils.substringBefore(StringUtils.removeStart(root.getMessage(), "ERROR: "), "\n  Where: ").strip()
+            .replaceAll("\\$2[aby]?\\$\\d\\d\\$[./0-9A-Za-z]{1,53}", "***");
   }
 
   private String location(final Throwable error) {

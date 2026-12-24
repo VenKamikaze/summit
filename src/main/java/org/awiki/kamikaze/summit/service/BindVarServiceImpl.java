@@ -15,6 +15,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.mapper.BindVarMapper;
+import org.awiki.kamikaze.summit.security.AppUser;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.SqlParameter;
@@ -52,6 +53,19 @@ public class BindVarServiceImpl implements BindVarService
     return names;
   }
 
+  /** The reserved :APP_USER, as the query spells it. Nothing in the request or page can set it. */
+  private static BindVar appUserBind(final String name) {
+    return new BindVar(AppUser.currentName(), java.sql.Types.VARCHAR, name);
+  }
+
+  private static List<BindVar> appUserBinds(final String sql) {
+    return findBindVarNames(sql).stream().filter(AppUser::isBindName).map(BindVarServiceImpl::appUserBind).collect(Collectors.toList());
+  }
+
+  private static boolean isNotAppUser(final PageItem<String> field) {
+    return !AppUser.isBindName(field.getName());
+  }
+
   @Override
   public List<BindVar> createBindVarsFromFields(String regionQuery, final Map<String, PageItem<String>> fields) {
     Map<String, PageItem<String>> fieldsForBinding = new HashMap<String, PageItem<String>>();
@@ -62,7 +76,7 @@ public class BindVarServiceImpl implements BindVarService
       }
     }
     
-    return convertFieldsToBindVars(fieldsForBinding.values());
+    return convertFieldsToBindVars(regionQuery, fieldsForBinding.values());
   }
 
   @Override
@@ -70,7 +84,10 @@ public class BindVarServiceImpl implements BindVarService
     final List<BindVar> bindVars = new ArrayList<>(parameterMap.size());
     
     for(final String name : findBindVarNames(regionQuery)) {
-      if (parameterMap.containsKey(name)) {
+      if (AppUser.isBindName(name)) {
+        bindVars.add(appUserBind(name));
+      }
+      else if (parameterMap.containsKey(name)) {
         bindVars.add(new BindVar(parameterMap.get(name).get(0), java.sql.Types.VARCHAR, name)); // TODO FIXME: work with multiple values!
       }
     }
@@ -83,6 +100,10 @@ public class BindVarServiceImpl implements BindVarService
           final MultiValueMap<String, String> parameterMap) {
     final List<BindVar> bindVars = new ArrayList<>();
     for(final String name : findBindVarNames(query)) {
+      if(AppUser.isBindName(name)) {
+        bindVars.add(appUserBind(name));
+        continue;
+      }
       String value = parameterMap.getFirst(name);
       if(value == null && populatedFields != null && populatedFields.containsKey(name)) {
         value = populatedFields.get(name).getFieldValue().getResultValue();
@@ -93,8 +114,10 @@ public class BindVarServiceImpl implements BindVarService
   }
 
   @Override
-  public List<BindVar> convertFieldsToBindVars(Collection<PageItem<String>> fields) {
-    return fields.parallelStream().map(f -> mapper.map(f)).collect(Collectors.toList());
+  public List<BindVar> convertFieldsToBindVars(final String query, Collection<PageItem<String>> fields) {
+    final List<BindVar> bindVars = appUserBinds(query);
+    bindVars.addAll(fields.parallelStream().filter(BindVarServiceImpl::isNotAppUser).map(f -> mapper.map(f)).collect(Collectors.toList()));
+    return bindVars;
     //return new ArrayList<>(CollectionUtils.collect(fields, mapper));
   }
   

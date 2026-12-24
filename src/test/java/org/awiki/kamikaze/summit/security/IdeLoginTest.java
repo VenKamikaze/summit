@@ -85,18 +85,17 @@ class IdeLoginTest
 
         assertEquals(new TreeSet<>(Set.of(
                 // depends on the page or region
-                "/run/{applicationId}/{pageId}", "/api/filter/json/{regionId}", "/api/filter/json/{applicationId}/{pageId}",
+                "/run/{applicationId}", "/run/{applicationId}/{pageId}", "/api/filter/json/{regionId}", "/api/filter/json/{applicationId}/{pageId}",
                 "/api/filter/{applicationId}/{pageId}/{columnName}", "/api/filter/csv/{regionId}",
                 // always metadata
                 "/edit/{applicationId}/{pageId}", "/api/field/{fieldId}",
-                // only leads to a page, which is decided on by itself
-                "/run/{applicationId}",
                 // public
-                "/", "/login", "/error", "/error/uncaughtException", "/error/resourceNotFound")), patterns);
+                "/", "/login", "/app-login/{applicationId}", "/app-logout/{applicationId}", "/error", "/error/uncaughtException", "/error/resourceNotFound")), patterns);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "/run/-20000", "/run/%2D20000", "/run/-020000", "/run/-1", // the start of the IDE
             "/run/-20000/-21000", "/run/-20000/-21100?pageParams=id:0", "/run/-20000/99", // IDE, whether or not the page exists
             "/run/-30050/-21000", "/run/1/-21000", // an IDE page through another application
             "/run/-30050/-30051", // a page with one of the IDE's regions
@@ -109,9 +108,10 @@ class IdeLoginTest
     }
 
     @Test
-    void startOfTheIdeOnlyLeadsToAProtectedPage() throws Exception {
-        mvc.perform(get("/run/-20000")).andExpect(status().isFound()).andExpect(redirectedUrl("/run/-20000/-21000"));
-        mvc.perform(get("/run/-20000/-21000")).andExpect(redirectedUrl("/login"));
+    void theStartOfTheIdeIsForDevelopers() throws Exception {
+        mvc.perform(submit("/run/-20000")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/run/-20000").cookie(logIn(null))).andExpect(status().isFound()).andExpect(redirectedUrl("/run/-20000/-21000"));
+        mvc.perform(get("/run/-30050")).andExpect(status().isFound()).andExpect(redirectedUrl("/run/-30050/-30050")).andExpect(content().string(""));
     }
 
     @ParameterizedTest
@@ -256,6 +256,15 @@ class IdeLoginTest
     void theUsersOfApplicationsDoNotSeeErrorDetails() throws Exception {
         mvc.perform(get("/api/filter/json/-30051")).andExpect(status().isInternalServerError())
                 .andExpect(content().string(not(containsString("zz_secret_table"))));
+    }
+
+    @Test
+    void onlyDevelopersGetTheToolbar() throws Exception {
+        mvc.perform(get("/run/-30050/-30050")).andExpect(status().isOk()).andExpect(content().string(not(containsString("summit-dev-toolbar"))));
+        mvc.perform(get("/run/-30050/-99999")).andExpect(status().isNotFound()).andExpect(content().string(not(containsString("summit-dev-toolbar"))));
+
+        mvc.perform(get("/run/-30050/-30050").cookie(logIn(null))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("<aside id=\"summit-dev-toolbar\"")));
     }
 
     @Test

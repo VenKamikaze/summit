@@ -16,11 +16,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import org.awiki.kamikaze.summit.domain.Application;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
+import org.awiki.kamikaze.summit.security.AppAccess;
+import org.awiki.kamikaze.summit.security.AppAccessInterceptor;
+import org.awiki.kamikaze.summit.security.AppUser;
 import org.awiki.kamikaze.summit.security.IdeAccess;
 import org.awiki.kamikaze.summit.service.formatter.FormatEnums;
 import org.awiki.kamikaze.summit.util.component.VariableManager;
@@ -50,8 +55,10 @@ public class NavigationServiceImpl implements NavigationService
   // The parts of SQL that a :bind cannot be in
   private static final Pattern SQL_LITERAL_OR_COMMENT = Pattern.compile("'(?:[^']|'')*'|\"[^\"]*\"|--[^\\n]*|/\\*.*?\\*/", Pattern.DOTALL);
 
-  // A :bind, but not a ::cast
-  private static final Pattern BIND_VARIABLE = Pattern.compile("(?<!:):[A-Za-z_]");
+  // A :bind, but not a ::cast, and not the reserved :APP_USER, which is not a parameter
+  private static final Pattern BIND_VARIABLE = Pattern.compile("(?<!:):(?!(?i:" + AppUser.BIND_NAME + ")\\b)[A-Za-z_]");
+
+  private static final Pattern PAGE_URL = Pattern.compile("/run/(-?\\d{1,18})/(-?\\d{1,18})(?:[?#].*)?");
 
   private static final Pattern URL_SCHEME = Pattern.compile("^[^/?#]*?:");
   private static final Pattern LINKABLE_URL = Pattern.compile("^(https?|mailto):.*", Pattern.CASE_INSENSITIVE);
@@ -78,6 +85,7 @@ public class NavigationServiceImpl implements NavigationService
   private NamedParameterJdbcTemplate jdbc;
   private VariableManager summitGlobalsVariableManager;
   private IdeAccess ideAccess;
+  private AppAccess appAccess;
 
   @Autowired
   public void setNamedParameterJdbcTemplate(NamedParameterJdbcTemplate jdbc) {
@@ -95,6 +103,11 @@ public class NavigationServiceImpl implements NavigationService
     this.ideAccess = ideAccess;
   }
 
+  @Autowired
+  public void setAppAccess(AppAccess appAccess) {
+    this.appAccess = appAccess;
+  }
+
   /** An item in the navigation or breadcrumb. The url is null for an item that is not a link. */
   static class Entry {
     final Long pageId;
@@ -110,32 +123,73 @@ public class NavigationServiceImpl implements NavigationService
   }
 
   @Override
-  public String getStartUrl(final long applicationId)
-  {
-    return StringUtils.trimToNull(findFirstUrl(getNavigation(applicationId)));
-  }
-
-  @Override
   public Map<String, String> getShellVariables(final Application application, final PageDto page,
           final MultiValueMap<String, String> parameterMap)
   {
+    final AppUser user = AppUser.current();
     final List<Entry> trail = getBreadcrumb(application.getId(), page.getId(), parameterMap);
-    final List<Entry> entries = getNavigation(application.getId());
+    final Set<Long> closedPages = appAccess.findClosedPages(application.getId(), user);
+    final List<Entry> entries = getNavigation(application.getId(), closedPages);
 
     final Map<String, String> result = new HashMap<>();
     result.put(FormatEnums.REPLACEMENT_APPLICATION_ID_VARIABLE.toString(), Long.toString(application.getId()));
     result.put(FormatEnums.REPLACEMENT_APPLICATION_NAME_VARIABLE.toString(),
             escapeDataForTemplate(nameOrId(application.getName(), "Application", application.getApplicationNum())));
-    result.put(FormatEnums.REPLACEMENT_APPLICATION_HOME_VARIABLE.toString(), escapeDataForTemplate(findFirstUrl(entries)));
+    result.put(FormatEnums.REPLACEMENT_APPLICATION_HOME_VARIABLE.toString(), escapeDataForTemplate(findFirstUrl(entries, url -> true)));
     result.put(FormatEnums.REPLACEMENT_NAVIGATION_VARIABLE.toString(), formatNavigation(entries, page.getId(), trail)
-            + (application.getId() == IdeAccess.IDE_APPLICATION_ID && ideAccess.isLoggedIn() ? formatLogout() : StringUtils.EMPTY));
+            + (application.getId() == IdeAccess.IDE_APPLICATION_ID && ideAccess.isLoggedIn() ? formatLogout() : StringUtils.EMPTY)
+            + formatAppLogin(application.getId(), user, !closedPages.isEmpty()));
+    result.put(FormatEnums.REPLACEMENT_APP_USER_VARIABLE.toString(), user == null ? StringUtils.EMPTY : escapeDataForTemplate(user.name()));
     result.put(FormatEnums.REPLACEMENT_BREADCRUMB_VARIABLE.toString(), formatBreadcrumb(trail));
     return result;
   }
 
+  @Override
+  public String getHomeUrl(final long applicationId, final AppUser user)
+  {
+    final String contextPath = contextPath();
+    return StringUtils.trimToNull(findFirstUrl(getNavigation(applicationId, appAccess.findClosedPages(applicationId, user)), url -> isPage(url, contextPath)));
+  }
+
   // ---------------------------------------------------------------- navigation
 
-  private List<Entry> getNavigation(final long applicationId)
+  /** The entries without the pages that the user cannot open. */
+  private List<Entry> getNavigation(final long applicationId, final Set<Long> closedPages)
+  {
+    final List<Entry> entries = getAllNavigation(applicationId, closedPages);
+    return closedPages.isEmpty() ? entries : withoutPages(entries, applicationId, closedPages, contextPath());
+  }
+
+  /** A closed entry that still has open ones below it remains as their heading. */
+  static List<Entry> withoutPages(final List<Entry> entries, final long applicationId, final Set<Long> closedPages, final String contextPath)
+  {
+    final List<Entry> result = new ArrayList<>();
+    for(final Entry entry : entries) {
+      final List<Entry> children = withoutPages(entry.children, applicationId, closedPages, contextPath);
+      final boolean closed = closedPages.contains(entry.pageId) || leadsTo(entry.url, applicationId, closedPages, contextPath);
+      if(children.isEmpty() && (closed || entry.url == null && !entry.children.isEmpty())) {
+        continue;
+      }
+      final Entry open = closed ? new Entry(null, entry.label, null) : new Entry(entry.pageId, entry.label, entry.url);
+      open.children.addAll(children);
+      result.add(open);
+    }
+    return result;
+  }
+
+  /** Not another site, nor an address that would redirect again. */
+  static boolean isPage(final String url, final String contextPath)
+  {
+    return url.startsWith(contextPath) && PAGE_URL.matcher(url.substring(contextPath.length())).matches();
+  }
+
+  private static boolean leadsTo(final String url, final long applicationId, final Set<Long> pages, final String contextPath)
+  {
+    final Matcher page = PAGE_URL.matcher(StringUtils.removeStart(StringUtils.defaultString(url), contextPath));
+    return page.matches() && Long.parseLong(page.group(1)) == applicationId && pages.contains(Long.parseLong(page.group(2)));
+  }
+
+  private List<Entry> getAllNavigation(final long applicationId, final Set<Long> closedPages)
   {
     final Map<Long, Entry> entries = new LinkedHashMap<>();
     final Map<Long, Long> parents = new HashMap<>();
@@ -154,7 +208,7 @@ public class NavigationServiceImpl implements NavigationService
     };
     jdbc.query(ENTRIES_SQL, Map.of("applicationId", applicationId), collect);
     if(entries.isEmpty()) {
-      return getDefaultNavigation(applicationId);
+      return getDefaultNavigation(applicationId, closedPages);
     }
 
     final List<Entry> topLevel = new ArrayList<>();
@@ -174,7 +228,7 @@ public class NavigationServiceImpl implements NavigationService
    * An application without navigation entries lists its pages that can be opened
    * without parameters, in page_num order.
    */
-  private List<Entry> getDefaultNavigation(final long applicationId)
+  private List<Entry> getDefaultNavigation(final long applicationId, final Set<Long> closedPages)
   {
     final Map<Long, Entry> pages = new LinkedHashMap<>();
     final Set<Long> withParameters = new HashSet<>();
@@ -187,6 +241,7 @@ public class NavigationServiceImpl implements NavigationService
     };
     jdbc.query(DEFAULT_ENTRIES_SQL, Map.of("applicationId", applicationId), collect);
     pages.keySet().removeAll(withParameters);
+    pages.keySet().removeAll(closedPages);
     return groupLongList(new ArrayList<>(pages.values()));
   }
 
@@ -208,10 +263,10 @@ public class NavigationServiceImpl implements NavigationService
         && BIND_VARIABLE.matcher(SQL_LITERAL_OR_COMMENT.matcher(source).replaceAll(" ")).find();
   }
 
-  private static String findFirstUrl(final List<Entry> entries)
+  private static String findFirstUrl(final List<Entry> entries, final Predicate<String> accepted)
   {
     for(final Entry entry : entries) {
-      final String url = entry.url != null ? entry.url : findFirstUrl(entry.children);
+      final String url = entry.url != null && accepted.test(entry.url) ? entry.url : findFirstUrl(entry.children, accepted);
       if(!url.isEmpty()) {
         return url;
       }
@@ -224,6 +279,18 @@ public class NavigationServiceImpl implements NavigationService
   {
     return "<form class=\"summit-logout\" action=\"" + escapeDataForTemplate(contextPath()) + "/logout\" method=\"post\">"
         + "<input type=\"hidden\" name=\"_csrf\" value=\"##__CSRF__##\" /><button type=\"submit\">Log out</button></form>";
+  }
+
+  /** Who is logged in to the application and a way out, or a way in if it has pages that need a login. */
+  private String formatAppLogin(final long applicationId, final AppUser user, final boolean hasClosedPages)
+  {
+    if(user == null) {
+      return !hasClosedPages ? StringUtils.EMPTY
+          : "<div class=\"summit-logout\"><a href=\"" + escapeDataForTemplate(contextPath() + AppAccessInterceptor.getLoginPath(applicationId)) + "\">Log in</a></div>";
+    }
+    return "<form class=\"summit-logout\" action=\"" + escapeDataForTemplate(contextPath() + AppAccessInterceptor.getLogoutPath(applicationId)) + "\" method=\"post\">"
+        + "<input type=\"hidden\" name=\"_csrf\" value=\"##__CSRF__##\" /><span class=\"summit-user\">" + escapeDataForTemplate(user.name())
+        + "</span><button type=\"submit\">Log out</button></form>";
   }
 
   static String formatNavigation(final List<Entry> entries, final Long currentPageId, final List<Entry> trail)
@@ -288,7 +355,8 @@ public class NavigationServiceImpl implements NavigationService
   /**
    * Walks up from the page through its breadcrumb parents. Each page's source returns its
    * own label and the parameters of its parent, whose source runs with those in turn. A
-   * page above that lacks a parameter cannot be opened, so the trail leaves it out.
+   * page above that lacks a parameter cannot be opened, so the trail leaves it out. It starts
+   * below a page that the user may not open: its label can be data.
    * @return the trail from the top page down to the current one; empty if the page has no breadcrumb.
    */
   private List<Entry> getBreadcrumb(final long applicationId, final long currentPageId, final MultiValueMap<String, String> parameterMap)
@@ -299,7 +367,8 @@ public class NavigationServiceImpl implements NavigationService
     boolean parametersKnown = true;
     Long pageId = currentPageId;
     try {
-      while(pageId != null && visited.add(pageId)) {
+      while(pageId != null && visited.add(pageId)
+              && (pageId == currentPageId || appAccess.decidePage(applicationId, pageId, AppUser.current()) == AppAccess.Decision.ALLOWED)) {
         final List<Map<String, Object>> breadcrumbs = jdbc.queryForList(BREADCRUMB_SQL, Map.of("applicationId", applicationId, "pageId", pageId));
         if(breadcrumbs.isEmpty()) {
           break; // the page above no longer exists
@@ -377,7 +446,7 @@ public class NavigationServiceImpl implements NavigationService
 
       @Override
       public Object getValue(final String name) {
-        return parameters.getFirst(name);
+        return AppUser.isBindName(name) ? AppUser.currentName() : parameters.getFirst(name);
       }
 
       @Override

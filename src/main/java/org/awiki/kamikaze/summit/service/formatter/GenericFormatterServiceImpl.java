@@ -23,6 +23,7 @@ import org.awiki.kamikaze.summit.exception.ErrorDescription;
 import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.security.CsrfTokenProvider;
 import org.awiki.kamikaze.summit.service.ConditionalEvaluatorService;
+import org.awiki.kamikaze.summit.service.DevToolbar;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
 import org.awiki.kamikaze.summit.util.component.VariableManager;
 import org.slf4j.Logger;
@@ -42,6 +43,7 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
   private ProxyFormatterService formatters;
   private ConditionalEvaluatorService conditionalService;
   private ErrorDescriber errorDescriber;
+  private DevToolbar devToolbar;
   
   public static final List<String> RESPONSIBILITIES = new ArrayList<String>(6);
   static {  RESPONSIBILITIES.add(PageDto.class.getCanonicalName());
@@ -82,6 +84,11 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
   @Autowired
   public void setErrorDescriber(ErrorDescriber errorDescriber) {
     this.errorDescriber = errorDescriber;
+  }
+
+  @Autowired
+  public void setDevToolbar(DevToolbar devToolbar) {
+    this.devToolbar = devToolbar;
   }
 
   @Override
@@ -160,6 +167,10 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
     }
     if(description.source() != null) {
       html.append("<details><summary>Source</summary><pre>").append(escapeDataForTemplate(description.source())).append("</pre></details>");
+    }
+    final DevToolbar.EditLink edit = devToolbar.findEditLink(error);
+    if(edit != null) {
+      html.append("<div><a href=\"").append(escapeDataForTemplate(edit.url())).append("\">").append(edit.label()).append("</a></div>");
     }
     return html.append("</div></div>");
   }

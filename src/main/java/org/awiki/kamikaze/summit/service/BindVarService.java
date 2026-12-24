@@ -37,10 +37,11 @@ public interface BindVarService
           final MultiValueMap<String, String> parameterMap);
   
   /**
+   * @param query - for the reserved :APP_USER, which is not a field
    * @param fields that have already been processed and have PostProcessed values.
    * @return
    */
-  public List<BindVar> convertFieldsToBindVars(Collection<PageItem<String>> fields);
+  public List<BindVar> convertFieldsToBindVars(final String query, Collection<PageItem<String>> fields);
   
   /**
    * Before performing actual queries against a JDBC driver, we need to convert our BindVar types into

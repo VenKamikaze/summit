@@ -18,7 +18,8 @@ tables:
 ```
 APPLICATION
   ├─ NAVIGATION_ENTRY (navigation_num, parent_id, label, page_id or url)
-  └─ APPLICATION_PAGE (page_num)
+  ├─ APPLICATION_USER ─ APPLICATION_USER_ROLE (who can log in, §6.4)
+  └─ APPLICATION_PAGE (page_num, access_code, access_role)
        └─ PAGE (template_id)
             ├─ PAGE_REGION (region_num)
             │    └─ REGION (template_id, code_region_type, source_type_code)
@@ -87,6 +88,7 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 | -83   | submit button that asks first (Delete)     |
 | -84   | submit button, secondary look              |
 | -1000 | field label                                |
+| -32000 | new password: SQL gets its bcrypt hash, blank stays blank |
 
 **One re-runnable file per page.** Every summitdev file starts with a
 transaction, deletes its own rows (children first — reverse FK order), then
@@ -126,6 +128,7 @@ Consequences:
 - Fields are only visible as binds to sources in the **same region** —
   duplicate hidden fields into every region that needs them.
 - `:REQUEST` is reserved: on POST it holds the submitted button's name.
+- `:APP_USER` is reserved: the name of the logged-in user, null if there is none (§6.4).
 
 ## Shortcut: generate the pages from a table
 
@@ -546,6 +549,11 @@ add an empty key (`select '', '- None -' union all ...`) and save it with
 `NULLIF(:bind, '')`. Without one, a row whose value is null shows a blank option that
 a new row does not have.
 
+In the region's queries and field conditions, `:name` is the key of the selected option (VARCHAR), so a dropdown in a report
+region can filter it: see `doc/getting-started.md`, chapter 5. With no option selected (the page was opened without the parameter, and there is no
+default value) it is null, while the browser shows the first option. So give a filter an empty first option, such as
+`select '', 'All customers' union all ...`, or a default value.
+
 Other fields can have such a query too, for one value: `source_type_code 'dml_selcel'` with a
 field_source flag `'N'` always decides the value unless a parameter does;
 `default_source_type_code 'dml_selcel'` with flag `'Y'` only fills an empty field.
@@ -568,7 +576,9 @@ setup it lists the application's pages that can be opened without parameters, in
 no binds. If there are more than eight, the first seven are shown and
 the rest go in a "More" group. To choose the entries yourself, use Navigation on the
 application form in the IDE, or insert `NAVIGATION_ENTRY` rows; one row
-replaces the whole default list.
+replaces the whole default list. The IDE offers to make entries of that list along with
+the first one (`summit_ide_default_navigation`, which has to list the same pages as
+`NavigationServiceImpl`).
 
 ```sql
 insert into navigation_entry (id, application_id, parent_id, navigation_num, label, page_id, url) values
@@ -615,6 +625,49 @@ secondary, but a button named Create... is primary and Delete... or Remove...
 destructive. In a template of your own, the classes `summit-button-primary`,
 `-secondary` and `-danger` choose explicitly. A textarea is monospace if its field
 name contains source, sql, html or script.
+
+### 6.4 Login, users and roles
+
+An application is public by default. **Users and access** on the application form in the IDE sets who can open it, a page of it,
+and who its users are. In SQL:
+
+```sql
+update application set access_code = 'LOGIN' where id = -25000;                 -- PUBLIC or LOGIN
+update application_page set access_code = 'PUBLIC' where id = -25001;           -- null: as the application
+update application_page set access_code = 'ROLE', access_role = 'manager' where id = -25002; -- LOGIN: any user
+```
+
+- Pages, submits and report data are all covered. Visitors are sent to the login page and then to the page they
+  wanted. The menu leaves out what the user cannot open, and shows their name with Log out, or Log in.
+- Settings follow the content: a page that shares a region with another page, or is in several applications, needs
+  what each of them needs. Give a public page regions of its own. What two applications protect cannot be opened.
+- Each application has its own users. Role names are free, and compared without regard to case.
+- Create users in the IDE. Passwords are hashed by Summit; the table refuses anything but a bcrypt hash. Any form can set one
+  with a field that has template -32000.
+- Developers get no special treatment: create a user to try a protected application.
+- After 5 failed attempts for a user, one a minute is let through. A browser that this user has logged in from before counts on its own,
+  so others cannot keep them out of it. They can delay a login from a new browser.
+- Copies, exports and imports (§7.1) keep the settings, but not the users.
+- A file that deletes and re-inserts its pages has to include their `access_code` and `access_role`, or they go back to the setting
+  of the application. One that deletes its application makes it public again unless it sets the `access_code`, and deletes its users.
+
+`:APP_USER` is the user's name in every source, condition, validation and branch, always VARCHAR, and null if nobody is logged in.
+A field or parameter of that name cannot change it. Use it to show or change only a user's own rows; requiring a login
+does not do that for you:
+
+```sql
+'select id, title from ticket where owner = :APP_USER'
+'update ticket set title = :title where CAST(id as VARCHAR) = :id and owner = :APP_USER'
+'select 1 from application_user_role r join application_user u on u.id = r.user_id where u.application_id = -25000 and u.username = :APP_USER and r.role_name = ''manager'''
+```
+
+Use `:APP_USER` in the SQL itself. A field that is filled from it, such as a hidden `owner`, holds whatever the request says: `:owner` can be
+anyone. Rows that hold a user name keep the old one if you change it.
+
+The last example, as an `EXISTS` condition of a button and of the processing behind it, limits an action to a role. It has the id of the application, which a copy
+or import keeps: change it there. Hiding only the button
+does not: the submit can be sent without it. In a page template, `##__APP_USER__##` is the name as HTML text. A template without
+`##__NAVIGATION__##` needs a log out form of its own, which posts `_csrf` to `/app-logout/<application id>`.
 
 ## 7. Loading and verifying
 
@@ -663,6 +716,10 @@ EOF
   Ids in any other form (computed URLs, URLs with a host, ids as SQL values) stay as they are.
 - `summit.ide.access` protects the IDE by the ids of its applications, so a copy or import of the IDE
   is open to everyone. The IDE has no Copy button for its own pages; the psql functions do copy them.
+- Copies and exports keep who may open the application and its pages (§6.4). A page that also needs what another application, or for a
+  copied page another page, asks for, because they share it or a region, gets that as its own setting: a copy is never open to more people. If that takes
+  several roles, it gets a role that nobody has. Users are not copied or exported: create them, or nobody can log in. An export from
+  before these settings existed is imported as public. Deleting an application deletes its users.
 - Templates of your own are included in an export, and created on import unless an equal one
   exists. Copies use the same templates. Deleting never deletes templates. An import never
   adds below a standard template (-1..-1999), and refuses templates that nothing in it uses.

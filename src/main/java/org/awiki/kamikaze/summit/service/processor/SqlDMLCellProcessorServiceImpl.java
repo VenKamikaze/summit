@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import org.awiki.kamikaze.summit.security.AppUser;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResult;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,7 +95,12 @@ public class SqlDMLCellProcessorServiceImpl implements SingularSourceProcessorSe
     MapSqlParameterSource params = new MapSqlParameterSource();
     for(BindVar var : bindVars)
     {
-      params.addValue(var.getBindParameter(), var.getValue());
+      if(AppUser.isBindName(var.getBindParameter())) {
+        params.addValue(var.getBindParameter(), var.getValue(), var.getType()); // for ":APP_USER is null", which needs a type
+      }
+      else {
+        params.addValue(var.getBindParameter(), var.getValue());
+      }
     }
     return params;
   }

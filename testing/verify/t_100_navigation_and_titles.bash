@@ -124,6 +124,7 @@ APPS='<li><a href="/run/-20000/-21000">Applications</a></li>'
 IDE='<li><a href="/run/-20000/-21100?id=-20000">Summit - IDE</a></li>'
 PAGES='<li><a href="/run/-20000/-20002?applicationId=-20000">Pages</a></li>'
 PAGE='<li><a href="/run/-20000/-28000?id=-21000">Applications</a></li>'
+PAGE_IN_IDE='<li><a href="/run/-20000/-28000?id=-21000&amp;applicationId=-20000">Applications</a></li>' # as the trail of a region has it
 REGION='<li><a href="/run/-20000/-23100?id=-21000">Applications</a></li>'
 FIELDS='<li><a href="/run/-20000/-24000?regionId=-21000">Fields</a></li>'
 here() { echo "<li><span aria-current=\"page\">$1</span></li></ol></nav>"; }
@@ -144,11 +145,11 @@ check_trail "navigation"      "-28300?pageParams=applicationId:-20000"    "${APP
 check_trail "navigation entry" "-28400?pageParams=id:-30000"              "${APPS}${IDE}<li><a href=\"/run/-20000/-28300?applicationId=-20000\">Navigation</a></li>$(here Applications)"
 check_trail "new page"        "-20102?pageParams=id:0,applicationId:-20000" "${APPS}${IDE}${PAGES}$(here 'New page')"
 check_trail "regions"         "-23000?pageParams=pageId:-21000"           "${APPS}${IDE}${PAGES}${PAGE}$(here Regions)"
-check_trail "region"          "-23100?pageParams=id:-21000"               "${APPS}${IDE}${PAGES}${PAGE}$(here Applications)"
-check_trail "new region"      "-23100?pageParams=id:0,pageId:-21000"      "${APPS}${IDE}${PAGES}${PAGE}$(here 'New region')"
-check_trail "fields"          "-24000?pageParams=regionId:-21000"         "${APPS}${IDE}${PAGES}${PAGE}${REGION}$(here Fields)"
-check_trail "field"           "-24100?pageParams=id:-21002"               "${APPS}${IDE}${PAGES}${PAGE}${REGION}${FIELDS}$(here 'New with Details')"
-check_trail "new field"       "-24100?pageParams=id:0,regionId:-21000"    "${APPS}${IDE}${PAGES}${PAGE}${REGION}${FIELDS}$(here 'New field')"
+check_trail "region"          "-23100?pageParams=id:-21000"               "${APPS}${IDE}${PAGES}${PAGE_IN_IDE}$(here Applications)"
+check_trail "new region"      "-23100?pageParams=id:0,pageId:-21000"      "${APPS}${IDE}${PAGES}${PAGE_IN_IDE}$(here 'New region')"
+check_trail "fields"          "-24000?pageParams=regionId:-21000"         "${APPS}${IDE}${PAGES}${PAGE_IN_IDE}${REGION}$(here Fields)"
+check_trail "field"           "-24100?pageParams=id:-21002"               "${APPS}${IDE}${PAGES}${PAGE_IN_IDE}${REGION}${FIELDS}$(here 'New with Details')"
+check_trail "new field"       "-24100?pageParams=id:0,regionId:-21000"    "${APPS}${IDE}${PAGES}${PAGE_IN_IDE}${REGION}${FIELDS}$(here 'New field')"
 assert_contains "Applications is marked in the navigation throughout" '<li class="active"><a href="/run/-20000/-21000">Applications</a></li>'
 
 echo "IDE trail with missing, blank, garbage and stale ids"
@@ -180,7 +181,11 @@ check_trail "shared page from the scratch application" "-28000?id=-21000&applica
   "${APPS}<li><a href=\"/run/-20000/-21100?id=-39000\">Application -39000</a></li><li><a href=\"/run/-20000/-20002?applicationId=-39000\">Pages</a></li>$(here Applications)"
 check_trail "shared page from the IDE" "-28000?id=-21000&applicationId=-20000" "${APPS}${IDE}${PAGES}$(here Applications)"
 http_get "/run/-20000/-23100?id=-21000&pageId=-39004"
-assert_contains "shared region from the scratch page" '<a href="/run/-20000/-28000?id=-39004">ZZ About</a></li><li><span aria-current="page">Applications</span>'
+assert_contains "shared region from the scratch page" '<a href="/run/-20000/-28000?id=-39004&amp;applicationId=-39000">ZZ About</a></li><li><span aria-current="page">Applications</span>'
+for application in ${APP} -20000; do
+  http_get "/run/-20000/-23100?pageParams=id:-21000,pageId:-21000,applicationId:${application}"
+  assert_contains "shared page of a region, from application ${application}" "<a href=\"/run/-20000/-28000?id=-21000&amp;applicationId=${application}\">"
+done
 sql "delete from page_region where id = -39009; delete from application_page where id = -39005" > /dev/null
 
 http_get "/run/-20000/-21100"
