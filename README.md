@@ -32,3 +32,18 @@ After running test_dml.sql:
 ![Screenshot](https://raw.github.com/VenKamikaze/summit/master/doc/screenshots/summit-intro-4.png)
 
 5) In it's current state, Summit can link off to other pages on selection/clicking of a row. This can be customised with some minimal changes to the example client side javascript code included in test_dml.sql.
+
+Publishing an app:
+The Summit IDE (application -20000) is part of the same server as the apps built with it, and by default it is open to anyone who can reach that server. Whoever can use the IDE can change every app and run any SQL as the database user. Before others can reach the server, set at least these, as environment variables, `--summit...` arguments or in an `application.yaml` in the working directory:
+
+| Property | Environment variable | Production | Shared development server |
+|---|---|---|---|
+| `summit.ide.access` | `SUMMIT_IDE_ACCESS` | `disabled` | `login` |
+| `summit.ide.username` | `SUMMIT_IDE_USERNAME` | | default: `developer` |
+| `summit.ide.password` | `SUMMIT_IDE_PASSWORD` | | required |
+| `summit.home-path` | `SUMMIT_HOMEPATH` | your start page, e.g. `/run/1/2` | |
+| `spring.datasource.password` | `SPRING_DATASOURCE_PASSWORD` | not the default | not the default |
+
+With these settings, users of the apps do not see error details (SQL, table names); `summit.show-error-details` overrides that. The password can be plain or a bcrypt hash, such as the part after the colon in the output of `htpasswd -nBC 12 developer`. Quote it in a shell or YAML file, as it contains `$`.
+
+Serve it over HTTPS. If a proxy does that, set `server.forward-headers-strategy=native`, so that redirects and cookies use https. Nothing limits the number of login attempts, so do not expose a server with `login` to the internet without a proxy that does. The apps themselves have no login: every page and report in them is public.

@@ -6,6 +6,7 @@ import java.util.List;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTableExtractor;
+import org.awiki.kamikaze.summit.util.SQLUtils;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.stereotype.Service;
 
@@ -40,7 +41,8 @@ public class SQLQueryReportRegionSourceProcessorServiceImpl extends ReportSource
   }
 
   public SourceProcessorResultTable executeQuery(final String source, final List<BindVar> bindVars) {
-    return jdbc.query(source,  new MapSqlParameterSource(bindVarService.convertBindVarsToSqlParameterMap(bindVars)), new SourceProcessorResultTableExtractor(null));
+    // The driver takes a comment after a semicolon for a second statement, and refuses that.
+    return jdbc.query(SQLUtils.stripStatementEnd(source),  new MapSqlParameterSource(bindVarService.convertBindVarsToSqlParameterMap(bindVars)), new SourceProcessorResultTableExtractor(null));
   }
   
 

@@ -72,24 +72,39 @@ a:hover {
 }
 
 .summit-nav ul {
-  display: flex;
-  flex-wrap: wrap;
-  height: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.summit-nav > ul {
+  display: flex;
+  flex-wrap: wrap;
+  height: 100%;
+}
+
 .summit-nav li {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
+}
+
+/* Child entries. summit-page.js opens and closes them. */
+.summit-nav li > ul {
+  display: none;
+  flex: 1 0 100%;
+}
+
+.summit-nav li.open > ul {
+  display: block;
 }
 
 .summit-nav a,
+.summit-nav-text,
 .summit-nav-group {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
-  width: 100%;
   padding: 0.75rem 1rem;
   border: 0;
   border-bottom: 4px solid transparent;
@@ -98,7 +113,34 @@ a:hover {
   font: inherit;
   text-align: left;
   text-decoration: none;
+  white-space: nowrap;
+}
+
+.summit-nav-group {
+  justify-content: space-between;
+  gap: 0.625rem;
   cursor: pointer;
+}
+
+.summit-nav a + .summit-nav-group {
+  flex: none;
+  padding-inline: 0.75rem;
+}
+
+.summit-nav-group::after {
+  content: "";
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-top: -0.25rem;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.summit-nav .open > .summit-nav-group::after {
+  margin-top: 0.25rem;
+  transform: rotate(225deg);
 }
 
 .summit-nav a:hover,
@@ -114,8 +156,38 @@ a:hover {
 
 .summit-nav .active > a,
 .summit-nav .active > .summit-nav-group {
-  border-bottom-color: var(--summit-sign);
   font-weight: 700;
+}
+
+.summit-nav > ul > .active > a,
+.summit-nav > ul > .active > .summit-nav-group {
+  border-bottom-color: var(--summit-sign);
+}
+
+/* Entries within a list, one below the other */
+.summit-nav li li a,
+.summit-nav li li > .summit-nav-text,
+.summit-nav li li > .summit-nav-group {
+  padding-block: 0.6rem;
+  border-bottom: 0;
+  border-left: 4px solid transparent;
+  white-space: normal;
+}
+
+.summit-nav li li > a[aria-current="page"] {
+  border-left-color: var(--summit-sign);
+}
+
+.summit-nav li li li > :not(ul):first-child {
+  padding-left: 2rem;
+}
+
+.summit-nav li li li li > :not(ul):first-child {
+  padding-left: 3rem;
+}
+
+.summit-nav-toggle {
+  display: none;
 }
 
 .summit-logout {
@@ -144,6 +216,10 @@ a:hover {
 /* The login pages, templates/login*.mustache */
 .summit-login .main-content {
   max-width: 44rem;
+}
+
+.summit-login .region > p {
+  margin-top: 0;
 }
 
 /* ------------------------------------------------------------ page body -- */
@@ -222,7 +298,7 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-.summit-breadcrumb span {
+.summit-breadcrumb [aria-current] {
   padding-inline: 0.75rem 1.5rem;
   background: var(--summit-sign);
   clip-path: polygon(0 0, calc(100% - 0.875rem) 0, 100% 50%, calc(100% - 0.875rem) 100%, 0 100%);
@@ -332,29 +408,24 @@ button:disabled {
 /* ------------------------------------------------- navigation variants -- */
 
 @media (min-width: 48.01rem) {
-  /* Top bar: child entries open below their parent */
-  body:not(.summit-side-nav) .summit-nav li > ul {
-    display: none;
+  /* Top bar: the children of a top level entry drop down */
+  body:not(.summit-side-nav) .summit-nav > ul > li > ul {
     position: absolute;
     z-index: 10;
     top: 100%;
     left: 0;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    height: auto;
+    width: max-content;
     min-width: 14rem;
-    background: var(--summit-header);
+    max-width: 22rem;
+    max-height: calc(100vh - 5rem);
+    overflow-y: auto;
     border: 1px solid rgb(255 255 255 / 0.25);
+    background: var(--summit-header);
   }
 
-  body:not(.summit-side-nav) .summit-nav li li > ul {
-    top: 0;
-    left: 100%;
-  }
-
-  body:not(.summit-side-nav) .summit-nav li:hover > ul,
-  body:not(.summit-side-nav) .summit-nav li:focus-within > ul {
-    display: flex;
+  body:not(.summit-side-nav) .summit-nav > ul > li > ul.align-end {
+    right: 0;
+    left: auto;
   }
 
   /* Page template -105: navigation down the left */
@@ -374,12 +445,6 @@ button:disabled {
     padding-inline: 1.25rem;
   }
 
-  .summit-side-nav .summit-nav ul {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    height: auto;
-  }
-
   .summit-side-nav .summit-logout {
     margin-left: 0;
   }
@@ -394,80 +459,103 @@ button:disabled {
   }
 }
 
-.summit-side-nav .summit-nav li,
-.summit-nav li li {
-  flex-direction: column;
+.summit-side-nav .summit-nav > ul {
+  display: block;
+  height: auto;
 }
 
-.summit-side-nav .summit-nav a,
-.summit-side-nav .summit-nav-group {
-  padding: 0.6rem 1.25rem 0.6rem 1rem;
+.summit-side-nav .summit-nav > ul > li > :not(ul):first-child {
+  padding-block: 0.6rem;
   border-bottom: 0;
   border-left: 4px solid transparent;
+  white-space: normal;
 }
 
-.summit-side-nav .summit-nav a[aria-current="page"],
-.summit-side-nav .summit-nav .active:not(:has(.active)) > a {
+.summit-side-nav .summit-nav > ul > li.active:not(:has(.active)) > a {
   border-left-color: var(--summit-sign);
 }
 
-.summit-side-nav .summit-nav li li > a {
+.summit-side-nav .summit-nav li li > :not(ul):first-child {
   padding-left: 2rem;
+}
+
+.summit-side-nav .summit-nav li li li > :not(ul):first-child {
+  padding-left: 3rem;
+}
+
+.summit-side-nav .summit-nav li li li li > :not(ul):first-child {
+  padding-left: 4rem;
 }
 
 @media (max-width: 48rem) {
   .summit-header {
+    position: relative;
     display: block;
-    padding-inline: 1rem;
+    padding-inline: 0;
   }
 
   .summit-brand {
     display: block;
+    padding-inline: 1rem;
   }
 
   .summit-brand:not(:last-child) {
-    padding-bottom: 0.25rem;
+    padding-right: 6.5rem;
   }
 
-  .summit-nav {
-    margin-left: -0.75rem;
+  .summit-nav-toggle {
+    position: absolute;
+    top: 0.5rem;
+    right: 1rem;
+    display: block;
+    min-height: 2.5rem;
+    padding: 0.25rem 1rem;
+    border: 1px solid var(--summit-header-text);
+    border-radius: var(--summit-radius);
+    background: none;
+    color: var(--summit-header-text);
+    font: 600 1rem/1.4 var(--summit-font);
+    cursor: pointer;
   }
 
   .summit-logout {
-    margin-left: -0.75rem;
+    margin-left: 0;
   }
 
   .summit-logout button {
-    padding: 0.6rem 0.75rem;
+    padding: 0.6rem 1rem;
   }
 
-  .summit-nav li > ul {
-    padding-left: 1rem;
+  .summit-nav > ul {
+    display: none;
+    height: auto;
+    padding-bottom: 0.5rem;
   }
 
-  .summit-nav li:has(> ul) {
-    flex-basis: 100%;
-    flex-direction: column;
+  .summit-side-nav .summit-nav:not(.open) > ul {
+    display: none;
   }
 
-  .summit-nav a,
-  .summit-nav-group {
-    width: auto;
-    padding: 0.6rem 0.75rem;
+  .summit-nav.open > ul {
+    display: block;
   }
 
-  .summit-side-nav .summit-nav {
-    margin-left: -1rem;
-  }
-
-  .summit-side-nav .summit-nav ul {
-    flex-direction: column;
-    padding-left: 0;
-  }
-
-  .summit-side-nav .summit-nav a,
-  .summit-side-nav .summit-nav-group {
+  .summit-nav > ul > li > :not(ul):first-child {
     padding-left: 0.75rem;
+    border-bottom: 0;
+    border-left: 4px solid transparent;
+  }
+
+  .summit-nav > ul > li.active:not(:has(.active)) > a {
+    border-left-color: var(--summit-sign);
+  }
+
+  .summit-nav li li > :not(ul):first-child {
+    padding-left: 1.75rem;
+  }
+
+  .summit-nav li li li > :not(ul):first-child {
+    padding-left: 2.75rem;
   }
 
   .main-content {

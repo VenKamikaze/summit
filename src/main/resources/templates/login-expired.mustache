@@ -12,12 +12,12 @@
 <main class="main-content" id="main">
 <h1 class="page-title">Your login has expired</h1>
 <div class="region">
-<p>Nothing was changed yet. What you entered is kept on this page: log in in a new tab, then come back here and submit it again.</p>
+<p>Nothing was changed yet. What you entered is kept on this page. Open the login in a new tab, log in, then come back here and submit again.</p>
 <form action="{{action}}" method="post">
 <input type="hidden" name="_csrf" value="{{csrfToken}}">
 {{#parameters}}<input type="hidden" name="{{name}}" value="{{value}}">
 {{/parameters}}
-<a class="summit-button summit-button-primary" href="{{contextPath}}/login" target="_blank">Log in in a new tab</a>
+<a class="summit-button summit-button-primary" href="{{contextPath}}/login" target="_blank">Open the login</a>
 <input type="submit" class="summit-button-secondary" value="Submit again">
 </form>
 </div>

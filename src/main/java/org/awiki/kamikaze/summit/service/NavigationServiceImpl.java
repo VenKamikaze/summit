@@ -1,6 +1,7 @@
 package org.awiki.kamikaze.summit.service;
 
 import static org.awiki.kamikaze.summit.util.StringUtils.escapeDataForTemplate;
+import static org.awiki.kamikaze.summit.util.StringUtils.nameOrId;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -43,23 +44,35 @@ public class NavigationServiceImpl implements NavigationService
 
   private static final String CONTEXT_PATH_VARIABLE = "##__CONTEXTPATH__##";
 
+  /** A default navigation with more entries than this puts the rest in a group. */
+  static final int MAX_DEFAULT_ENTRIES = 8;
+
+  // The parts of SQL that a :bind cannot be in
+  private static final Pattern SQL_LITERAL_OR_COMMENT = Pattern.compile("'(?:[^']|'')*'|\"[^\"]*\"|--[^\\n]*|/\\*.*?\\*/", Pattern.DOTALL);
+
   // A :bind, but not a ::cast
   private static final Pattern BIND_VARIABLE = Pattern.compile("(?<!:):[A-Za-z_]");
 
-  private static final String ENTRIES_SQL = "select id, parent_id, label, page_id, url from navigation_entry"
-      + " where application_id = :applicationId order by navigation_num, id";
+  private static final Pattern URL_SCHEME = Pattern.compile("^[^/?#]*?:");
+  private static final Pattern LINKABLE_URL = Pattern.compile("^(https?|mailto):.*", Pattern.CASE_INSENSITIVE);
+
+  private static final String ENTRIES_SQL = "select e.id, e.parent_id, e.label, e.page_id, e.url,"
+      + " (select count(*) from application_page ap where ap.application_id = e.application_id and ap.page_id = e.page_id) as in_application"
+      + " from navigation_entry e where e.application_id = :applicationId order by e.navigation_num, e.id";
 
   // Pages with render processing expect a parameter (e.g. the id of the row to edit)
-  private static final String DEFAULT_ENTRIES_SQL = "select ap.page_id, p.name, s.source from application_page ap"
+  private static final String DEFAULT_ENTRIES_SQL = "select ap.page_id, p.name, r.source_type_code, s.source from application_page ap"
       + " join page p on p.id = ap.page_id"
       + " left join page_region pr on pr.page_id = p.id"
-      + " left join region_source rs on rs.region_id = pr.region_id"
+      + " left join region r on r.id = pr.region_id"
+      + " left join region_source rs on rs.region_id = r.id"
       + " left join source s on s.id = rs.source_id"
       + " where ap.application_id = :applicationId"
       + " and not exists (select 1 from page_processing pp where pp.page_id = p.id and pp.processing_type_code = 'RENDER_PG1')"
       + " order by ap.page_num, ap.id";
 
-  private static final String BREADCRUMB_SQL = "select p.name, b.parent_page_id, b.source from page p"
+  private static final String BREADCRUMB_SQL = "select p.name, b.parent_page_id, b.source,"
+      + " (select count(*) from application_page ap where ap.application_id = :applicationId and ap.page_id = p.id) as in_application from page p"
       + " left join page_breadcrumb b on b.page_id = p.id where p.id = :pageId";
 
   private NamedParameterJdbcTemplate jdbc;
@@ -82,7 +95,7 @@ public class NavigationServiceImpl implements NavigationService
     this.ideAccess = ideAccess;
   }
 
-  /** An item in the navigation or breadcrumb. The url is null for an item that is only a heading. */
+  /** An item in the navigation or breadcrumb. The url is null for an item that is not a link. */
   static class Entry {
     final Long pageId;
     final String label;
@@ -106,7 +119,7 @@ public class NavigationServiceImpl implements NavigationService
     final Map<String, String> result = new HashMap<>();
     result.put(FormatEnums.REPLACEMENT_APPLICATION_ID_VARIABLE.toString(), Long.toString(application.getId()));
     result.put(FormatEnums.REPLACEMENT_APPLICATION_NAME_VARIABLE.toString(),
-            escapeDataForTemplate(Objects.toString(application.getName(), StringUtils.EMPTY)));
+            escapeDataForTemplate(nameOrId(application.getName(), "Application", application.getApplicationNum())));
     result.put(FormatEnums.REPLACEMENT_APPLICATION_HOME_VARIABLE.toString(), escapeDataForTemplate(findFirstUrl(entries)));
     result.put(FormatEnums.REPLACEMENT_NAVIGATION_VARIABLE.toString(), formatNavigation(entries, page.getId(), trail)
             + (application.getId() == IdeAccess.IDE_APPLICATION_ID && ideAccess.isLoggedIn() ? formatLogout() : StringUtils.EMPTY));
@@ -123,8 +136,14 @@ public class NavigationServiceImpl implements NavigationService
     final RowCallbackHandler collect = rs -> {
       final long id = rs.getLong("id");
       final Long pageId = rs.getObject("page_id", Long.class);
-      entries.put(id, new Entry(pageId, rs.getString("label"),
-              pageId == null ? resolveUrl(rs.getString("url")) : pageUrl(applicationId, pageId, null)));
+      final String url;
+      if(pageId == null) {
+        url = resolveUrl(rs.getString("url"), contextPath());
+      }
+      else {
+        url = rs.getInt("in_application") > 0 ? pageUrl(applicationId, pageId, null) : null;
+      }
+      entries.put(id, new Entry(pageId, rs.getString("label"), url));
       parents.put(id, rs.getObject("parent_id", Long.class));
     };
     jdbc.query(ENTRIES_SQL, Map.of("applicationId", applicationId), collect);
@@ -155,19 +174,32 @@ public class NavigationServiceImpl implements NavigationService
     final Set<Long> withParameters = new HashSet<>();
     final RowCallbackHandler collect = rs -> {
       final long pageId = rs.getLong("page_id");
-      pages.putIfAbsent(pageId, new Entry(pageId, rs.getString("name"), pageUrl(applicationId, pageId, null)));
-      if(needsParameters(rs.getString("source"))) {
+      pages.putIfAbsent(pageId, new Entry(pageId, nameOrId(rs.getString("name"), "Page", pageId), pageUrl(applicationId, pageId, null)));
+      if(needsParameters(rs.getString("source_type_code"), rs.getString("source"))) {
         withParameters.add(pageId);
       }
     };
     jdbc.query(DEFAULT_ENTRIES_SQL, Map.of("applicationId", applicationId), collect);
     pages.keySet().removeAll(withParameters);
-    return new ArrayList<>(pages.values());
+    return groupLongList(new ArrayList<>(pages.values()));
   }
 
-  static boolean needsParameters(final String source)
+  static List<Entry> groupLongList(final List<Entry> entries)
   {
-    return source != null && BIND_VARIABLE.matcher(source).find();
+    if(entries.size() <= MAX_DEFAULT_ENTRIES) {
+      return entries;
+    }
+    final Entry more = new Entry(null, "More", null);
+    more.children.addAll(entries.subList(MAX_DEFAULT_ENTRIES - 1, entries.size()));
+    final List<Entry> result = new ArrayList<>(entries.subList(0, MAX_DEFAULT_ENTRIES - 1));
+    result.add(more);
+    return result;
+  }
+
+  static boolean needsParameters(final String sourceType, final String source)
+  {
+    return source != null && StringUtils.startsWith(sourceType, "dml_")
+        && BIND_VARIABLE.matcher(SQL_LITERAL_OR_COMMENT.matcher(source).replaceAll(" ")).find();
   }
 
   private static String findFirstUrl(final List<Entry> entries)
@@ -200,7 +232,8 @@ public class NavigationServiceImpl implements NavigationService
         activePageId = trail.get(i).pageId;
       }
     }
-    final StringBuilder html = new StringBuilder("<nav class=\"summit-nav\" aria-label=\"Main\">");
+    final StringBuilder html = new StringBuilder("<nav class=\"summit-nav\" aria-label=\"Main\">")
+        .append("<button type=\"button\" class=\"summit-nav-toggle\" aria-expanded=\"false\">Menu</button>");
     appendEntries(html, entries, currentPageId, activePageId);
     return html.append("</nav>").toString();
   }
@@ -211,15 +244,20 @@ public class NavigationServiceImpl implements NavigationService
     for(final Entry entry : entries) {
       final boolean active = activePageId != null && (activePageId.equals(entry.pageId) || containsPage(entry.children, activePageId));
       html.append(active ? "<li class=\"active\">" : "<li>");
+      final String label = escapeDataForTemplate(entry.label);
       if(entry.url == null) {
-        html.append("<button type=\"button\" class=\"summit-nav-group\">").append(escapeDataForTemplate(entry.label)).append("</button>");
+        html.append(entry.children.isEmpty() ? "<span class=\"summit-nav-text\">" + label + "</span>"
+            : "<button type=\"button\" class=\"summit-nav-group\" aria-expanded=\"false\">" + label + "</button>");
       }
       else {
         html.append("<a href=\"").append(escapeDataForTemplate(entry.url)).append('"');
         if(currentPageId.equals(entry.pageId)) {
           html.append(" aria-current=\"page\"");
         }
-        html.append('>').append(escapeDataForTemplate(entry.label)).append("</a>");
+        html.append('>').append(label).append("</a>");
+        if(!entry.children.isEmpty()) {
+          html.append("<button type=\"button\" class=\"summit-nav-group\" aria-expanded=\"false\" aria-label=\"More in ").append(label).append("\"></button>");
+        }
       }
       if(!entry.children.isEmpty()) {
         appendEntries(html, entry.children, currentPageId, activePageId);
@@ -243,7 +281,8 @@ public class NavigationServiceImpl implements NavigationService
 
   /**
    * Walks up from the page through its breadcrumb parents. Each page's source returns its
-   * own label and the parameters of its parent, whose source runs with those in turn.
+   * own label and the parameters of its parent, whose source runs with those in turn. A
+   * page above that lacks a parameter cannot be opened, so the trail leaves it out.
    * @return the trail from the top page down to the current one; empty if the page has no breadcrumb.
    */
   private List<Entry> getBreadcrumb(final long applicationId, final long currentPageId, final MultiValueMap<String, String> parameterMap)
@@ -251,23 +290,28 @@ public class NavigationServiceImpl implements NavigationService
     final LinkedList<Entry> trail = new LinkedList<>();
     final Set<Long> visited = new HashSet<>();
     MultiValueMap<String, String> parameters = parameterMap;
+    boolean parametersKnown = true;
     Long pageId = currentPageId;
     try {
       while(pageId != null && visited.add(pageId)) {
-        final Map<String, Object> breadcrumb = jdbc.queryForMap(BREADCRUMB_SQL, Map.of("pageId", pageId));
+        final List<Map<String, Object>> breadcrumbs = jdbc.queryForList(BREADCRUMB_SQL, Map.of("applicationId", applicationId, "pageId", pageId));
+        if(breadcrumbs.isEmpty()) {
+          break; // the page above no longer exists
+        }
+        final Map<String, Object> breadcrumb = breadcrumbs.get(0);
         final Number parentPageId = (Number) breadcrumb.get("parent_page_id");
         final String source = (String) breadcrumb.get("source");
         if(trail.isEmpty() && parentPageId == null && source == null) {
           return trail;
         }
 
-        String label = (String) breadcrumb.get("name");
+        String label = nameOrId((String) breadcrumb.get("name"), "Page", pageId);
         final MultiValueMap<String, String> parentParameters = new LinkedMultiValueMap<>();
-        boolean found = true;
+        boolean parentParametersKnown = true;
         if(source != null) {
           final List<Map<String, Object>> rows = jdbc.queryForList(source, asVarcharBinds(parameters));
-          found = !rows.isEmpty();
-          if(found) {
+          parentParametersKnown = !rows.isEmpty() && !rows.get(0).containsValue(null);
+          if(!rows.isEmpty()) {
             final Iterator<Map.Entry<String, Object>> columns = rows.get(0).entrySet().iterator();
             label = StringUtils.defaultIfBlank(Objects.toString(columns.next().getValue(), null), label);
             columns.forEachRemaining(column -> {
@@ -277,10 +321,13 @@ public class NavigationServiceImpl implements NavigationService
             });
           }
         }
-        trail.addFirst(new Entry(pageId, label, pageUrl(applicationId, pageId, parameters)));
-        // Without a row the parent's parameters are unknown, so there is nothing to link to.
-        pageId = found && parentPageId != null ? parentPageId.longValue() : null;
+        if(parametersKnown) {
+          final boolean inApplication = ((Number) breadcrumb.get("in_application")).intValue() > 0;
+          trail.addFirst(new Entry(pageId, label, inApplication ? pageUrl(applicationId, pageId, parameters) : null));
+        }
+        pageId = parentPageId != null ? parentPageId.longValue() : null;
         parameters = parentParameters;
+        parametersKnown = parentParametersKnown;
       }
     }
     catch(DataAccessException e) {
@@ -299,7 +346,10 @@ public class NavigationServiceImpl implements NavigationService
     final Iterator<Entry> crumbs = trail.iterator();
     while(crumbs.hasNext()) {
       final Entry crumb = crumbs.next();
-      if(crumbs.hasNext()) {
+      if(crumbs.hasNext() && crumb.url == null) {
+        html.append("<li><span>").append(escapeDataForTemplate(crumb.label)).append("</span></li>");
+      }
+      else if(crumbs.hasNext()) {
         html.append("<li><a href=\"").append(escapeDataForTemplate(crumb.url)).append("\">")
             .append(escapeDataForTemplate(crumb.label)).append("</a></li>");
       }
@@ -353,13 +403,19 @@ public class NavigationServiceImpl implements NavigationService
     return url.toString();
   }
 
-  /** As for branches, a URL that starts with a slash is relative to the context path. */
-  private String resolveUrl(final String url)
+  /**
+   * As for branches, a URL that starts with a slash is relative to the context path.
+   * @return null if there is no URL, or it is not relative, http(s) or mailto (e.g. javascript:)
+   */
+  static String resolveUrl(final String url, final String contextPath)
   {
     if(StringUtils.isBlank(url)) {
       return null;
     }
-    return url.startsWith("/") ? contextPath() + url : url.replace(CONTEXT_PATH_VARIABLE, contextPath());
+    // Browsers ignore control characters and surrounding space, which could hide a scheme
+    final String clean = url.replaceAll("\\p{Cntrl}", "").strip();
+    final String resolved = clean.startsWith("/") ? contextPath + clean : clean.replace(CONTEXT_PATH_VARIABLE, contextPath);
+    return !URL_SCHEME.matcher(resolved).find() || LINKABLE_URL.matcher(resolved).matches() ? resolved : null;
   }
 
   private static String encode(final String value)

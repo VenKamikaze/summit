@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
+import org.awiki.kamikaze.summit.exception.SubmitNotShownException;
 import org.awiki.kamikaze.summit.service.PageRenderingService;
 import org.awiki.kamikaze.summit.service.PageRenderingServiceImpl;
 import org.awiki.kamikaze.summit.service.PageSubmitResult;
@@ -93,9 +94,14 @@ public class PageRenderController {
      // Re-render this page directly (no redirect): the submitted values are the
      // parameter map, so the fields keep what the user typed, and the errors
      // render in the notification area.
-     final String page = renderService.renderPageToString(toId(applicationId), toId(pageId),
-             formData, result.getErrors(), true);
-     return ResponseEntity.ok().contentType(HTML_UTF8).body(page);
+     try {
+       final String page = renderService.renderPageToString(toId(applicationId), toId(pageId),
+               formData, result.getErrors(), true);
+       return ResponseEntity.ok().contentType(HTML_UTF8).body(page);
+     }
+     catch(RuntimeException e) {
+       throw new SubmitNotShownException(result.getErrors(), e);
+     }
    }
 
    if(!result.getSuccessMessages().isEmpty()) {
