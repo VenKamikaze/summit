@@ -60,7 +60,7 @@ label.label_mandatory::after {
   resize: vertical;
 }
 
-/* Help text (template -65), below the field it is about */
+/* Help text (template -90), below the field it is about */
 .region > form > .field-help {
   display: block;
   margin-top: calc(0.375rem - var(--summit-gap));

@@ -179,7 +179,7 @@ SAVE_ID="$(sql "select id from page_processing where page_id = $P and success_me
 http_get "/run/-20000/-28100?id=${SAVE_ID}"
 assert_contains "buttons" 'value="Update"'
 assert_contains "further condition" 'selected="selected" value="EXISTS"'
-assert_contains "condition query, apart from the button" '>select 1 from zz_customer where CAST(id as VARCHAR) = :id</textarea>'
+assert_contains "condition query, apart from the button" $'>\nselect 1 from zz_customer where CAST(id as VARCHAR) = :id</textarea>'
 args_of PROCESSING "${SAVE_ID}" "$P" POST1 5 dml_modify "update zz_customer set name = upper(:name) where CAST(id as VARCHAR) = :id" "" "" "Update" none ""
 ide -28100 Update "${ARGS[@]}"
 assert_contains "updated" "Processing updated."

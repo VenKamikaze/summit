@@ -30,7 +30,7 @@ run('Page shell in the browser', {
     'the breadcrumb leads back up from a field to the applications': async (t) => {
       const page = await t.open(FIELD);
       const steps = await trail(page).getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-      t.eq('steps above a field', 7, steps.length);
+      t.eq('steps above a field', 6, steps.length);
       for (let i = steps.length - 1; i >= 0; i -= 1) {
         await trail(page).getByRole('link').nth(i).click();
         await page.waitForURL((url) => url.pathname + url.search === steps[i]);

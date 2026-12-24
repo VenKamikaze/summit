@@ -85,13 +85,13 @@ values (-24000, -24000, -24000, 1);
 -- Row link -> field form in edit mode (the form derives regionId from the
 -- field id, so only id: is passed)
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
-values (-24001, -50, 'fields-sprt-link', 'static', 'TEXT', 'static');
+values (-24001, -50, 'fields-sprt-link', 'static', 'TEXT', 'dml_selcel');
 
 insert into region_field (id, region_id, field_id, field_num)
 values (-24001, -24000, -24001, 2);
 
 insert into source (id, "source")
-values (-24001, '##__CONTEXTPATH__##/run/-20000/-24100?pageParams=id:');
+values (-24001, 'select ''-24100?pageParams=regionId:'' || :regionId || '',id:''');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-24001, -24001, -24001, 'Y');
@@ -127,7 +127,7 @@ values (-24100, -24100, -24100, 1);
 
 -- GET: populate the form
 insert into source (id, "source")
-values (-24100, 'select * from summit_ide_field(:id)');
+values (-24100, 'select * from summit_ide_field(:id, :regionId)');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num)
 values (-24100, -24100, 'RENDER_PG1', 1);
@@ -171,12 +171,12 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-24183, -63, 'condition_type',           'dml_select', 'DROPDOWN', null),
   (-24184, -64, 'condition_source',         'static',     'TEXT',     null),
   (-24185, -84, 'Save without checking',    'static',     'SUBMIT',   null),
-  (-24190, -65, 'help_name',                'static',     'TEXT',     'static'),
-  (-24191, -65, 'help_label',               'static',     'TEXT',     'static'),
-  (-24192, -65, 'help_type',                'static',     'TEXT',     'static'),
-  (-24193, -65, 'help_source',              'static',     'TEXT',     'static'),
-  (-24194, -65, 'help_default',             'static',     'TEXT',     'static'),
-  (-24195, -65, 'help_condition',           'static',     'TEXT',     'static');
+  (-24190, -90, 'help_name',                'static',     'TEXT',     'static'),
+  (-24191, -90, 'help_label',               'static',     'TEXT',     'static'),
+  (-24192, -90, 'help_type',                'static',     'TEXT',     'static'),
+  (-24193, -90, 'help_source',              'static',     'TEXT',     'static'),
+  (-24194, -90, 'help_default',             'static',     'TEXT',     'static'),
+  (-24195, -90, 'help_condition',           'static',     'TEXT',     'static');
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-24100, -24100, -24100, 1),
@@ -207,7 +207,7 @@ insert into region_field (id, region_id, field_id, field_num) values
 -- Labels
 insert into label (id, template_id, label_type_code, text, notes) values
   (-24100, -1000, 'LEFT_OPT',  'Field Name',           'Also the bind variable / submitted parameter name'),
-  (-24101, -1000, 'LEFT_MAND', 'Field Number',         'Render order within the region'),
+  (-24101, -1000, 'LEFT_OPT', 'Field Number',         'Render order within the region'),
   (-24102, -1000, 'LEFT_MAND', 'Field Template',       'Input item template; -80..-89 render as buttons'),
   (-24103, -1000, 'LEFT_MAND', 'Field Type',           'Drives bind variable typing (NUMBER -> numeric)'),
   (-24104, -1000, 'LEFT_OPT',  'Options or Value From', 'How the field value source is processed'),
@@ -237,10 +237,10 @@ insert into field_label (id, field_id, label_id) values
 -- Field templates = the two render field DTO classes (this also excludes the
 -- old dto.entry.FieldDto template id 13).
 insert into source (id, "source") values
-  (-24101, 'select id, description from template where class_name in (''org.awiki.kamikaze.summit.dto.render.FieldDto'', ''org.awiki.kamikaze.summit.dto.render.DropDownFieldDto'') order by case id when -61 then 0 else 1 end, id desc'),
+  (-24101, 'select id, description from template where class_name in (''org.awiki.kamikaze.summit.dto.render.FieldDto'', ''org.awiki.kamikaze.summit.dto.render.DropDownFieldDto'') or CAST(id as VARCHAR) = :template_id order by case id when -61 then 0 else 1 end, id desc'),
   (-24102, 'select code, description from code_field_type order by sort_order'),
-  (-24103, 'select ''static'', ''Fixed text'' union all select ''dml_select'', ''Query of several rows (drop-down options)'' union all select ''dml_selcel'', ''Query of a single value'''),
-  (-24104, 'select ''none'', ''(none)'' union all select ''static'', ''Fixed text'' union all select ''dml_selcel'', ''Query of a single value'''),
+  (-24103, 'select ''static'', ''Fixed text'' union all select ''dml_select'', ''Query of several rows (drop-down options)'' union all select ''dml_selcel'', ''Query of a single value'' union all select code, description from code_source_type where code = :source_type_code and code not in (''static'', ''dml_select'', ''dml_selcel'')'),
+  (-24104, 'select ''none'', ''(none)'' union all select ''static'', ''Fixed text'' union all select ''dml_selcel'', ''Query of a single value'' union all select code, description from code_source_type where code = :default_source_type_code and code not in (''static'', ''dml_selcel'')'),
   (-24181, 'select code, description from code_label_type order by sort_order'),
   (-24183, 'select ''none'', ''Always'' union all select ''EXISTS'', ''Only if the query below finds a row'' union all select ''NOTEXISTS'', ''Only if the query below finds no row'' union all select ''TEXT_TRUE'', ''Only if the query below returns the text true''');
 
@@ -251,7 +251,7 @@ insert into source (id, "source") values
   (-24192, 'A Whole Number field is a number in report queries and field conditions; everything else is text. A drop-down or a button needs both the type and a template for it.'),
   (-24193, 'For a drop-down: a query with two columns, the value to store and the text to show, for example: select id, name from country order by name. For another field: leave it blank, unless a query or text should always decide the value. Queries can use :name for a parameter or field of the page.'),
   (-24194, 'The value if nothing else sets one. Also the script of a JavaScript button, the address a report row opens (template Link table rows to URL, without the id at the end), the text of a Help text, and the question of a button with confirmation.'),
-  (-24195, 'For example, show a Delete button only for an existing row: select 1 from customer where id = :id. Here a Whole Number field is a number, so it needs no CAST.');
+  (-24195, 'For example, show a Delete button only for an existing row: select 1 from customer where id = :id. This needs :id to be a Whole Number field; for a text field write CAST(id as VARCHAR) = :id.');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-24101, -24104, -24101, 'N'),
@@ -301,7 +301,7 @@ insert into page_processing_conditional (id, page_processing_id, conditional_id)
 ---------------------------------------------------------------------------
 
 insert into source (id, "source") values
-  (-24112, 'select summit_ide_delete_field(:id)'),
+  (-24112, 'select summit_ide_delete_field(:id, :regionId)'),
   (-24113, 'select ''true'' where :REQUEST = ''Delete''');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message)
@@ -329,12 +329,10 @@ insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-24106, -24114, 'dml_selcel', 'TEXT_TRUE');
 
 insert into validation (id, page_id, "name", validation_num, validation_type_code, field_name, error_message) values
-  (-24100, -24100, 'name not null',      1, 'NOT_NULL', 'name',      'Field Name is required.'),
-  (-24101, -24100, 'field_num not null', 2, 'NOT_NULL', 'field_num', 'Field Number is required.');
+  (-24100, -24100, 'name not null',      1, 'NOT_NULL', 'name',      'Field Name is required.');
 
 insert into validation_conditional (id, validation_id, conditional_id) values
-  (-24100, -24100, -24106),
-  (-24101, -24101, -24106);
+  (-24100, -24100, -24106);
 
 ---------------------------------------------------------------------------
 -- Branches: after a Save, land on the NEW field's edit page (the POST1

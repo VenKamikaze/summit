@@ -90,7 +90,7 @@ BIND VARIABLE RULES (critical — the wrong choice is a runtime 500)
 - Page-processing sources and PAGE_PROCESSING/VALIDATION conditionals get binds
   from the parameter map / submitted form — ALWAYS VARCHAR. Compare numeric
   columns with CAST(col as VARCHAR) = :bind; numeric DML values need
-  CAST(:bind as NUMERIC).
+  CAST(NULLIF(:bind, '') as NUMERIC), or a blank input fails.
 - A page parameter that was not passed is NULL in render processing, but an error in
   POST processing ("create" links pass pageParams=id:0 — id 0 never exists -> blank form).
 - Field sources and dropdown options get binds from the page's parameters and

@@ -34,7 +34,13 @@ declare
   v_url text := nullif(trim(p_url), '');
   v_num bigint := summit_ide_whole_number('Order', p_num);
   v_id bigint;
+  shown navigation_entry;
 begin
+  select * into shown from navigation_entry where id::text = p_id;
+  if shown.id is not null and summit_ide_same(shown.label, p_label) and shown.page_id is not distinct from v_page and summit_ide_same(shown.url, p_url)
+     and shown.parent_id is not distinct from v_parent and shown.navigation_num is not distinct from v_num then
+    return p_id;
+  end if;
   if v_page is not null and v_url is not null then
     raise exception 'Choose a page or enter an address, not both.';
   end if;
@@ -104,7 +110,7 @@ insert into region_source (id, region_id, source_id) values
 insert into field (id, template_id, name, source_type_code, field_type_code, default_source_type_code) values
   (-28300, -60, 'applicationId', 'static', 'NUMBER', null),
   (-28301, -50, 'navigation-sprt-link', 'static', 'TEXT', 'static'),
-  (-28302, -65, 'help_navigation', 'static', 'TEXT', 'static'),
+  (-28302, -90, 'help_navigation', 'static', 'TEXT', 'static'),
   (-28303, -81, 'Create entry', 'static', 'SUBMIT', 'static');
 insert into region_field (id, region_id, field_id, field_num) values
   (-28300, -28300, -28300, 1),
@@ -122,7 +128,7 @@ insert into page (id, template_id, name) values
 insert into application_page (id, application_id, page_id, page_num) values
   (-28400, -20000, -28400, 24);
 insert into source (id, source) values
-  (-28400, 'select ''none'', ''(none)'' union all select CAST(page_id as VARCHAR), label from (select p.id as page_id, coalesce(p.name, ''Page'') || '' ('' || ap.page_num || '')'' as label from application_page ap join page p on p.id = ap.page_id where ap.application_id = CAST(:applicationId as BIGINT) order by ap.page_num, p.id) t'),
+  (-28400, 'select ''none'', ''(none)'' union all select CAST(page_id as VARCHAR), label from (select p.id as page_id, coalesce(p.name, ''Page'') || '' ('' || ap.page_num || '')'' as label from application_page ap join page p on p.id = ap.page_id where ap.application_id = CAST(:applicationId as BIGINT) order by ap.page_num, p.id) t union all select CAST(p.id as VARCHAR), coalesce(p.name, ''Page'') || '' (of another application)'' from page p where CAST(p.id as VARCHAR) = :page_id and not exists (select 1 from application_page ap where ap.page_id = p.id and ap.application_id = CAST(:applicationId as BIGINT))'),
   (-28401, 'Choose a page that can be opened on its own, such as a report. A form page needs to know which row to show.'),
   (-28402, 'For anything else: /run/&lt;application id&gt;/&lt;page id&gt;?name=value, or the full address of another site. Without a page and an address the entry is a heading for the entries below it.'),
   (-28403, 'select ''none'', ''(top level)'' union all select CAST(id as VARCHAR), entry from (select id, entry, path from summit_ide_navigation_list(CAST(:applicationId as BIGINT)) where not ids && array[coalesce(CAST(:id as BIGINT), 0)] order by path) t'),
@@ -146,12 +152,12 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-28401, -60, 'applicationId', 'static', 'NUMBER', null),
   (-28402, -61, 'label', 'static', 'TEXT', null),
   (-28403, -63, 'page_id', 'dml_select', 'DROPDOWN', null),
-  (-28404, -65, 'help_page', 'static', 'TEXT', 'static'),
+  (-28404, -90, 'help_page', 'static', 'TEXT', 'static'),
   (-28405, -61, 'url', 'static', 'TEXT', null),
-  (-28406, -65, 'help_url', 'static', 'TEXT', 'static'),
+  (-28406, -90, 'help_url', 'static', 'TEXT', 'static'),
   (-28407, -63, 'parent_id', 'dml_select', 'DROPDOWN', null),
   (-28408, -62, 'navigation_num', 'static', 'NUMBER', null),
-  (-28409, -65, 'help_order', 'static', 'TEXT', 'static'),
+  (-28409, -90, 'help_order', 'static', 'TEXT', 'static'),
   (-28410, -80, 'Save', 'static', 'SUBMIT', null),
   (-28411, -80, 'Update', 'static', 'SUBMIT', null),
   (-28412, -83, 'Delete', 'static', 'SUBMIT', 'static');

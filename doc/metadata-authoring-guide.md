@@ -71,7 +71,7 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 | -62   | number input                               |
 | -63   | dropdown (select)                          |
 | -64   | textarea (e.g. SQL source entry)           |
-| -65   | help text: shows its source, has no input  |
+| -90   | help text: shows its source, has no input  |
 | -80   | submit button                              |
 | -81   | javascript button (onclick from source)    |
 | -83   | submit button that asks first (Delete)     |
@@ -101,7 +101,7 @@ Consequences:
 
 - In page-processing SQL, compare numeric columns as
   `CAST(col as VARCHAR) = :bind` and cast numeric DML values as
-  `CAST(:bind as NUMERIC)`. In field-bound SQL, compare directly: `col = :id`.
+  `CAST(NULLIF(:bind, '') as NUMERIC)`, or a blank input fails. In field-bound SQL, compare directly: `col = :id`.
 - In a `RENDER_PG1` source a parameter that was not passed is NULL, so a form opened
   without its id is blank. In processing on submit it is an error ("No value supplied
   for the SQL parameter"): the form lacks that field. Links to a blank form still pass
