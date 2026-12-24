@@ -42,12 +42,15 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.MultiValueMap;
 
 @Service
 public class PageFilteringServiceImpl implements PageFilteringService {
   private ApplicationPageRepository appPageStore;
   private RegionRepository regionStore;
+  private TransactionTemplate metadataTransaction; // gives its connection back before the queries run
   private RegionMapper mapper;
   private PageMapper pageMapper;
   private FieldService fieldService;
@@ -107,6 +110,12 @@ public class PageFilteringServiceImpl implements PageFilteringService {
     this.bindVarService = bindVarService;
   }
 
+  @Autowired
+  public void setTransactionManager(PlatformTransactionManager transactionManager) {
+    this.metadataTransaction = new TransactionTemplate(transactionManager);
+    this.metadataTransaction.setReadOnly(true);
+  }
+
   @Override
   public SourceProcessorResultTable filterPage(long applicationId, long pageId, final ReportQuery query,
       boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
@@ -120,7 +129,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   }
 
   private RegionDto getReportRegion(final long regionId) {
-    final RegionDto region = regionStore.findById(regionId).map(r -> mapper.map(r, new CycleAvoidingMappingContext()))
+    final RegionDto region = metadataTransaction.execute(status -> regionStore.findById(regionId).map(r -> mapper.map(r, new CycleAvoidingMappingContext())))
         .orElseThrow(() -> new ResourceNotFoundException("Region " + regionId + " does not exist."));
     if (! REGION_TYPE_REPORT.equals(region.getCodeRegionType())) {
       throw new ResourceNotFoundException("Region " + regionId + " is not a report region.");
@@ -129,11 +138,13 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   }
 
   private RegionDto getReportRegionOfPage(final long applicationId, final long pageId) {
-    final ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
-    if (appPage == null) {
-      throw new ResourceNotFoundException("Application " + applicationId + ", page " + pageId + " does not exist.");
-    }
-    final PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    final PageDto pageDto = metadataTransaction.execute(status -> {
+      final ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
+      if (appPage == null) {
+        throw new ResourceNotFoundException("Application " + applicationId + ", page " + pageId + " does not exist.");
+      }
+      return pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    });
     return pageDto.getPageRegions().stream().map(PageRegionDto::getRegionDto)
         .filter(r -> REGION_TYPE_REPORT.equals(r.getCodeRegionType())).findFirst()
         .orElseThrow(() -> new ResourceNotFoundException("No report region found on " + applicationId + "/" + pageId + "."));
@@ -246,7 +257,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
       report.source = source;
       report.processor = sourceProcessors.getReportSourceProcessorService(regionDto.getCodeSourceType());
       report.bindVars = bindVarService.createBindVarsFromFields(source, fieldService.fieldsToMap(fields));
-      report.columns = report.processor.getColumnList(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), report.bindVars);
+      report.columns = report.processor.getColumnList(reportSQLQueryBuilder.buildColumnsQuery(source), report.bindVars);
       if (query.isSearch()) {
         report.bindVars.add(new BindVar(reportSQLQueryBuilder.getSearchValue(query), java.sql.Types.VARCHAR, "searchText"));
       }

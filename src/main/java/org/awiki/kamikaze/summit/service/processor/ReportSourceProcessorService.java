@@ -3,8 +3,6 @@ package org.awiki.kamikaze.summit.service.processor;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.awiki.kamikaze.summit.mapper.RegionMapper;
-import org.awiki.kamikaze.summit.repository.RegionRepository;
 import org.awiki.kamikaze.summit.service.BindVarService;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
@@ -13,10 +11,7 @@ import org.awiki.kamikaze.summit.util.SQLUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -31,8 +26,6 @@ public abstract class ReportSourceProcessorService implements TabularQuerySource
 
   NamedParameterJdbcTemplate jdbc;
   BindVarService bindVarService;
-  RegionMapper regionMapper;
-  RegionRepository regionRepo;
   
   @Autowired
   public void setJdbc(NamedParameterJdbcTemplate jdbc) {
@@ -44,45 +37,17 @@ public abstract class ReportSourceProcessorService implements TabularQuerySource
     this.bindVarService = bindVarService;
   }
 
-  @Autowired
-  public void setRegionMapper(@Lazy RegionMapper regionMapper) {
-    this.regionMapper = regionMapper;
-  }
-
-  @Autowired
-  public void setRegionRepo(RegionRepository regionRepo) {
-    this.regionRepo = regionRepo;
-  }
-
   /**
-   * Cachable list of columns associated with a particular region.
-   * @param regionId
+   * The columns of a report. Not cached: changing a table changes them as well.
    * @param columnsQuery the report's source as a query without rows
    */
-  @Cacheable(value="reportColumnList")
-  public List<ReportColumn> getColumnList(long regionId, final String columnsQuery, final List<BindVar> bindVars) {
+  public List<ReportColumn> getColumnList(final String columnsQuery, final List<BindVar> bindVars) {
     return getColumns(executeQuery(columnsQuery, bindVars));
   }
   
-  static List<ReportColumn> getColumns(final SourceProcessorResultTable table) {
+  private static List<ReportColumn> getColumns(final SourceProcessorResultTable table) {
     return table.getColumns().stream()
             .map(c -> new ReportColumn(c.getName(), c.getSqlType(), c.getTypeName())).collect(Collectors.toList());
-  }
-  
-  /**
-   * Evicts the cache of column names associated with a particular region.
-   * @param regionId
-   */
-  @CacheEvict(value="reportColumnList", allEntries=true)
-  public void clearColumnList(long regionId) {
-    logger.info(getClass().getCanonicalName() + ": " + "clearing cache for reportColumnList");
-  }
-  
-  @CachePut(value="reportColumnList", key="regionId")
-  List<ReportColumn> updateColumnList(long regionId, List<ReportColumn> columns) 
-  {
-    logger.info(getClass().getCanonicalName() + ": forcing population of cache \"reportColumnList\" for regionId=" + regionId);
-    return columns;
   }
   
   public abstract SourceProcessorResultTable querySource(Long regionId, final String source, List<BindVar> bindVars);
