@@ -74,4 +74,12 @@ class ErrorDescriberTest {
         assertTrue(describer(true).isRaisedByAuthor(e));
         assertFalse(describer(true).isRaisedByAuthor(new IllegalStateException("broken")));
     }
+
+    @Test
+    void raisedMessageKeepsItsLines() {
+        final Exception e = new UncategorizedSQLException("PreparedStatementCallback", "select f()",
+                new SQLException("ERROR: Line 1: no type.\nLine 3: no name.\n  Where: PL/pgSQL function f() line 3 at RAISE", "P0001"));
+
+        assertEquals("Line 1: no type.\nLine 3: no name.", describer(false).describeFailedSubmit(e));
+    }
 }

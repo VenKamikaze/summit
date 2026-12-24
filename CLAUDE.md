@@ -156,7 +156,7 @@ table or reference column there**, or copies and exports miss it (`t_140` checks
 export plus an import, so both have the same coverage. Every delete in the IDE goes through
 `summit_ide_run_delete`: a page, region or field that is used in several places is only taken out of the one
 it was opened from, so links to these forms pass `applicationId`, `pageId` or `regionId`. Tables that are not exported on purpose
-(codes, sessions, `summit_sql_file`) are listed in `t_140`.
+(codes, sessions, `summit_sql_file`, drafts of tables) are listed in `t_140`.
 
 ## Processor / formatter dispatch
 
@@ -354,3 +354,10 @@ checking` skips the check. A SOURCE, CONDITIONAL or LABEL that others use too is
 The IDE forms must write only what was edited: an unedited Update leaves every metadata row as it is, with
 its id (t_133 submits all forms of all applications). So a dropdown always lists the current value too, and
 save functions compare with what the form showed (`summit_ide_same`).
+
+**2026-12-24**: creating tables (`summitdev-20261224-ide-p11-tables.sql`, block -31000..-31399): list
+(-31200), one table and adding a column (-31300), create from a description (-31000) or from spreadsheet
+data (-31100); all lead to the wizard. `summit_ide_parse_columns` reads the column format into a fixed set of
+types; nothing typed reaches SQL without `quote_ident`/`quote_literal`. A draft is kept in `summit_ide_draft`
+and `summit_ide_draft_row` (created by that file) between review and creation, and only the reviewed
+statement is run. There is deliberately no way to drop a table. Verified by t_180-t_182 and b_070.
