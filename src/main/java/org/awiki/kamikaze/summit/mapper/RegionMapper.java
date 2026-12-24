@@ -15,6 +15,8 @@ import org.mapstruct.MappingTarget;
 public interface RegionMapper
 {
   //CodeTableMapper covers it: @Mapping(source = "codeRegionPosition.code", target = "codeRegionPosition")
+  @Mapping(target = "pageRegions", ignore = true) // leads to the other pages that use this region
+  @Mapping(target = "renderError", ignore = true)
   RegionDto map(Region region, @Context CycleAvoidingMappingContext context);
   @Mapping(target = "codeRegionPosition", ignore = true)
   @Mapping(target = "codeRegionType", ignore = true)
@@ -25,6 +27,8 @@ public interface RegionMapper
   //CodeTableMapper covers it: @Mapping(source = "codeRegionPosition.code", target = "codeRegionPosition")
   EditRegionDto mapToEditDto(Region region);
   
+  @Mapping(target = "pageRegions", ignore = true) // leads to the other pages that use this region
+  @Mapping(target = "renderError", ignore = true)
   void updateDto(Region region, @MappingTarget RegionDto dto, @Context CycleAvoidingMappingContext context);
   @Mapping(target = "codeRegionPosition", ignore = true)
   @Mapping(target = "codeRegionType", ignore = true)

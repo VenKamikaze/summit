@@ -19,6 +19,7 @@ public interface PageMapper
   @Mapping(target = "pagePostProcessingBranches", ignore = true)
   @Mapping(target = "customReplacementVariables", ignore = true)
   @Mapping(target = "childPageItems", ignore = true)
+  @Mapping(target = "applicationPages", ignore = true) // leads to every other page of the application; use ApplicationMapper for that
   PageDto map(Page page, @Context CycleAvoidingMappingContext context);
   Page map(PageDto dto, @Context CycleAvoidingMappingContext context);
 
@@ -30,6 +31,7 @@ public interface PageMapper
   @Mapping(target = "pagePostProcessingBranches", ignore = true)
   @Mapping(target = "customReplacementVariables", ignore = true)
   @Mapping(target = "childPageItems", ignore = true)
+  @Mapping(target = "applicationPages", ignore = true) // leads to every other page of the application; use ApplicationMapper for that
   void updateDto(Page page, @MappingTarget PageDto dto, @Context CycleAvoidingMappingContext context);
   void updateDomain(PageDto dto, @MappingTarget Page page, @Context CycleAvoidingMappingContext context);
   
