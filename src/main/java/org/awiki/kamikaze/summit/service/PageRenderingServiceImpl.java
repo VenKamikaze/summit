@@ -5,12 +5,14 @@ import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_REPORT;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -526,10 +528,23 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         log.error("Submit of page " + pageDto.getId() + " failed and was rolled back", e);
       }
       final PageSubmitResult result = new PageSubmitResult();
-      result.getErrors().add(description);
+      result.addError(description, errorDescriber.isRaisedByAuthor(e) ? findFieldAtStartOf(description, pageDto, submittedFormParams) : null);
       askForPasswordsAgain(pageDto, submittedFormParams, result);
       return result;
     }
+  }
+
+  /** @return the name of the field of the submitted form whose label the message starts with, null if there is none */
+  private String findFieldAtStartOf(final String message, final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams) {
+    final RegionDto region = getRegionWithFormId(pageDto, submittedFormParams.getFirst(FieldService.FIELD_SUBMITTED_FORM_NAME));
+    if(region == null) {
+      return null;
+    }
+    return region.getRegionFields().stream().map(RegionFieldDto::getField)
+        .filter(field -> field.hasLabel() && StringUtils.isNotBlank(field.getLabel().getText()))
+        .filter(field -> message.matches("(?is)" + Pattern.quote(field.getLabel().getText().strip()) + "(?!\\w).*"))
+        .max(Comparator.comparingInt(field -> field.getLabel().getText().strip().length())) // Name, Name of the page
+        .map(FieldDto::getName).orElse(null);
   }
 
   /**

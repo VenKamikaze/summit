@@ -209,9 +209,11 @@ http_get "${FORM}?pageParams=id:0"
 assert_contains "drop-down with a static default" '<option  value="1">One</option><option selected="selected" value="2">Two</option>'
 http_get "${FORM}?id=0&zzverifyitem=1.00"
 assert_contains "decimal selects its option" '<option selected="selected" value="1">One</option><option  value="2">Two</option></select>'
-item Update -68 DROPDOWN "${OPTIONS}" "default_source_type_code=dml_selcel" "default_source=select 1"
+item Update -68 TEXT "${OPTIONS}" "default_source_type_code=dml_selcel" "default_source=select 1"
 http_get "${FORM}?pageParams=id:0"
 assert_contains "radio group with a queried default" 'name="zzverifyitem" checked="checked" value="1" /> One'
+
+assert_sql "with the data type for it" "DROPDOWN" "select field_type_code from field where id = ${FIELD:-0}"
 
 echo "The IDE refuses what cannot work"
 item Update -63 DROPDOWN
@@ -221,6 +223,7 @@ assert_contains "options without a text to show" 'two columns'
 for t in -65 -66 -71 -72 -73; do
   item Update ${t} NUMBER
   assert_contains "item type ${t} as a number" 'needs the Data Type &quot;Text Field&quot;'
+  assert_contains "the data type is marked" 'name="field_type_code" id="-24105" aria-invalid="true"'
 done
 item Update -67 NUMBER
 assert_contains "checkbox with Y and N as a number" 'needs numbers as Checked Value'

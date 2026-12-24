@@ -151,6 +151,9 @@ ordinary metadata: adjust it with the IDE forms. What it decides for you:
 - Input items follow the column: date, timestamp, numeric and not-null boolean (a checkbox; a nullable
   one is a drop-down, as a checkbox would lose the null), and email or URL if the name ends in `email`,
   `url` or `website`. A `timestamptz` is text with its zone. The comment on a column becomes the help text.
+- Columns that look like passwords or hashes (`password`, `*_hash`, `secret` ...) are not in the report, and
+  password items in the form: never shown, and kept if left empty. The form stores what is typed, so hash it
+  yourself in the Save and Update processings, see §5.1.
 - Update keeps a text column if `summit_unchanged(col, :field)`: forms cannot tell `''`
   from NULL, and browsers change line breaks. Do the same in your own forms.
 - A blank `id` means a new row. 0 can be a key, so do not use it for this.
@@ -310,6 +313,8 @@ The field type is TEXT unless noted; the select returns the plain column.
   as with any hidden field: read the value from the database if it matters.
 - A **password** is never shown. If a submit is refused, the user is asked to enter it again. It is left out of
   the URL of a redirect without a branch.
+- A message of RAISE EXCEPTION that starts with the label of a field marks that field, as a validation does:
+  `raise exception 'Due Date: ...'`.
 - A **default value** (`field_source` with flag Y) is for new rows. If a RENDER_PG1 processing
   finds a row, its value counts, also if it is null. A static one is plain text: no entities, no markup.
 - A field can be in several regions of a page. The first has the field ID as its element ID, any further one
