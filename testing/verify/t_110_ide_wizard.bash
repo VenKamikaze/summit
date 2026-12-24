@@ -141,7 +141,7 @@ assert_contains "Update shown" 'name="Update"'
 assert_contains "Delete shown" 'name="Delete"'
 assert_not_contains "Save hidden" 'name="Save"'
 http_get_region_json "${R_REGION}"
-assert_json "report: key first, as id" '.header.cells[0].value' "id"
+assert_json "report: key first, for row links only" '.header.cells[0].value + " " + (.columnInfo[0].hidden | tostring)' "_id true"
 assert_json "report: readable headings" '[.header.cells[1:][].value] | join(",")' "Name,Email,Notes,Active,Credit,Born,Seen"
 assert_json "report: row values" '[.body[0].cells[] | .value] | [.[0], .[1], .[4], .[5], .[6], .[7]] | join("|")' \
   "${ID}|Ann O'Neil <b>|Yes|12.50|2001-02-03|2026-01-02 03:04:05"

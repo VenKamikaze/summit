@@ -463,8 +463,9 @@ $fn$;
 -- Generator: the pages
 ---------------------------------------------------------------------------
 
--- Report page. The key is aliased id for row links; foreign keys show the
--- referenced row's display column. Without a form page there are no links.
+-- Report page. The key is aliased _id, which row links use but the report does not show; a key
+-- that people enter themselves is a normal column as well. Foreign keys show the referenced
+-- row's display column. Without a form page there are no links.
 create or replace function summit_ide_generate_report(p_application_id bigint, p_table oid, p_pk smallint,
   p_page_id bigint, p_form_page_id bigint, p_name text)
 returns void language plpgsql as $fn$
@@ -482,9 +483,9 @@ declare
 begin
   for c in select * from summit_ide_form_columns(p_table::regclass, p_pk) loop
     if c.attnum = p_pk then
-      v_columns := format('t.%s as id', c.col) || case when v_columns = '' then '' else ', ' || v_columns end;
+      v_columns := format('t.%s as _id', c.col) || case when v_columns = '' then '' else ', ' || v_columns end;
       v_order := 't.' || c.col;
-      continue when c.ref_table is null;
+      continue when c.ref_table is null and (not c.on_form or summit_ide_key_sequence(p_table, p_pk) is not null);
     elsif p_pk is null and v_order is null and c.orderable then
       v_order := 't.' || c.col;
     end if;
@@ -496,9 +497,7 @@ begin
     elsif c.base_type = 'bool' then
       v_expr := format('case when %1$s then ''Yes'' when not %1$s then ''No'' end', v_expr);
     elsif c.base_type in ('timestamp', 'timestamptz') then
-      v_expr := format('CAST(date_trunc(''second'', %s) as VARCHAR)', v_expr);
-    elsif c.kind = 'textarea' then
-      v_expr := format('left(CAST(%s as VARCHAR), 100)', v_expr);
+      v_expr := format('date_trunc(''second'', %s)', v_expr);
     end if;
     -- Postgres cuts names off at 63 bytes, which must not take the number with it.
     v_base := c.label;

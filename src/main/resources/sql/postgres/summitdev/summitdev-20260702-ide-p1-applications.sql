@@ -35,10 +35,9 @@ values (-21000, -200, 'Applications', 'body1', 'Report', 'dml_report');
 insert into page_region (id, page_id, region_id, region_num)
 values (-21000, -21000, -21000, 1);
 
--- Report source. The first column MUST be aliased plain lowercase 'id':
--- summit-report.js looks for a header cell named 'id' to build row links.
+-- Report source. The column _id is the key for the row links; summit-report.js does not show it.
 insert into source (id, "source")
-values (-21000, 'select id, application_num as "Application Number", name as "Application Name" from application order by name');
+values (-21000, 'select id as _id, application_num as "Application Number", name as "Application Name" from application order by name, id');
 
 insert into region_source (id, region_id, source_id)
 values (-21000, -21000, -21000);
