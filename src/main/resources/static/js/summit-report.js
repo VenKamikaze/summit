@@ -10,7 +10,20 @@ var Summit = Summit || {};
 Summit.Report = Summit.Report || {
   reportInstances: [], /* The report instances on this page */
 
-  DEFAULT_TEMPLATE: "<table id=\"reportTable-{{regionId}}\" class=\"rounded-corner\"><thead>{{#header}}<tr class=\"tablerowheader\">{{#cells}}<th class=\"tablecell\">{{value}}</th>{{/cells}}</tr>{{/header}}</thead><tbody>{{#body}}<tr class=\"tablerowdata\">{{#cells}}<td class=\"tablecell\">{{value}}</td>{{/cells}}</tr>{{/body}}</tbody></table>",
+  /* Filled in with the result of buildView */
+  DEFAULT_TEMPLATE: "<table id=\"reportTable-{{regionId}}\" class=\"rounded-corner\"><thead>{{#header}}<tr class=\"tablerowheader\">{{#cells}}"
+    + "<th scope=\"col\" class=\"tablecell {{type}}\"{{#sorted}} aria-sort=\"{{sorted}}\"{{/sorted}}>{{#sortable}}<button type=\"button\" class=\"report-sort\" id=\"reportSort-{{regionId}}-{{index}}\" data-column=\"{{value}}\">{{value}}</button>{{/sortable}}{{^sortable}}{{value}}{{/sortable}}</th>"
+    + "{{/cells}}</tr>{{/header}}</thead><tbody>{{#body}}<tr class=\"tablerowdata\">{{#cells}}"
+    + "<td class=\"tablecell {{type}}\">{{#link}}<a href=\"{{link}}\" tabindex=\"-1\">{{/link}}<span class=\"report-value\">{{value}}</span>{{#link}}</a>{{/link}}"
+    + "{{#isLong}}<span class=\"report-value\" hidden>{{fullValue}}</span> <button type=\"button\" class=\"report-more\" aria-expanded=\"false\">Show all</button>{{/isLong}}</td>"
+    + "{{/cells}}</tr>{{/body}}</tbody></table>",
+
+  /* Longer texts, or texts with more lines, are shortened to this. */
+  MAX_TEXT_LENGTH: 160,
+  MAX_TEXT_LINES: 4,
+
+  /* A column with this name is the key for row links as well, but is not shown (see ReportColumn.HIDDEN_KEY) */
+  HIDDEN_KEY: "_id",
 
   /* Initialise function for Summit.Report */
   initialise : function(reportInstances) {
@@ -22,20 +35,24 @@ Summit.Report = Summit.Report || {
   /*************** HELPER METHODS FOR Summit.Report BELOW ********************/
 
   /**
-   * Find the 0-based column index that has the column name (value) of 'id'
+   * Find the 0-based column index that has the column name (value) of 'id', or '_id' if the report has that
    * This lets us link returned rows in a report to other pages based on this 'id' value
    * Params : data - the JSON table data returned via a server API call for this report region
    */
   getIdColumnIndex : function(data) {
-    var columnIndexForId = null;
+    var columnIndexForId = null, columnIndexForHiddenId = null;
     if(data != undefined && data.header != undefined && data.header.cells != undefined) {
+      var that = this;
       $.each(data.header.cells, function(index, cell) {
         if("id" === cell.value) {
           columnIndexForId = index;
         }
+        if(that.HIDDEN_KEY === cell.value) {
+          columnIndexForHiddenId = index;
+        }
       });
     }
-    return columnIndexForId;
+    return columnIndexForHiddenId != null ? columnIndexForHiddenId : columnIndexForId;
   },
 
   getReportInstance : function(regionId) {
@@ -60,9 +77,14 @@ Summit.Report = Summit.Report || {
         return;
       }
       rowElements.eq(index).addClass("row-link").css("cursor", "pointer").attr("tabindex", "0")
-        .on("click", function() { reportInstance.select(id); })
+        .on("click", function(event) {
+          /* Links and buttons in the row act for themselves; selecting text is no click either. */
+          if($(event.target).closest("a, button").length === 0 && String(window.getSelection()) === "") {
+            reportInstance.select(id);
+          }
+        })
         .on("keydown", function(event) {
-          if(event.key === "Enter") {
+          if(event.key === "Enter" && event.target === this) {
             reportInstance.select(id);
           }
         });
@@ -73,16 +95,21 @@ Summit.Report = Summit.Report || {
    * Performs the actual AJAX request to the server,
    * on success, will call processJsonResponse which handles the DOM manipulation with the result
    * Params : reportInstance - an initialised Summit.Report.ReportInstance object, without JSON data (or with JSON data that can be replaced).
-   *        : resetPagination - true to go back to the first page, as after a change to the search
+   *        : newSearch - true to read the search form and start at the first page. Otherwise the search of the last request
+   *                      stays as it is, whatever has been typed since.
    */
-  doRequest : function(reportInstance, resetPagination) {
+  doRequest : function(reportInstance, newSearch) {
     if(reportInstance == null || !reportInstance.isInitialised()) {
       return;
     }
-    if (resetPagination) {
+    if(newSearch) {
       this.resetPagination(reportInstance.regionId);
     }
-    var formData = reportInstance.formId != null ? $("#" + reportInstance.formId.replace(/^#/, "")).serialize() : "";
+    if(newSearch || reportInstance.search == null) {
+      reportInstance.search = reportInstance.formId != null ? this.getSearchForm(reportInstance).serializeArray() : [];
+    }
+    var page = $("#searchPage-" + reportInstance.regionId).val();
+    var formData = $.param(this.getSearch(reportInstance, ["page"]).concat(page ? [{ name: "page", value: page }] : []));
     var pageParams = Summit.Page.getPageParameterQuery();
     if (pageParams) {
       formData = (formData ? formData + "&" : "") + pageParams;
@@ -101,6 +128,9 @@ Summit.Report = Summit.Report || {
       .done(function(response) {
         if(isCurrent()) {
           reportInstance.setData(response);
+          if(that.goToLastPage(reportInstance)) {
+            return;
+          }
           that.processJsonResponse(reportInstance);
         }
       })
@@ -123,14 +153,95 @@ Summit.Report = Summit.Report || {
       rowLink != null ? rowLink.value : null, filterPath, false);
     searchForm.on("submit", function(event) {
       event.preventDefault();
-      that.doRequest(instance, true);
+      that.startSearch(instance);
     });
     $("#clearSearchButton-" + regionId).on("click", function() {
       searchForm[0].reset();
-      that.doRequest(instance, true);
+      if(!instance.hasData()) {
+        instance.sort = null; /* it may be what the request failed on */
+      }
+      that.startSearch(instance);
     });
+    $("#searchRows-" + regionId).on("change", function() { that.startSearch(instance); });
+    $("#mustacheReportRegion-" + regionId)
+      .on("click", ".report-sort", function() { that.toggleSort(instance, $(this).attr("data-column")); })
+      .on("click", ".report-more", function() {
+        var expand = $(this).attr("aria-expanded") !== "true";
+        $(this).attr("aria-expanded", String(expand)).text(expand ? "Show less" : "Show all");
+        $(this).parent().find(".report-value").each(function() { this.hidden = !this.hidden; });
+      });
+    this.addToolElements(regionId);
+    this.restoreState(instance);
     this.doRequest(instance, false);
     return instance;
+  },
+
+  /* The search status and the download link have elements of their own, so that report templates need not know them. */
+  addToolElements : function(regionId) {
+    $("<div class=\"report-status\" role=\"status\"></div>").attr("id", "reportStatus-" + regionId).insertBefore("#mustacheReportRegion-" + regionId);
+    $("<div class=\"report-tools\"></div>").attr("id", "reportTools-" + regionId).insertAfter("#mustacheReportNav-" + regionId);
+  },
+
+  getSearchForm : function(reportInstance) {
+    return $("#" + reportInstance.formId.replace(/^#/, ""));
+  },
+
+  /* The search and sort of the last request as name/value pairs, without the given names */
+  getSearch : function(reportInstance, without) {
+    var search = reportInstance.search || [];
+    if(reportInstance.sort != null) {
+      search = search.concat([{ name: "sortColumn", value: reportInstance.sort.column }, { name: "sortDirection", value: reportInstance.sort.direction }]);
+    }
+    return search.filter(function(item) { return without.indexOf(item.name) < 0; });
+  },
+
+  startSearch : function(reportInstance) {
+    this.doRequest(reportInstance, true);
+    this.saveState(reportInstance);
+  },
+
+  /* From ascending to descending to the report's own order. */
+  toggleSort : function(reportInstance, column) {
+    var sort = reportInstance.sort;
+    if(sort == null || sort.column !== column) {
+      reportInstance.sort = { column: column, direction: "asc" };
+    }
+    else {
+      reportInstance.sort = sort.direction === "asc" ? { column: column, direction: "desc" } : null;
+    }
+    this.resetPagination(reportInstance.regionId);
+    this.doRequest(reportInstance, false);
+    this.saveState(reportInstance);
+  },
+
+  /**
+   * Search, sort and page belong to the browser's history entry of this page. So they are there again
+   * after going to another page and back, or a reload, but not in a page that is opened anew.
+   */
+  saveState : function(reportInstance) {
+    var state = $.extend({}, window.history.state);
+    state.summitReports = $.extend({}, state.summitReports);
+    state.summitReports[reportInstance.regionId] = {
+      search: reportInstance.search,
+      sort: reportInstance.sort,
+      page: $("#searchPage-" + reportInstance.regionId).val()
+    };
+    window.history.replaceState(state, "");
+  },
+
+  restoreState : function(reportInstance) {
+    var state = ((window.history.state || {}).summitReports || {})[reportInstance.regionId];
+    if(state == null) {
+      return;
+    }
+    if(reportInstance.formId != null) {
+      var form = this.getSearchForm(reportInstance);
+      $.each(state.search || [], function(index, item) {
+        form.find("[name]").filter(function() { return this.name === item.name; }).val(item.value);
+      });
+      $("#searchPage-" + reportInstance.regionId).val(state.page);
+    }
+    reportInstance.sort = state.sort;
   },
 
   createNewReportInstance : function(regionId, formId, template, viewPath, filterPath, getData) {
@@ -149,13 +260,79 @@ Summit.Report = Summit.Report || {
    */
   processJsonResponse : function(reportInstance) {
     var container = $("#mustacheReportRegion-" + reportInstance.regionId);
+    var focused = document.activeElement != null ? document.activeElement.id : "";
     this.buildHtmlTable(reportInstance);
     this.linkRowsToViewPage(reportInstance, container);
+    var searchText = this.getSearchValue(reportInstance, "search");
     if(reportInstance.data.count == 0) {
-      var searched = $("#searchInput-" + reportInstance.regionId).val();
-      container.append($("<div role=\"status\"></div>").addClass("report-empty").text(searched ? "No rows match your search." : "No rows to show."));
+      container.append($("<div role=\"status\"></div>").addClass("report-empty").text(searchText ? "No rows match your search." : "No rows to show."));
     }
+    this.buildStatus(reportInstance, searchText);
     this.buildPagination(reportInstance, true);
+    this.buildDownloadLink(reportInstance);
+    this.restoreFocus(reportInstance, focused);
+  },
+
+  getSearchValue : function(reportInstance, name) {
+    var item = (reportInstance.search || []).find(function(each) { return each.name === name; });
+    return item != null ? item.value : "";
+  },
+
+  /* What the table is limited to, and how many rows that are. */
+  buildStatus : function(reportInstance, searchText) {
+    var totalCount = reportInstance.data.totalCount;
+    var text = "";
+    if(searchText) {
+      var match = { contains: "contains", startsWith: "starts with", endsWith: "ends with" }[this.getSearchValue(reportInstance, "filterType")] || "is";
+      text = "Search: " + match + " \u201c" + searchText + "\u201d"
+        + (totalCount != null ? " (" + totalCount + (totalCount == 1 ? " row)" : " rows)") : "");
+    }
+    $("#reportStatus-" + reportInstance.regionId).text(text);
+  },
+
+  /* All rows of the current search in the current order, as a file. */
+  buildDownloadLink : function(reportInstance) {
+    var tools = $("#reportTools-" + reportInstance.regionId).empty();
+    var data = reportInstance.data;
+    var path = reportInstance.filterPath.replace("/filter/json/", "/filter/csv/");
+    if(data.count == 0 || path === reportInstance.filterPath) {
+      return;
+    }
+    var query = [$.param(this.getSearch(reportInstance, ["page", "rows"])), Summit.Page.getPageParameterQuery()].filter(Boolean).join("&");
+    var total = data.totalCount != null ? data.totalCount : data.count;
+    $("<a></a>").attr("href", path + (query ? "?" + query : "")).text("Download CSV").appendTo(tools);
+    if(data.csvMaxRows != null && total > data.csvMaxRows) {
+      tools.append(document.createTextNode(" (only the first " + data.csvMaxRows + " of " + total + " rows)"));
+    }
+  },
+
+  /* The table and the page links are built anew: give the focus back to the one that had it. */
+  restoreFocus : function(reportInstance, id) {
+    var regionId = reportInstance.regionId;
+    if(!id || document.activeElement !== document.body) {
+      return;
+    }
+    var candidates = id === "navNext-" + regionId || id === "navPrev-" + regionId
+      ? [id, "navPrev-" + regionId, "navNext-" + regionId] : [id];
+    var element = candidates.map(function(each) { return document.getElementById(each); }).find(Boolean);
+    if(element != null) {
+      element.focus();
+    }
+  },
+
+  /* Rows may be gone since the page was last shown. */
+  goToLastPage : function(reportInstance) {
+    var data = reportInstance.data;
+    var pageElement = $("#searchPage-" + reportInstance.regionId);
+    var rowsPerPage = Number(this.getSearchValue(reportInstance, "rows"));
+    var lastPage = rowsPerPage > 0 ? Math.max(1, Math.ceil((data.totalCount || 0) / rowsPerPage)) : 1;
+    if(data.count > 0 || !(Number(pageElement.val()) > lastPage)) {
+      return false;
+    }
+    pageElement.val(lastPage);
+    this.doRequest(reportInstance, false);
+    this.saveState(reportInstance);
+    return true;
   },
 
   /**
@@ -177,7 +354,56 @@ Summit.Report = Summit.Report || {
   showMessage : function(reportInstance, cssClass, message) {
     $("#mustacheReportRegion-" + reportInstance.regionId).empty()
       .append($("<div></div>").addClass(cssClass).attr("role", cssClass === "report-error" ? "alert" : "status").text(message));
-    $("#mustacheReportNav-" + reportInstance.regionId).empty();
+    $("#mustacheReportNav-" + reportInstance.regionId + ", #reportTools-" + reportInstance.regionId + ", #reportStatus-" + reportInstance.regionId).empty();
+  },
+
+  /* What the table template shows: the JSON data without hidden columns, and with what depends on the column. */
+  buildView : function(reportInstance) {
+    var that = this;
+    var data = reportInstance.data;
+    var names = data.header.cells.map(function(cell) { return cell.value; });
+    var columns = names.map(function(name, index) {
+      return $.extend({ type: "text", sortable: false, hidden: false }, (data.columnInfo || [])[index]);
+    });
+    var visible = function(cell, index) { return !columns[index].hidden; };
+    var firstVisible = columns.findIndex(function(column) { return !column.hidden; });
+    var sort = reportInstance.sort;
+    return {
+      regionId: reportInstance.regionId,
+      header: {
+        cells: data.header.cells.map(function(cell, index) {
+          var isFirst = names.indexOf(cell.value) === index; /* sorting is by name */
+          return { index: index, value: cell.value, type: columns[index].type, sortable: columns[index].sortable && isFirst,
+            sorted: isFirst && sort != null && sort.column === cell.value ? sort.direction + "ending" : false };
+        }).filter(visible)
+      },
+      body: data.body.map(function(row) {
+        var id = reportInstance.columnIndexForId != null ? row.cells[reportInstance.columnIndexForId].value : null;
+        var link = reportInstance.viewPath && id != null ? reportInstance.getViewUrl(id) : false;
+        return {
+          cells: row.cells.map(function(cell, index) {
+            var view = that.formatValue(cell.value, columns[index].type);
+            view.type = columns[index].type;
+            view.link = index === firstVisible && link;
+            if(view.link && view.value.trim() === "") {
+              view.value = "(blank)"; /* a link needs a text */
+            }
+            return view;
+          }).filter(visible)
+        };
+      })
+    };
+  },
+
+  formatValue : function(value, type) {
+    var text = value == null ? "" : String(value);
+    if(type === "boolean" && text !== "") {
+      text = ["t", "true", "1"].indexOf(text) >= 0 ? "Yes" : "No";
+    }
+    var lines = text.split("\n");
+    var shorter = lines.slice(0, this.MAX_TEXT_LINES).join("\n").slice(0, this.MAX_TEXT_LENGTH);
+    var isLong = shorter.length < text.trimEnd().length;
+    return { value: isLong ? shorter.trimEnd() + "\u2026" : text, fullValue: text, isLong: isLong };
   },
 
   /**
@@ -188,7 +414,7 @@ Summit.Report = Summit.Report || {
   buildHtmlTable : function(reportInstance) {
     // TODO : should make it easy for the template to be retrieved via a server side AJAX call
     var template = reportInstance.template != null ? reportInstance.template : this.DEFAULT_TEMPLATE;
-    var html = Mustache.to_html(template, $.extend({ regionId: reportInstance.regionId }, reportInstance.data));
+    var html = Mustache.to_html(template, this.buildView(reportInstance));
     $("#mustacheReportRegion-" + reportInstance.regionId).html(html);
   },
 
@@ -207,7 +433,7 @@ Summit.Report = Summit.Report || {
       return;
     }
     var totalCount = reportInstance.data.totalCount; /* not present if the request did not ask for pages of rows */
-    var rowsPerPage = Number($("#searchRows-" + regionId).val()) || 0;
+    var rowsPerPage = Number(this.getSearchValue(reportInstance, "rows")) || 0;
     var rowFrom = ((currentPage - 1) * rowsPerPage) + 1;
     var rowTo = rowFrom + count - 1;
 
@@ -249,6 +475,8 @@ Summit.Report = Summit.Report || {
     var pageElement = $("#searchPage-" + regionId);
     var currentPage = Number(pageElement.val()) || 1;
     pageElement.val(Math.max(1, currentPage + (direction == "prev" ? -1 : 1)));
-    this.doRequest(this.getReportInstance(regionId), false);
+    var reportInstance = this.getReportInstance(regionId);
+    this.doRequest(reportInstance, false);
+    this.saveState(reportInstance);
   }
 }

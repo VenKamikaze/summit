@@ -8,7 +8,7 @@ Summit.Page = Summit.Page || {
   apiPath: null,
   PAGE_PARAMETER_KEY: "pageParams",
   /* Names the report filter API uses itself, so these can never be passed on as page parameters. */
-  RESERVED_API_PARAMETERS: ["filterType", "search", "page", "rows"],
+  RESERVED_API_PARAMETERS: ["filterType", "search", "ignoreCase", "sortColumn", "sortDirection", "page", "rows"],
 
   /* Initialise function for Summit.Report */
   initialise : function(contextPath, apiPath) {

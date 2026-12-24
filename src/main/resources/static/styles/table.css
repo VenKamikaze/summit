@@ -112,9 +112,93 @@
   vertical-align: top;
 }
 
-.rounded-corner th[aria-sort="ascending"],
-.rounded-corner th[aria-sort="descending"] {
+.rounded-corner th.number,
+.rounded-corner td.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Line breaks in the data */
+.report-value {
+  white-space: pre-line;
+}
+
+td:is(.number, .date) .report-value {
+  white-space: nowrap;
+}
+
+td:has(> .report-more) {
+  min-width: 16rem;
+}
+
+/* Column headings that sort. The arrows are not read out (aria-sort is), where the browser knows how. */
+.report-sort {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.report-sort::after {
+  content: "\2195";
+  content: "\2195" / "";
+  flex: none;
+  width: 1em;
+  margin-inline-start: 0.25rem;
+  text-align: center;
+  opacity: 0.45;
+}
+
+/* Keeps the end of the heading above the end of the numbers */
+th.number .report-sort {
+  flex-direction: row-reverse;
+}
+
+th.number .report-sort::after {
+  margin-inline: 0 0.25rem;
+}
+
+.report-sort:hover,
+th[aria-sort] .report-sort {
   color: var(--summit-text);
+}
+
+.report-sort:hover {
+  text-decoration: underline;
+}
+
+th[aria-sort] .report-sort::after {
+  opacity: 1;
+}
+
+th[aria-sort="ascending"] .report-sort::after {
+  content: "\2191";
+  content: "\2191" / "";
+}
+
+th[aria-sort="descending"] .report-sort::after {
+  content: "\2193";
+  content: "\2193" / "";
+}
+
+/* Shows the rest of a long text */
+.report-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--summit-accent);
+  font: inherit;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 /* Rows that open a page */
@@ -124,11 +208,6 @@
 
 .rounded-corner .row-link:focus-visible {
   outline-offset: -3px;
-}
-
-.rounded-corner .row-link td:first-child {
-  color: var(--summit-accent);
-  text-decoration: underline;
 }
 
 .report-empty,
@@ -142,7 +221,39 @@
   color: var(--summit-danger);
 }
 
-/* ----------------------------------------------------------- pagination -- */
+.report-status {
+  padding: 0.625rem 1.25rem;
+  border-bottom: 1px solid var(--summit-line);
+  overflow-wrap: anywhere;
+}
+
+.report-status:empty,
+.report-tools:empty {
+  display: none;
+}
+
+/* ----------------------------------------------- pagination and download -- */
+
+/* Next to each other if there is room, without a wrapper in the region templates */
+.listContent > .region:has(> .report-tools) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.listContent > .region > .regionContent,
+.listContent > .region > .report-status {
+  flex: 1 0 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.report-tools {
+  margin-inline-start: auto;
+  padding: 0.625rem 1.25rem;
+  color: var(--summit-muted);
+}
 
 .pagination {
   display: flex;
@@ -177,6 +288,8 @@
   .rounded-corner th,
   .rounded-corner td,
   .pagination,
+  .report-tools,
+  .report-status,
   .report-empty,
   .report-loading,
   .report-error,
