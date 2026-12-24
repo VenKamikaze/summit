@@ -85,6 +85,7 @@ $fn$;
 create or replace function summit_ide_sql_body(p_sql text, p_number_binds text[], p_text_binds text[], p_untyped text default null) returns text
 language sql immutable as $fn$
   select string_agg(case when token !~ '^:\w' then token
+                         when upper(token) = ':APP_USER' then 'CAST(NULL as VARCHAR)'
                          when substr(token, 2) = p_untyped then 'NULL'
                          when substr(token, 2) = any (p_number_binds) then 'CAST(NULL as NUMERIC)'
                          when p_text_binds is null or substr(token, 2) = any (p_text_binds) then 'CAST(NULL as VARCHAR)'
@@ -212,10 +213,10 @@ $fn$;
 create or replace function summit_ide_assert_binds(p_page_id bigint, p_label text, p_sql text) returns void
 language plpgsql as $fn$
 declare
-  v_names text[] := (select coalesce(array_agg(name), '{}') from summit_ide_page_fields(p_page_id) where is_input) || 'REQUEST'::text;
+  v_names text[] := (select coalesce(array_agg(name), '{}') from summit_ide_page_fields(p_page_id) where is_input) || '{REQUEST,APP_USER}'::text[];
   v_unknown text;
 begin
-  select b into v_unknown from unnest(summit_ide_sql_binds(p_sql)) b where b <> all (v_names) and b !~ '^\d+$' limit 1;
+  select b into v_unknown from unnest(summit_ide_sql_binds(p_sql)) b where b <> all (v_names) and upper(b) <> 'APP_USER' and b !~ '^\d+$' limit 1;
   if v_unknown is not null then
     raise exception E'%: :% is not a field of this page.%\nNothing was saved. Correct it, or choose "Save without checking" if you will add the field later.',
       p_label, v_unknown, summit_ide_suggestion(v_unknown, v_names);

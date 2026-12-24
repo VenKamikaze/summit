@@ -24,6 +24,13 @@
 
 START TRANSACTION;
 
+-- The Users and access button; its page has the rest of this id block (p12).
+delete from field_conditional where id = -32900;
+delete from field_source where id = -32900;
+delete from region_field where id = -32900;
+delete from field where id = -32900;
+delete from source where id = -32900;
+
 delete from field_conditional where id in (-21100, -21101, -21102, -21103, -21104, -21190, -21191);
 delete from page_processing_conditional where id in (-21100, -21101, -21102, -21103, -21104);
 delete from validation_conditional where id in (-21100);
@@ -291,6 +298,22 @@ values (-21190, -21190, -21190, 'Y');
 
 insert into field_conditional (id, field_id, conditional_id)
 values (-21190, -21190, -21103);
+
+-- Users and access button (-32000, p12), shown when the app exists.
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-32900, -81, 'Users and access', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-32900, -21100, -32900, 21);
+
+insert into source (id, "source")
+values (-32900, 'location.href=''##__CONTEXTPATH__##/run/-20000/-32000?applicationId='' + document.getElementById(''-21100'').value;');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-32900, -32900, -32900, 'Y');
+
+insert into field_conditional (id, field_id, conditional_id)
+values (-32900, -32900, -21103);
 
 -- Instead of Delete: why it is not offered.
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
