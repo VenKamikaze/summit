@@ -68,6 +68,16 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 | -62   | number input                               |
 | -63   | dropdown (select)                          |
 | -64   | textarea (e.g. SQL source entry)           |
+| -65   | date                                       |
+| -66   | date and time                              |
+| -67   | checkbox                                   |
+| -68   | radio group                                |
+| -69   | display only                               |
+| -70   | display only, also submitted (hidden)      |
+| -71   | password                                   |
+| -72   | email                                      |
+| -73   | URL                                        |
+| -74   | decimal number (-62 takes whole numbers)   |
 | -80   | submit button                              |
 | -81   | javascript button (onclick from source)    |
 | -83   | submit button that asks first (Delete)     |
@@ -104,10 +114,9 @@ Consequences:
   submit is refused, the page is rendered again from the submitted form only, without
   the parameters of the URL.
   An empty value (`id:`) arrives as `''`, which binds as SQL NULL for a NUMBER field.
-- The bind scraper is a naive `:word` regex that **skips a bind if a later
-  quoted literal starts with a non-word character**: `NULLIF(:x, '')` hides
-  `:x`; `:REQUEST = 'Save'` is fine. Avoid `''` literals after binds; literals
-  before all binds are harmless.
+- Binds are found outside quoted literals, and `::` casts are left alone. An input
+  that was left empty submits `''`, so use `NULLIF(:x, '')` where the column
+  should be null, and always inside a cast: `CAST(NULLIF(:x, '') as DATE)`.
 - Fields are only visible as binds to sources in the **same region** —
   duplicate hidden fields into every region that needs them.
 - `:REQUEST` is reserved: on POST it holds the submitted button's name.
@@ -219,6 +228,42 @@ Field names double as: the HTML input name, the bind-variable name, the
 `source_select` target, and (for buttons) the `:REQUEST` value. Keep them
 lowercase-snake-case matching the DB columns and life is easy.
 `label_type_code`: `LEFT_MAND` / `LEFT_OPT` (mandatory adds the marker).
+
+`field.help_text` is shown below the input, `placeholder` in it while it is empty,
+and `max_length` limits typing (only in the browser: add a validation if it matters).
+
+#### Input items
+
+The demo form `/run/-10000/-30210?pageParams=id:0` (`test_form_dml.sql`) has one of each.
+The field type is TEXT unless noted; the select returns the plain column.
+
+| item                | template   | in the Save/Update SQL                                              |
+|---------------------|------------|---------------------------------------------------------------------|
+| date                | -65        | `CAST(NULLIF(:x, '') as DATE)`                                      |
+| date and time       | -66        | `CAST(NULLIF(:x, '') as TIMESTAMP)`                                 |
+| checkbox            | -67        | `:x` (Y or N), boolean column: `CAST(:x as BOOLEAN)`                |
+| radio group         | -68        | `NULLIF(:x, '')`; type DROPDOWN, options as in §5.7                 |
+| decimal, whole number | -74, -62 | `CAST(NULLIF(:x, '') as NUMERIC)`; type NUMBER                      |
+| password            | -71        | keep the current one if empty: `coalesce(<hash of NULLIF(:x, '')>, password_hash)` |
+
+- **Dates** are ISO in both directions (`2027-01-15`, `2027-01-15T09:30`), so neither
+  the select nor the save needs a format. In your own `to_char` use `YYYY-MM-DD"T"HH24:MI`.
+- A value that an input cannot hold (microseconds, a time zone, `infinity`, a time in a date
+  item) is shown in a text input instead, and an unknown value of a list becomes an
+  extra option. So submitting an unchanged form does not change it.
+- **Checkbox**: `field.checked_value` and `unchecked_value` replace Y and N. A checkbox has no
+  third state: null is shown unchecked, and saved as the unchecked value. Any other value that
+  is neither is kept until the user checks the box.
+- A **radio group** with nothing selected submits `''`. Offer an option with the key `''` if the
+  user must be able to undo a choice.
+- **Display only** (-69) is not submitted. -70 is, but the user can change what is submitted,
+  as with any hidden field: read the value from the database if it matters.
+- A **password** is never shown, also not after a failed validation, and is left out of
+  the URL of a redirect without a branch.
+- A **default value** (`field_source` with flag Y) is for new rows. If a RENDER_PG1 processing
+  finds a row, its value counts, also if it is null.
+- In your own select template the options come from a child template (`parent_id`), see -68/-1068 and
+  `InternalReplacementVariables.txt`.
 
 ### 5.2 GET: populate the form (RENDER_PG1)
 
@@ -339,6 +384,9 @@ insert into validation_conditional (id, validation_id, conditional_id)
 values (-25020, -25020, -25023);
 ```
 
+The error is also shown at the field that `field_name` names. Set it for source-backed
+validations too, if they are about one field.
+
 `NOT_NULL` checks the submitted parameter; source-backed validation types go
 through the conditional evaluator.
 
@@ -380,10 +428,9 @@ insert into field_source (id, field_id, source_id, flag_default_value) values (-
 
 The selected option is whichever key string-equals the field's populated value
 (from RENDER_PG1 source_select or a page param). For an *optional* dropdown,
-add a `'none'` sentinel row (`select 'none', '- None -' union all ...`) and
-strip it in the Save SQL with `NULLIF(:bind, 'none')` — remember the scraper
-rule: the NULLIF's `''`-style literal trap doesn't apply here because `'none'`
-starts with a word character.
+add an empty key (`select '', '- None -' union all ...`) and save it with
+`NULLIF(:bind, '')`. Without one, a row whose value is null shows a blank option that
+a new row does not have.
 
 ## 6. Navigating between pages
 
@@ -474,7 +521,7 @@ When something is wrong, the page says so (unless `summit.show-error-details` is
 ## 8. Gotcha checklist (fast reference)
 
 - [ ] Binds: field-typed vs parameter-map-VARCHAR — CAST accordingly (§2).
-- [ ] No `''` (or other non-word-leading) quoted literal after any bind.
+- [ ] `CAST(NULLIF(:x, '') as ...)` for optional dates and numbers: an empty input submits `''`.
 - [ ] Create links pass `id:0`; every bind of a POST1 source has a field in the form.
 - [ ] `flag_default_value='Y'` ⇒ `default_source_type_code` set.
 - [ ] Buttons: field_type `SUBMIT`, template in -80..-89; form has a button named for each `:REQUEST` it handles.

@@ -70,7 +70,7 @@ Conventions (`.junie/guidelines.md`): hand-authored metadata IDs live in
 -40000..-20000 (IDE app itself is -20000; its pages use blocks: -21000 list,
 -21100 app form, -20002 pages report, -20102 page-form stub). Default templates:
 page -100, report region -200, form region -103, hidden field -60, text -61,
-number -62, dropdown -63, submit button -80, JS button -81, submit with confirmation -83, label -1000,
+number -62, dropdown -63, textarea -64, date and other items -65..-74, submit button -80, JS button -81, submit with confirmation -83, label -1000,
 report row-link -50.
 
 ## Request flow
@@ -155,7 +155,11 @@ report row-link -50.
 
 - Field values from request parameters or page processing are DATA: the formatter
   HTML-escapes them and does not substitute `##__VAR__##` inside them. Field sources and
-  default sources are authored metadata: substituted, not escaped.
+  default sources are authored metadata: substituted, and escaped only as the value of an input.
+- `InputValue` fits a value to its input type: what a date, date-time or number input cannot hold is shown in a
+  text input, because a browser would blank it. A list gets an extra option for an unknown value.
+- Only the first value of a parameter counts: a hidden companion of a checkbox or radio group goes after it.
+- A failed validation marks the field named by VALIDATION.FIELD_NAME (`##__FIELD-ERROR__##`, `aria-invalid`).
 - Request parameters never override buttons (-80..-89) or row links (-50).
 - On POST only the body counts; query-string values are dropped. The no-branch
   redirect carries the form data without the CSRF token, form id and button.
@@ -172,9 +176,9 @@ report row-link -50.
 - A page parameter that was not passed binds as NULL in render processing (blank form),
   but fails a submit ("No value supplied for the SQL parameter"). "Create" links pass
   `pageParams=id:0` (id 0 never exists → blank form, NOTEXISTS → Save).
-- The bind scraper regex (`BindVarServiceImpl`) SKIPS a bind if a later quoted
-  literal starts with a non-word char: `NULLIF(:x, '')` hides `:x`;
-  `:REQUEST = 'Save'` is fine. Avoid `''` literals after binds.
+- `BindVarServiceImpl` finds binds outside quoted literals; `::` casts are no binds. Empty inputs
+  submit `''`: use `CAST(NULLIF(:x, '') as DATE)`. (Older metadata avoids `''` after a bind,
+  which hid the bind until 2026-12-24.)
 - An empty pageParams value (`id:`) is an empty string; a blank NUMBER field binds as
   SQL NULL. Create links should still pass `id:0`, see above.
 - Fields are only visible as binds to sources in the SAME region — duplicate

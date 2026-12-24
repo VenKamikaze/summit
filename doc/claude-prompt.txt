@@ -93,8 +93,7 @@ BIND VARIABLE RULES (critical — the wrong choice is a runtime 500)
   CAST(:bind as NUMERIC).
 - A page parameter that was not passed is NULL in render processing, but an error in
   POST processing ("create" links pass pageParams=id:0 — id 0 never exists -> blank form).
-- The bind scraper regex skips a bind if a later quoted literal starts with a
-  non-word char: NULLIF(:x, '') hides :x. Avoid '' literals after binds.
+- An empty input submits '': use CAST(NULLIF(:x, '') as DATE) etc. for optional values.
 - Fields are only visible as binds to sources in the SAME region.
 
 SECURITY: Spring Security currently permits all requests (placeholder). CSRF is
