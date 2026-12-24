@@ -52,7 +52,8 @@ class IdeDisabledTest
 
     @Test
     void applicationsWorkWithoutErrorDetails() throws Exception {
-        mvc.perform(get("/run/-30050/-30050")).andExpect(status().isOk()).andExpect(content().string(containsString("ZZ Public page")));
+        mvc.perform(get("/run/-30050/-30050")).andExpect(status().isOk()).andExpect(content().string(containsString("ZZ Public page")))
+                .andExpect(content().string(not(containsString("summit-dev-toolbar"))));
         mvc.perform(get("/api/filter/json/-30050")).andExpect(status().isOk());
         mvc.perform(post("/run/-30050/-30050")).andExpect(status().isForbidden());
         mvc.perform(get("/api/filter/json/-30051")).andExpect(status().isInternalServerError())

@@ -6,6 +6,7 @@ import java.util.Set;
 
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.exception.SubmitNotShownException;
+import org.awiki.kamikaze.summit.service.DevToolbar;
 import org.awiki.kamikaze.summit.service.PageRenderingService;
 import org.awiki.kamikaze.summit.service.PageRenderingServiceImpl;
 import org.awiki.kamikaze.summit.service.PageSubmitResult;
@@ -44,10 +45,16 @@ public class PageRenderController {
   private static final Logger logger = LoggerFactory.getLogger(PageRenderController.class);
 
   private PageRenderingService renderService;
+  private DevToolbar devToolbar;
 
   @Autowired
   public void setRenderService(PageRenderingService renderService) {
     this.renderService = renderService;
+  }
+
+  @Autowired
+  public void setDevToolbar(DevToolbar devToolbar) {
+    this.devToolbar = devToolbar;
   }
 
   /**
@@ -69,7 +76,7 @@ public class PageRenderController {
     final String page = successMessages == null
             ? renderService.renderPageToString(toId(applicationId), toId(pageId), parameterMap)
             : renderService.renderPageToString(toId(applicationId), toId(pageId), parameterMap, successMessages, false);
-    return ResponseEntity.ok().contentType(HTML_UTF8).body(page);
+    return ResponseEntity.ok().contentType(HTML_UTF8).body(devToolbar.addTo(page, toId(applicationId), toId(pageId)));
   }
 
   /**
@@ -97,7 +104,7 @@ public class PageRenderController {
      // render in the notification area.
      try {
        final String page = renderService.renderPageAfterFailedSubmit(toId(applicationId), toId(pageId), formData, result);
-       return ResponseEntity.ok().contentType(HTML_UTF8).body(page);
+       return ResponseEntity.ok().contentType(HTML_UTF8).body(devToolbar.addTo(page, toId(applicationId), toId(pageId)));
      }
      catch(RuntimeException e) {
        throw new SubmitNotShownException(result.getErrors(), e);
