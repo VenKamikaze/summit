@@ -18,7 +18,8 @@ tables:
 ```
 APPLICATION
   ├─ NAVIGATION_ENTRY (navigation_num, parent_id, label, page_id or url)
-  └─ APPLICATION_PAGE (page_num)
+  ├─ APPLICATION_USER ─ APPLICATION_USER_ROLE (who can log in, §6.4)
+  └─ APPLICATION_PAGE (page_num, access_code, access_role)
        └─ PAGE (template_id)
             ├─ PAGE_REGION (region_num)
             │    └─ REGION (template_id, code_region_type, source_type_code)
@@ -77,6 +78,7 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 | -83   | submit button that asks first (Delete)     |
 | -84   | submit button, secondary look              |
 | -1000 | field label                                |
+| -32000 | new password: SQL gets its bcrypt hash, blank stays blank |
 
 **One re-runnable file per page.** Every summitdev file starts with a
 transaction, deletes its own rows (children first — reverse FK order), then
@@ -114,6 +116,7 @@ Consequences:
 - Fields are only visible as binds to sources in the **same region** —
   duplicate hidden fields into every region that needs them.
 - `:REQUEST` is reserved: on POST it holds the submitted button's name.
+- `:APP_USER` is reserved: the name of the logged-in user, null if there is none (§6.4).
 
 ## Shortcut: generate the pages from a table
 
@@ -486,6 +489,42 @@ secondary, but a button named Create... is primary and Delete... or Remove...
 destructive. In a template of your own, the classes `summit-button-primary`,
 `-secondary` and `-danger` choose explicitly. A textarea is monospace if its field
 name contains source, sql, html or script.
+
+### 6.4 Login, users and roles
+
+An application is public by default. **Users and access** on the application form in the IDE sets who can open it, a page of it,
+and who its users are. In SQL:
+
+```sql
+update application set access_code = 'LOGIN' where id = -25000;                 -- PUBLIC or LOGIN
+update application_page set access_code = 'PUBLIC' where id = -25001;           -- null: as the application
+update application_page set access_code = 'ROLE', access_role = 'manager' where id = -25002; -- LOGIN: any user
+```
+
+- Pages, submits and report data are all covered. Visitors are sent to the login page and then to the page they
+  wanted. The menu leaves out what the user cannot open, and shows their name with Log out, or Log in.
+- Settings follow the content: a page that shares a region with another page, or is in several applications, needs
+  what each of them needs. Give a public page regions of its own. What two applications protect cannot be opened.
+- Each application has its own users. Role names are free, and compared without regard to case.
+- Create users in the IDE. Passwords are hashed by Summit; the table refuses anything but a bcrypt hash. Any form can set one
+  with a field that has template -32000.
+- Developers get no special treatment: create a user to try a protected application.
+- A file that deletes and re-inserts its pages has to include their `access_code` and `access_role`, or they go back to the setting
+  of the application. One that deletes its application makes it public again unless it sets the `access_code`, and deletes its users.
+
+`:APP_USER` is the user's name in every source, condition, validation and branch, always VARCHAR, and null if nobody is logged in.
+A field or parameter of that name cannot change it. Use it to show or change only a user's own rows; requiring a login
+does not do that for you:
+
+```sql
+'select id, title from ticket where owner = :APP_USER'
+'update ticket set title = :title where CAST(id as VARCHAR) = :id and owner = :APP_USER'
+'select 1 from application_user_role r join application_user u on u.id = r.user_id where u.application_id = -25000 and u.username = :APP_USER and r.role_name = ''manager'''
+```
+
+The last one, as an `EXISTS` condition of a button and of the processing behind it, limits an action to a role. Hiding only the button
+does not: the submit can be sent without it. In a page template, `##__APP_USER__##` is the name as HTML text. A template without
+`##__NAVIGATION__##` needs a log out form of its own, which posts `_csrf` to `/app-logout/<application id>`.
 
 ## 7. Loading and verifying
 

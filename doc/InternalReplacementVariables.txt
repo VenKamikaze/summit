@@ -15,4 +15,5 @@ The variables below are safe to insert as HTML text or as an attribute value: na
 ##__APPLICATION-HOME__## : URL of the first entry in the application's navigation. Empty if there is none (a link to it then reloads the page).
 ##__NAVIGATION__## : The application's navigation as a <nav class="summit-nav"> with nested lists, see NAVIGATION_ENTRY in metadata-authoring-guide.md. Empty if there are no entries.
 ##__BREADCRUMB__## : The trail to the current page as a <nav class="summit-breadcrumb">, see PAGE_BREADCRUMB in metadata-authoring-guide.md. Empty if the page has none.
+##__APP_USER__## : The name of the user who is logged in to the application, see Login, users and roles in metadata-authoring-guide.md. Empty if nobody is.
 ##__NOTIFICATION__## : Validation errors (summit-error) or success messages (summit-success). Page templates only.

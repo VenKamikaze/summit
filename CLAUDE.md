@@ -71,6 +71,7 @@ hierarchical via parent_id), LABEL + FIELD_LABEL, PAGE_PROCESSING (+_SOURCE,
 +_SOURCE_SELECT, +_CONDITIONAL, and a SUCCESS_MESSAGE column since 2026-07-11),
 CONDITIONAL, FIELD_CONDITIONAL, VALIDATION + VALIDATION_CONDITIONAL (since
 2026-07-11), NAVIGATION_ENTRY and PAGE_BREADCRUMB (since 2026-12-24, see the authoring guide §6),
+APPLICATION_USER + APPLICATION_USER_ROLE (since 2026-12-24, see Security state),
 and CODE_* lookup tables. Sequences exist for
 application/page/region/field (+ spare_seq), for the link/child tables (source,
 application_page, page_region, region_field, ... — added 2026-07-02), and for
@@ -84,7 +85,7 @@ Conventions (`.junie/guidelines.md`): hand-authored metadata IDs live in
 -40000..-20000 (IDE app itself is -20000; its pages use blocks: -21000 list,
 -21100 app form, -20002 pages report, -20102 page-form stub). Default templates:
 page -100, report region -200, form region -103, hidden field -60, text -61,
-number -62, dropdown -63, submit button -80, JS button -81, submit with confirmation -83, label -1000,
+number -62, dropdown -63, submit button -80, JS button -81, submit with confirmation -83, new password -32000, label -1000,
 report row-link -50.
 
 ## Request flow
@@ -192,6 +193,8 @@ report row-link -50.
   bind. `summit_ide_sql_tokens` (p8-1) must agree with it.
 - An empty pageParams value (`id:`) is an empty string; a blank NUMBER field binds as
   SQL NULL. Create links should still pass `id:0`, see above.
+- `:APP_USER` is reserved in every source, whatever its case: the logged-in user's name as VARCHAR, or NULL.
+  A field or request parameter of that name is ignored.
 - Fields are only visible as binds to sources in the SAME region — duplicate
   hidden fields into every region that needs them.
 
@@ -217,7 +220,21 @@ report row-link -50.
 
 ## Security state
 
-Applications have no login of their own: every page and report of an application is public.
+Applications are public unless APPLICATION.ACCESS_CODE is `LOGIN` or APPLICATION_PAGE.ACCESS_CODE (null = as the
+application) is `LOGIN` or `ROLE`. Users are per application (APPLICATION_USER, APPLICATION_USER_ROLE). This login is
+unrelated to the one of the IDE: it is not a Spring Security authentication, and a logged-in developer has to log in to a
+protected application like everyone else.
+- `AppAccessInterceptor` checks every request, by the path variables of the controller mapping: `{regionId}`, or
+  `{applicationId}` and `{pageId}`. **Use those names in new mappings**; one below `/run` or `/api/filter` without them is refused.
+- `AppAccess` has the rules. What is served counts, not the URL: a page is subject to its setting in every application
+  it is in and to that of pages that share a region with it, a region to that of all its pages. What two applications protect,
+  nobody can open. Region data that is on no page of an application is a 404. `summit_ide_page_access` (p12) shows the
+  same to the developer.
+- `AppLogins`: `/app-login/{applicationId}`, `/app-logout/{applicationId}`. The session keeps the user id and a digest of the password
+  hash per application; user, roles and active flag are read again for each request. `LoginThrottle` is in memory.
+- `NewPasswordFields`: the submitted value of a field with template -32000 is replaced by its bcrypt hash before any
+  validation or SQL sees it, and removed afterwards. A check constraint refuses anything else in PASSWORD_HASH.
+- `AppUser.currentName()` is `:APP_USER`. All binds must go through `BindVarService` for it to be reserved.
 
 `summit.ide.access` (`IdeAccess`, `WebSecurityConfig`) decides who may use the IDE, i.e. see and change metadata and
 run any SQL as the database user:
