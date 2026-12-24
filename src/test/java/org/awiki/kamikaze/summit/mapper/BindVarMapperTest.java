@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
+import java.util.List;
 
+import org.awiki.kamikaze.summit.dto.render.DropDownFieldDto;
+import org.awiki.kamikaze.summit.dto.render.DropDownOptionItemDto;
 import org.awiki.kamikaze.summit.dto.render.FieldDto;
 import org.junit.jupiter.api.Test;
 
@@ -34,5 +37,16 @@ class BindVarMapperTest {
     void refusedInputBindsAsNullButAWrongSourceIsReported() {
         assertNull(mapper.map(numberField("12x", true)).getValue());
         assertThrows(IllegalArgumentException.class, () -> mapper.map(numberField("12x", false)));
+    }
+
+    @Test
+    void dropDownsBindTheirSelectedOption() {
+        DropDownFieldDto field = new DropDownFieldDto();
+        field.setName("customer_id");
+        field.setOptions(List.of(new DropDownOptionItemDto("1", "Ada"), new DropDownOptionItemDto("2", "Grace")));
+        assertNull(mapper.map(field).getValue());
+
+        field.setKeyAsSelected("2");
+        assertEquals("2", mapper.map(field).getValue());
     }
 }

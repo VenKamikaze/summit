@@ -7,6 +7,8 @@ MapStruct. PostgreSQL is the primary database (Oracle aspirational).
 Base package: `org.awiki.kamikaze.summit`.
 
 Companion docs:
+- `doc/getting-started.md` — tutorial for the IDE. `testing/browser/b_091_getting_started.js` follows it step by
+  step, so an IDE label, button or flow that it uses changes in both.
 - `doc/metadata-authoring-guide.md` — cookbook for building pages/reports/forms
   in metadata SQL (patterns + gotcha checklist; READ THIS before writing page SQL).
 - `doc/ide-plan.md` — plan + progress for the in-progress "IDE" builder app, and
@@ -71,6 +73,7 @@ hierarchical via parent_id), LABEL + FIELD_LABEL, PAGE_PROCESSING (+_SOURCE,
 +_SOURCE_SELECT, +_CONDITIONAL, and a SUCCESS_MESSAGE column since 2026-07-11),
 CONDITIONAL, FIELD_CONDITIONAL, VALIDATION + VALIDATION_CONDITIONAL (since
 2026-07-11), NAVIGATION_ENTRY and PAGE_BREADCRUMB (since 2026-12-24, see the authoring guide §6),
+APPLICATION_USER + APPLICATION_USER_ROLE (since 2026-12-24, see Security state),
 and CODE_* lookup tables. Sequences exist for
 application/page/region/field (+ spare_seq), for the link/child tables (source,
 application_page, page_region, region_field, ... — added 2026-07-02), and for
@@ -84,7 +87,7 @@ Conventions (`.junie/guidelines.md`): hand-authored metadata IDs live in
 -40000..-20000 (IDE app itself is -20000; its pages use blocks: -21000 list,
 -21100 app form, -20002 pages report, -20102 page-form stub). Default templates:
 page -100, report region -200, form region -103, hidden field -60, text -61,
-number -62, dropdown -63, textarea -64, date and other items -65..-74, submit button -80, JS button -81, submit with confirmation -83, label -1000,
+number -62, dropdown -63, textarea -64, date and other items -65..-74, submit button -80, JS button -81, submit with confirmation -83, new password -32000, label -1000,
 report row-link -50.
 
 ## Request flow
@@ -97,6 +100,12 @@ report row-link -50.
   formatters build the HTML. Page parameters arrive as `?pageParams=key:value,key2:v2`
   **and** (since 2026-07-02) as plain query parameters (pageParams wins on
   duplicates) — the latter so post-submit redirects render.
+- A request holds ONE connection at a time (`spring.jpa.open-in-view=false`), otherwise as many requests as the
+  pool has connections block each other. So metadata is loaded and mapped in a short read-only transaction
+  (`loadPage`), and there is no lazy loading after it. Region/field SQL runs outside any transaction, as Postgres
+  refuses everything after the first failure in one. Only POST1 processings + branches share a transaction.
+- Rendering a report region runs its source without rows (`buildColumnsQuery`), which shows mistakes in it; the
+  rows come from the filter API. That also asks for the columns first, every time: a table can change.
 - Report regions render their table CLIENT-side: the page embeds JS that calls
   `GET/POST /api/filter/json/{regionId}` (`PageRestController`) and mustache-renders
   the JSON into `#mustacheReportRegion-<regionId>`. Search, sort and pages are a query
@@ -138,6 +147,8 @@ report row-link -50.
 - A submit's POST1 processings and branches share one transaction. On any error it is rolled back and the page
   re-renders (HTTP 200) with the submitted values and the error in the notification area. The message of a
   PL/pgSQL `RAISE EXCEPTION` is shown as is, so functions can use it to talk to the user.
+- `DevToolbar` adds a bar with links to the IDE to the pages of applications (before `</body>`; also on error pages) and an
+  "Edit this ..." link to errors, for those who may use the IDE (`IdeAccess.isDeveloper`), unless `summit.dev-toolbar=false`.
 - Rendering maps only the page itself: the mappers do not follow references to the application, or to other
   pages/regions sharing a region, field or source (`PageDto.applicationPages` etc. are empty).
 
@@ -150,7 +161,7 @@ table or reference column there**, or copies and exports miss it (`t_140` checks
 export plus an import, so both have the same coverage. Every delete in the IDE goes through
 `summit_ide_run_delete`: a page, region or field that is used in several places is only taken out of the one
 it was opened from, so links to these forms pass `applicationId`, `pageId` or `regionId`. Tables that are not exported on purpose
-(codes, sessions, `summit_sql_file`) are listed in `t_140`.
+(codes, sessions, `summit_sql_file`, drafts of tables) are listed in `t_140`.
 
 ## Processor / formatter dispatch
 
@@ -202,7 +213,7 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
 - On a page that has a region with a condition, a submit without exactly one `__SUMMIT_FORM_ID__` of a form region
   of the page is refused (`getSubmittedForm`).
 - REGION conditionals get the request parameters (submitted form on a submit), ALWAYS VARCHAR, missing →
-  NULL; never fields or RENDER_PG1 values. Evaluate them only through `RegionConditionService`, before anything
+  NULL; never fields or RENDER_PG1 values. To protect data, a condition has to use :APP_USER. Evaluate them only through `RegionConditionService`, before anything
   of the region runs: whatever serves data of a region (page, `/api/filter`, CSV, submit) must ask it first.
 - Page-processing sources (dml_selrow/dml_modify) and PAGE_PROCESSING conditionals
   get binds from the parameter map / submitted form — ALWAYS VARCHAR. Compare
@@ -218,6 +229,9 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
 - Empty inputs submit `''`: use `CAST(NULLIF(:x, '') as DATE)`.
 - An empty pageParams value (`id:`) is an empty string; a blank NUMBER field binds as
   SQL NULL. Create links should still pass `id:0`, see above.
+- `:APP_USER` is reserved in every source, whatever its case: the logged-in user's name as VARCHAR, or NULL.
+  A field or request parameter of that name is ignored. Use it in the SQL itself: a field filled from it can be
+  overridden by a parameter.
 - Fields are only visible as binds to sources in the SAME region — duplicate
   hidden fields into every region that needs them.
 
@@ -244,7 +258,24 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
 
 ## Security state
 
-Applications have no login of their own: every page and report of an application is public.
+Applications are public unless APPLICATION.ACCESS_CODE is `LOGIN` or APPLICATION_PAGE.ACCESS_CODE (null = as the
+application) is `LOGIN` or `ROLE`. Users are per application (APPLICATION_USER, APPLICATION_USER_ROLE). This login is
+unrelated to the one of the IDE: it is not a Spring Security authentication, and a logged-in developer has to log in to a
+protected application like everyone else.
+- `AppAccessInterceptor` checks every request, by the path variables of the controller mapping: `{regionId}`, or
+  `{applicationId}` and `{pageId}`. **Use those names in new mappings**; one below `/run` or `/api/filter` without them is refused.
+- `AppAccess` has the rules. What is served counts, not the URL: a page is subject to its setting in every application
+  it is in and to that of pages that share a region with it, a region to that of all its pages. What two applications protect,
+  nobody can open. Region data that is on no page of an application is a 404. `summit_ide_page_access` (p12) shows the
+  same to the developer.
+- `AppLogins`: `/app-login/{applicationId}`, `/app-logout/{applicationId}`. The session keeps the user id and a digest of the password
+  hash per application; user, roles and active flag are read again for each request. `LoginThrottle` is in memory;
+  `KnownBrowser` is the cookie that gives a browser with an earlier login attempts of its own.
+- Copy and export (p9) must not open anything: `summit_ide_needed_access` there and `summit_ide_page_access` have to agree with `AppAccess`.
+  Users are never copied or exported.
+- `NewPasswordFields`: the submitted value of a field with template -32000 is replaced by its bcrypt hash before any
+  validation or SQL sees it, and removed afterwards. A check constraint refuses anything else in PASSWORD_HASH.
+- `AppUser.currentName()` is `:APP_USER`. All binds must go through `BindVarService` for it to be reserved.
 
 `summit.ide.access` (`IdeAccess`, `WebSecurityConfig`) decides who may use the IDE, i.e. see and change metadata and
 run any SQL as the database user:
@@ -354,3 +385,10 @@ checking` skips the check. A SOURCE, CONDITIONAL or LABEL that others use too is
 The IDE forms must write only what was edited: an unedited Update leaves every metadata row as it is, with
 its id (t_133 submits all forms of all applications). So a dropdown always lists the current value too, and
 save functions compare with what the form showed (`summit_ide_same`).
+
+**2026-12-24**: creating tables (`summitdev-20261224-ide-p11-tables.sql`, block -31000..-31399): list
+(-31200), one table and adding a column (-31300), create from a description (-31000) or from spreadsheet
+data (-31100); all lead to the wizard. `summit_ide_parse_columns` reads the column format into a fixed set of
+types; nothing typed reaches SQL without `quote_ident`/`quote_literal`. A draft is kept in `summit_ide_draft`
+and `summit_ide_draft_row` (created by that file) between review and creation, and only the reviewed
+statement is run. There is deliberately no way to drop a table. Verified by t_180-t_182 and b_070.

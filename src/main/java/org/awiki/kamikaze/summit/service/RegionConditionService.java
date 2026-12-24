@@ -13,6 +13,8 @@ import org.springframework.util.MultiValueMap;
  * The binds are the page parameters, as text, and null for one that is missing. Not the values of
  * the region's fields, whose sources must not run yet, nor what the page's render processing
  * selected: the report API does not run that, and would come to another decision than the page.
+ *
+ * Parameters can be anything that a user writes in the address. Only :APP_USER is known to be true.
  */
 @Service
 public class RegionConditionService

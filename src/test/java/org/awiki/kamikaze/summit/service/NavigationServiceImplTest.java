@@ -24,6 +24,8 @@ class NavigationServiceImplTest {
         assertTrue(needsParameters("select 1 from t where id = :id"));
         assertTrue(needsParameters("select 'it''s' from t where id=:id -- comment"));
         assertFalse(needsParameters("select id::text, '12:30', to_char(d, 'HH24:MI') as \"a:b\" from t -- see :id\n/* or\n :id */"));
+        assertFalse(needsParameters("select 1 from t where owner = :APP_USER"));
+        assertTrue(needsParameters("select 1 from t where owner = :APP_USER_ID"));
         assertFalse(NavigationServiceImpl.needsParameters("dml_report", null));
         assertFalse(NavigationServiceImpl.needsParameters("static", "<p style=\"color:red\">Note:this</p>"));
         assertFalse(NavigationServiceImpl.needsParameters(null, ":id"));

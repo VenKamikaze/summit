@@ -90,7 +90,7 @@ class IdeLoginTest
                 // always metadata
                 "/edit/{applicationId}/{pageId}", "/api/field/{fieldId}",
                 // public
-                "/", "/login", "/error", "/error/uncaughtException", "/error/resourceNotFound")), patterns);
+                "/", "/login", "/app-login/{applicationId}", "/app-logout/{applicationId}", "/error", "/error/uncaughtException", "/error/resourceNotFound")), patterns);
     }
 
     @ParameterizedTest
@@ -248,6 +248,15 @@ class IdeLoginTest
     void theUsersOfApplicationsDoNotSeeErrorDetails() throws Exception {
         mvc.perform(get("/api/filter/json/-30051")).andExpect(status().isInternalServerError())
                 .andExpect(content().string(not(containsString("zz_secret_table"))));
+    }
+
+    @Test
+    void onlyDevelopersGetTheToolbar() throws Exception {
+        mvc.perform(get("/run/-30050/-30050")).andExpect(status().isOk()).andExpect(content().string(not(containsString("summit-dev-toolbar"))));
+        mvc.perform(get("/run/-30050/-99999")).andExpect(status().isNotFound()).andExpect(content().string(not(containsString("summit-dev-toolbar"))));
+
+        mvc.perform(get("/run/-30050/-30050").cookie(logIn(null))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("<aside id=\"summit-dev-toolbar\"")));
     }
 
     @Test

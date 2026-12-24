@@ -21,7 +21,7 @@ post() { # <button> <id> [<field>=<value>...] ; the values that are not given ar
   local button="$1" id="$2" a args=(); shift 2
   for a in "$@"; do v["${a%%=*}"]="${a#*=}"; done
   for a in "${!v[@]}"; do args+=("$a=${v[$a]}"); done
-  http_post_form_body "${FORM}" "__SUMMIT_FORM_ID__=form--23100" "id=${id}" "pageId=${PAGE}" "${args[@]}" "${button}=${button}"
+  http_post_form_body "${FORM}" "__SUMMIT_FORM_ID__=form--23100" "id=${id}" "pageId=${PAGE}" "applicationId=-34900" "${args[@]}" "${button}=${button}"
 }
 refused() { # <description> <message> <post arguments...>
   post Save 0 "${@:3}"
@@ -110,16 +110,22 @@ post Delete "${ID}"
 echo "Parameters that a form lacks"
 assert_sql "is named in the overview" "On a condition. Add a hidden field hide to the form ZZ Form: after a submit, only its own fields are known." "select summit_ide_region_shown(-34921, -34902)"
 assert_sql "not if the form has it" "On a condition" "select summit_ide_region_shown(-34922, -34902)"
+sql "update source set source = 'select ''true'' where :APP_USER = :hide or :hide is null' where id = -34921" > /dev/null
+assert_sql "APP_USER is no parameter" "On a condition. Add a hidden field hide to the form ZZ Form: after a submit, only its own fields are known." "select summit_ide_region_shown(-34921, -34902)"
+http_get "/run/-34900/-34902"
+assert_contains "a missing parameter is null, whatever is asked about it" "second paragraph"
 assert_sql "nor without a form" "On a condition" "select summit_ide_region_shown(-34911, -34901)"
 http_get "${FORM}?pageParams=id:0,pageId:${PAGE}"
-assert_contains "and explained in the form" "so :role = 'admin' hides nothing from anybody"
+assert_contains "and explained in the form" "so :role = 'admin' hides nothing from anybody. Use :APP_USER for that"
 
 echo "Copy, export and import"
 contents() { # <application id>
-  sql "select p.name, r.name, r.content, r.chart_type, pr.width, c.conditional_type_code, s.source from application_page ap join page p on p.id = ap.page_id join page_region pr on pr.page_id = p.id
+  sql "select p.name, ap.access_code, ap.access_role, r.name, r.content, r.chart_type, pr.width, c.conditional_type_code, s.source from application_page ap join page p on p.id = ap.page_id join page_region pr on pr.page_id = p.id
     join region r on r.id = pr.region_id left join region_conditional rc on rc.region_id = r.id left join conditional c on c.id = rc.conditional_id left join source s on s.id = c.source_id
     where ap.application_id = $1 order by ap.page_num, pr.region_num" | sed "s|/run/$1/$(sql "select page_id from application_page where application_id = $1 and page_num = 2")|/run/APP/PAGE|"
 }
+sql "update application_page set access_code = 'ROLE', access_role = 'clerk' where id = -34903" > /dev/null
+[[ "$(contents -34900)" == *"ZZ Broken|ROLE|clerk|"* ]] && _pass "one page has a role" || _fail "no page has a role"
 COPY="$(sql "select summit_ide_copy_application(-34900, '349001', 'ZZ Copy')")"
 assert_eq "a copy has everything, links to itself" "$(contents -34900)" "$(contents "${COPY}")"
 [[ "$(contents "${COPY}")" == *'twothirds'*'/run/APP/PAGE'* || "$(contents "${COPY}")" == *'/run/APP/PAGE'*'twothirds'* ]] && _pass "including width and link" || _fail "no width or link in the copy"

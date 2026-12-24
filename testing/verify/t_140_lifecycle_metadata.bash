@@ -9,14 +9,16 @@ source "$(dirname "$0")/verify-lib.bash"
 source "$(dirname "$0")/fixtures/lifecycle-fixture.bash"
 require_app
 
+# Deliberately not exported: codes come with the installation, sessions belong to the running
+# server, summit_sql_file is create.bash's record of this database, and drafts of tables are gone
+# once the table is created (they are not deleted with their application either: it can be changed).
+# The users of an application belong to the installation as well: an export must not have their password hashes.
+NOT_EXPORTED="'application_user', 'application_user_role', 'summit_sql_file', 'spring_session', 'spring_session_attributes', 'summit_ide_draft', 'summit_ide_draft_row'"
 UNKNOWN="select coalesce(string_agg(source_table || '.' || source_column, ', ' order by source_table, source_column), 'none')
-           from summit_ide_metadata_references() where kind = 'unknown'"
+           from summit_ide_metadata_references() where kind = 'unknown' and source_table not in (${NOT_EXPORTED})"
 
 cleanup() { sql_script <<< "drop table if exists zz_verify_by_key, zz_verify_by_name; alter table page drop column if exists zz_region_id;" 2> /dev/null; }
 cleanup
-# Deliberately not exported: codes come with the installation, sessions belong to the running
-# server, and summit_sql_file is create.bash's record of this database.
-NOT_EXPORTED="'summit_sql_file', 'spring_session', 'spring_session_attributes'"
 SQL_DIR="$(dirname "$0")/../../src/main/resources/sql/postgres"
 
 trap 'cleanup; rm -f "${_COOKIE_JAR}"' EXIT
@@ -38,7 +40,7 @@ assert_sql "every described column exists" "none" \
      from summit_ide_metadata_tables() m, unnest(m.contains || m.links || m.owner_column || m.order_column) c(col)
     where c.col is not null and not exists (select 1 from pg_attribute a where a.attrelid = to_regclass(m.table_name) and a.attname = c.col)"
 
-TABLES="$(cat "${SQL_DIR}"/ddl*.sql "${SQL_DIR}"/create.bash | grep -v '^ *--' \
+TABLES="$({ cat "${SQL_DIR}"/ddl*.sql "${SQL_DIR}"/create.bash; grep -hi '^create table' "${SQL_DIR}"/summitdev/*.sql; } | grep -v '^ *--' \
   | grep -oiP 'create table (if not exists )?\K\w+' | tr '[:upper:]' '[:lower:]' | sort -u)"
 assert_eq "the installation's tables are found" "2" "$(grep -c -x -e application -e summit_sql_file <<< "${TABLES}")"
 assert_sql "every table of the installation is described, a code table, or deliberately not exported" "none" \

@@ -94,7 +94,12 @@ public class SqlDMLCellProcessorServiceImpl implements SingularSourceProcessorSe
     MapSqlParameterSource params = new MapSqlParameterSource();
     for(BindVar var : bindVars)
     {
-      params.addValue(var.getBindParameter(), var.getValue());
+      if(var.getValue() == null) {
+        params.addValue(var.getBindParameter(), null, var.getType()); // for ":id is null", which needs a type
+      }
+      else {
+        params.addValue(var.getBindParameter(), var.getValue());
+      }
     }
     return params;
   }

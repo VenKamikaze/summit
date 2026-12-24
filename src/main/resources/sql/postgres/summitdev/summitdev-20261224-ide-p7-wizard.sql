@@ -99,7 +99,7 @@ language sql stable as $fn$
      and not exists (select 1 from pg_attribute a
                       where a.attrelid = c.oid and a.attnum > 0 and position('''' in a.attname) > 0)
      and not (n.oid = (select relnamespace from pg_class where oid = 'application'::regclass)
-              and (c.relname like 'spring\_session%'
+              and (c.relname like 'spring\_session%' or c.relname like 'summit\_ide\_%'
                    or c.relname in (
                      'application', 'application_page', 'application_schemas', 'code_conditional_type',
                      'code_field_type', 'code_label_type', 'code_processing_type', 'code_region_position',
@@ -108,7 +108,7 @@ language sql stable as $fn$
                      'page_processing', 'page_processing_conditional', 'page_processing_source',
                      'page_processing_source_select', 'page_region', 'region', 'region_conditional',
                      'region_field', 'region_source', 'source', 'source_metadata', 'source_metadata_cols',
-                     'template', 'validation', 'validation_conditional', 'navigation_entry', 'page_breadcrumb',
+                     'template', 'validation', 'validation_conditional', 'navigation_entry', 'page_breadcrumb', 'application_user', 'application_user_role',
                      'summit_sql_file')))
 $fn$;
 
@@ -211,7 +211,9 @@ begin
        where m.amname = 'btree' and o.opcdefault and o.opcintype = c.base_oid);
     label := summit_ide_label(case when c.confrelid is null then c.attname
                                    else coalesce(nullif(regexp_replace(c.attname, '(_id|Id|ID)$', ''), ''), c.attname) end);
-    help := nullif(trim(c.description), '');
+    -- A column comment "Label: Größe" sets the label, as summitdev-20261224-ide-p11-tables.sql does. Any other is help.
+    label := coalesce(left(trim(substring(c.description from '^Label: ([^\r\n]+)')), 200), label);
+    help := nullif(trim(regexp_replace(c.description, '^Label: [^\r\n]*\s*', '')), '');
     notes := coalesce(help, 'Column ' || c.attname);
     required := c.is_required;
     keeps_blank := false;
@@ -445,7 +447,9 @@ declare
   v_label bigint := summit_ide_next_id('label');
 begin
   insert into label (id, template_id, label_type_code, text, notes)
-  values (v_label, -1000, case when p_required then 'LEFT_MAND' else 'LEFT_OPT' end, p_text, left(p_notes, 4000));
+  values (v_label, -1000, case when p_required then 'LEFT_MAND' else 'LEFT_OPT' end,
+          -- the text is HTML with template variables, but a column's label can be any text
+          replace(replace(replace(replace(p_text, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '#', '&#35;'), left(p_notes, 4000));
   insert into field_label (id, field_id, label_id) values (summit_ide_next_id('field_label'), p_field_id, v_label);
 end
 $fn$;
@@ -532,7 +536,8 @@ begin
       v_expr := format('date_trunc(''second'', %s)', v_expr);
     end if;
     -- Postgres cuts names off at 63 bytes, which must not take the number with it.
-    v_base := c.label;
+    -- A label can be any text. In an alias, quotes end it or mislead the bind scraper, and :x looks like a bind.
+    v_base := coalesce(nullif(trim(regexp_replace(replace(c.label, '''', '’'), '["'':;#\\ ]+', ' ', 'g')), ''), 'Column');
     while octet_length(v_base) > 55 loop v_base := left(v_base, -1); end loop;
     v_heading := v_base;
     for i in 2..1000 loop
@@ -909,7 +914,9 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-26003, -61, 'page_name',     'static',     'TEXT',     null),
   (-26004, -63, 'create_what',   'dml_select', 'DROPDOWN', null),
   (-26005, -80, 'Generate',      'static',     'SUBMIT',   null),
-  (-26006, -81, 'Cancel',        'static',     'SUBMIT',   'static');
+  (-26006, -81, 'Cancel',        'static',     'SUBMIT',   'static'),
+  (-26007, -81, 'New Table',     'static',     'SUBMIT',   'static'),
+  (-26008, -81, 'From a Spreadsheet', 'static', 'SUBMIT',  'static');
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-26000, -26000, -26000, 1),
@@ -918,7 +925,9 @@ insert into region_field (id, region_id, field_id, field_num) values
   (-26003, -26000, -26003, 4),
   (-26004, -26000, -26004, 5),
   (-26005, -26000, -26005, 6),
-  (-26006, -26000, -26006, 7);
+  (-26007, -26000, -26007, 7),
+  (-26008, -26000, -26008, 8),
+  (-26006, -26000, -26006, 9);
 
 insert into label (id, template_id, label_type_code, text, notes) values
   (-26001, -1000, 'LEFT_MAND', 'Application',               'The application that gets the new pages'),
@@ -936,13 +945,17 @@ insert into source (id, "source") values
   (-26001, 'select k, v from (select 0 as n, '''' as k, ''- Select -'' as v union all select 1, CAST(id as VARCHAR), concat(application_num, '' - '', name) from application where id not in (-1, -20000)) o order by n, v'),
   (-26002, 'select k, v from (select 0 as n, '''' as k, ''- Select -'' as v union all select 1, table_key, concat(table_key, case when pk_attnum is null then '' (no single-column primary key: report only)'' when missing_column is not null then concat('' (a form cannot fill column '', missing_column, '': report only)'') end) from summit_ide_tables()) o order by n, v'),
   (-26004, 'select k, v from (values (1, ''both'', ''Report and form''), (2, ''report'', ''Report only''), (3, ''form'', ''Form only'')) o(n, k, v) order by n'),
-  (-26006, 'var app = document.getElementById(''-26001'').value; location.href = app ? ''##__CONTEXTPATH__##/run/-20000/-20002?applicationId='' + app : ''##__CONTEXTPATH__##/run/-20000/-21000'';');
+  (-26006, 'var app = document.getElementById(''-26001'').value; location.href = app ? ''##__CONTEXTPATH__##/run/-20000/-20002?applicationId='' + app : ''##__CONTEXTPATH__##/run/-20000/-21000'';'),
+  (-26007, 'location.href=''##__CONTEXTPATH__##/run/-20000/-31000?applicationId='' + document.getElementById(''-26001'').value;'),
+  (-26008, 'location.href=''##__CONTEXTPATH__##/run/-20000/-31100?applicationId='' + document.getElementById(''-26001'').value;');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-26001, -26001, -26001, 'N'),
   (-26002, -26002, -26002, 'N'),
   (-26004, -26004, -26004, 'N'),
-  (-26006, -26006, -26006, 'Y');
+  (-26006, -26006, -26006, 'Y'),
+  (-26007, -26007, -26007, 'Y'),
+  (-26008, -26008, -26008, 'Y');
 
 -- Everything below runs for the one submit button only.
 insert into source (id, "source")

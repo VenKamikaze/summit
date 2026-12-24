@@ -24,6 +24,13 @@
 
 START TRANSACTION;
 
+-- The Users and access button; its page has the rest of this id block (p12).
+delete from field_conditional where id = -32900;
+delete from field_source where id = -32900;
+delete from region_field where id = -32900;
+delete from field where id = -32900;
+delete from source where id = -32900;
+
 -- Buttons to the pages of summitdev-20261224-ide-p9-lifecycle.sql, see the end of this file
 delete from field_conditional where id in (-21150, -21151, -21152);
 delete from conditional where id in (-21150, -21151, -21152, -21154);
@@ -42,10 +49,10 @@ delete from page_processing_source where id in (-21100, -21101, -21102, -21103, 
 delete from page_processing where id in (-21100, -21101, -21102, -21103, -21104, -21105);
 delete from field_label where id in (-21100, -21101);
 delete from label where id in (-21100, -21101);
-delete from field_source where id in (-21105, -21107, -21190, -21191);
+delete from field_source where id in (-21105, -21106, -21107, -21190, -21191);
 delete from region_field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107, -21190, -21191);
 delete from field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107, -21190, -21191);
-delete from source where id in (-21100, -21105, -21106, -21107, -21108, -21109, -21110, -21111, -21112, -21113, -21114, -21115, -21116, -21117, -21118, -21190, -21191, -21192);
+delete from source where id in (-21100, -21105, -21106, -21107, -21108, -21109, -21110, -21111, -21112, -21113, -21114, -21115, -21116, -21117, -21118, -21190, -21191, -21192, -21193);
 delete from page_region where id = -21100;
 delete from region where id = -21100;
 delete from application_page where id = -21100;
@@ -100,7 +107,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-21103, -80, 'Save',            'static', 'SUBMIT', null),
   (-21104, -80, 'Update',          'static', 'SUBMIT', null),
   (-21105, -81, 'Pages',           'static', 'SUBMIT', 'static'),
-  (-21106, -83, 'Delete',          'static', 'SUBMIT', null);
+  (-21106, -83, 'Delete',          'static', 'SUBMIT', 'dml_selcel');
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-21100, -21100, -21100, 1),
@@ -280,6 +287,13 @@ insert into field_conditional (id, field_id, conditional_id) values
   (-21102, -21105, -21103),  -- Pages    : shown when the app exists
   (-21103, -21106, -21106);  -- Delete   : shown when the app exists and has no pages
 
+-- What Delete asks: the users go with the application.
+insert into source (id, "source")
+values (-21193, 'select ''Delete this application?'' || case when count(*) > 0 then '' This also deletes its users: '' || count(*) || ''.'' else '''' end from application_user where CAST(application_id as VARCHAR) = :id');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-21106, -21106, -21193, 'Y');
+
 ---------------------------------------------------------------------------
 -- Copy, export and delete with contents: the pages are in summitdev-20261224-ide-p9-lifecycle.sql
 ---------------------------------------------------------------------------
@@ -342,6 +356,22 @@ values (-21190, -21190, -21190, 'Y');
 
 insert into field_conditional (id, field_id, conditional_id)
 values (-21190, -21190, -21103);
+
+-- Users and access button (-32000, p12), shown when the app exists.
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-32900, -81, 'Users and access', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-32900, -21100, -32900, 19);
+
+insert into source (id, "source")
+values (-32900, 'location.href=''##__CONTEXTPATH__##/run/-20000/-32000?applicationId='' + document.getElementById(''-21100'').value;');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-32900, -32900, -32900, 'Y');
+
+insert into field_conditional (id, field_id, conditional_id)
+values (-32900, -32900, -21103);
 
 -- Instead of Delete: why it is not offered.
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)

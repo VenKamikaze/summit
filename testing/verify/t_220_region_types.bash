@@ -39,6 +39,8 @@ assert_not_contains "a page without widths stays as it was" 'summit-regions'
 echo "A region that is not shown"
 assert_sql "its query never ran" "f" "select is_called from zz_region_ran"
 http_get "${TYPES}"
+assert_contains "developers can still edit it from there" ' data-region="-34911">ZZ Hidden report</a>'
+RESPONSE_BODY="${RESPONSE_BODY%%<aside id=\"summit-dev-toolbar\"*}"
 assert_not_contains "is not on the page" "34911"
 for path in "/api/filter/json/-34911" "/api/filter/csv/-34911" "/api/filter/json/-34900/-34901" "/api/filter/-34900/-34901/Secret" "/api/filter/json/-34911?show=no&rows=5"; do
   http_get "${path}"
@@ -68,6 +70,7 @@ assert_http_ok "the page renders"
 assert_not_contains "the region is not shown" "must not appear"
 assert_contains "a developer sees why" 'relation &quot;zz_no_such_table&quot; does not exist'
 assert_contains "and where" "In display condition of region 'ZZ Failing condition'"
+assert_contains "and where to correct it" 'pageParams=id:-34920">Edit this region</a>'
 http_get "/api/filter/json/-34923"
 assert_eq "no data either" "500" "${RESPONSE_CODE}"
 assert_not_contains "not even its heading" "Secret"

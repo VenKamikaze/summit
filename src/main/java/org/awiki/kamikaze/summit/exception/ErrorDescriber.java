@@ -49,7 +49,7 @@ public class ErrorDescriber
   /** One line for the notification area: why a submit was not carried out. */
   public String describeFailedSubmit(final Throwable error) {
     if(isRaisedByAuthor(error)) {
-      return rootMessage(error);
+      return databaseMessage(ExceptionUtils.getRootCause(error)); // may list several problems, one per line
     }
     final String summary;
     if(ExceptionUtils.indexOfType(error, DuplicateKeyException.class) >= 0) {
@@ -79,10 +79,17 @@ public class ErrorDescriber
     if(StringUtils.isBlank(root.getMessage())) {
       return root.getClass().getSimpleName();
     }
-    // Postgres appends the PL/pgSQL call stack to the message.
-    final String message = StringUtils.substringBefore(StringUtils.removeStart(root.getMessage(), "ERROR: "), "\n  Where: ");
     // Detail, Hint and Position each start on a line of their own.
-    return StringUtils.normalizeSpace(message.strip().replaceAll("(?<![.:;,!?])\\s*\\n\\s*", ". "));
+    return StringUtils.normalizeSpace(databaseMessage(root).replaceAll("(?<![.:;,!?])\\s*\\n\\s*", ". "));
+  }
+
+  /**
+   * Without the PL/pgSQL call stack, which Postgres appends to the message, and without password hashes: it also
+   * quotes the row that it refused. application.properties masks those in the log.
+   */
+  private static String databaseMessage(final Throwable root) {
+    return StringUtils.substringBefore(StringUtils.removeStart(root.getMessage(), "ERROR: "), "\n  Where: ").strip()
+            .replaceAll("\\$2[aby]?\\$\\d\\d\\$[./0-9A-Za-z]{1,53}", "***");
   }
 
   private String location(final Throwable error) {

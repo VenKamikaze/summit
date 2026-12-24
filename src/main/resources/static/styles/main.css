@@ -195,7 +195,8 @@ a:hover {
   margin: 0 0 0 auto;
 }
 
-.summit-logout button {
+.summit-logout button,
+.summit-logout a {
   padding: 0.75rem 1rem;
   border: 0;
   background: none;
@@ -205,15 +206,24 @@ a:hover {
   cursor: pointer;
 }
 
-.summit-logout button:hover {
+.summit-logout button:hover,
+.summit-logout a:hover {
   background: rgb(255 255 255 / 0.12);
 }
 
-.summit-logout button:focus-visible {
+.summit-logout button:focus-visible,
+.summit-logout a:focus-visible {
   outline-offset: -4px;
 }
 
-/* The login pages, templates/login*.mustache */
+/* Who is logged in to the application */
+.summit-user {
+  align-self: center;
+  padding-left: 1rem;
+  overflow-wrap: anywhere;
+}
+
+/* The login pages, templates/*login*.mustache */
 .summit-login .main-content {
   max-width: 44rem;
 }
@@ -346,6 +356,11 @@ a:hover {
   border-radius: var(--summit-radius);
   font-weight: 600;
   overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* A message can list several problems, one per line */
+.notification > div {
   white-space: pre-line;
 }
 
@@ -489,8 +504,19 @@ button:disabled {
     margin-left: 0;
   }
 
-  .summit-side-nav .summit-logout button {
+  .summit-side-nav .summit-logout button,
+  .summit-side-nav .summit-logout a,
+  .summit-side-nav .summit-user {
     padding-inline: 1.25rem;
+  }
+
+  .summit-side-nav .summit-logout {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .summit-side-nav .summit-user {
+    align-self: start;
   }
 
   .summit-side-nav .main-content {
@@ -562,7 +588,8 @@ button:disabled {
     margin-left: 0;
   }
 
-  .summit-logout button {
+  .summit-logout button,
+  .summit-logout a {
     padding: 0.6rem 1rem;
   }
 

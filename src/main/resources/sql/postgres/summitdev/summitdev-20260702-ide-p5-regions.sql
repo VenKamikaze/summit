@@ -6,6 +6,7 @@
  *   form in edit mode (id:), Create button -> create mode (id:0,pageId:<id>).
  * Form:    /run/-20000/-23100?pageParams=id:0,pageId:<pageId>  (create)
  *          /run/-20000/-23100?pageParams=id:<regionId>         (edit)
+ *          With applicationId:<id> it leads back to a page of several applications in that one.
  *
  * ID blocks: report -23000..-23099, form -23100..-23199. Re-runnable.
  *
@@ -71,8 +72,8 @@ delete from page_processing where id in (-23100, -23101, -23102, -23103, -23104,
 delete from field_label where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106);
 delete from label where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106);
 delete from field_source where id in (-23001, -23002, -23101, -23102, -23103, -23104, -23105, -23191, -23192, -23193, -23194);
-delete from region_field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193, -23194);
-delete from field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193, -23194);
+delete from region_field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193, -23194, -23195);
+delete from field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193, -23194, -23195);
 delete from region_source where id in (-23000);
 delete from source where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23112, -23113, -23114, -23115, -23116, -23117, -23118, -23190, -23191, -23192, -23193, -23194, -23195, -23196);
 delete from page_region where id in (-23000, -23100);
@@ -191,6 +192,7 @@ values (-23100, -23100, 0, 'id'),
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
   (-23100, -60, 'id',                   'static',     'NUMBER',   null),
   (-23101, -60, 'pageId',               'static',     'NUMBER',   null),
+  (-23195, -60, 'applicationId',        'static',     'NUMBER',   null),
   (-23102, -61, 'name',                 'static',     'TEXT',     null),
   (-23103, -62, 'region_num',           'static',     'NUMBER',   null),
   (-23104, -63, 'template_id',          'dml_select', 'DROPDOWN', null),
@@ -217,6 +219,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-23100, -23100, -23100, 1),
+  (-23195, -23100, -23195, 1),
   (-23101, -23100, -23101, 2),
   (-23102, -23100, -23102, 3),
   (-23106, -23100, -23106, 4),
@@ -309,7 +312,7 @@ insert into source (id, "source") values
   (-23192, 'Only for a report: a query, whose column aliases are the headings. To open a page when a row is clicked, the query must have the key of the row with the alias _id, which is not shown, for example: select id as _id, name as "Name" from customer order by name, id. Write :shopId for the value of a (hidden) field shopId of this region; add that field after saving. To compare it with a number column, give it the data type Number; with a text field write CAST(shop_id as VARCHAR) = :shopId.'),
   (-23193, 'Regions show from top to bottom in the order of their numbers. Leave it blank to add this one at the end. Regions that are not full width stand next to each other if they fit; on a phone, all have the full width.'),
   (-34005, 'Only for a text region: HTML, or plain text with blank lines between paragraphs. {{name}} is the value of the column name in the first row of the region source, always shown as text. &#35;&#35;__CONTEXTPATH__&#35;&#35; starts the address of a page: &lt;a href="&#35;&#35;__CONTEXTPATH__&#35;&#35;/run/1/2"&gt;Orders&lt;/a&gt;.'),
-  (-34006, 'The region is only shown if the condition is met; otherwise its queries do not run and its data and form cannot be used. This is no protection if the condition only compares parameters: anyone can change them in the address, so :role = ''admin'' hides nothing from anybody. Look in the database for what the user may see. Write :shopId for the page parameter shopId. All parameters are text, and null if missing: compare a number with CAST(id as VARCHAR) = :shopId. The fields of the region cannot be used, because they are not known yet. After a submit only the fields of the submitted form are known: every form of the page needs a hidden field for each parameter that a condition on the page uses. A processing runs for all forms of the page, so one that belongs to this form needs its own condition.');
+  (-34006, 'The region is only shown if the condition is met; otherwise its queries do not run and its data and form cannot be used. This is no protection if the condition only compares parameters: anyone can change them in the address, so :role = ''admin'' hides nothing from anybody. Use :APP_USER for that, the user who is logged in to the application, for example if the query finds a row: select 1 from application_user_role r join application_user u on u.id = r.user_id where u.application_id = 1 and u.username = :APP_USER and r.role_name = ''manager'', with the id of the application. Write :shopId for the page parameter shopId. All parameters are text, and null if missing: compare a number with CAST(id as VARCHAR) = :shopId. The fields of the region cannot be used, because they are not known yet. After a submit only the fields of the submitted form are known: every form of the page needs a hidden field for each parameter that a condition on the page uses. A processing runs for all forms of the page, so one that belongs to this form needs its own condition.');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-23191, -23191, -23191, 'Y'),
@@ -382,8 +385,8 @@ where not exists (select 1 from code_processing_type where code = 'BRANCH1');
 
 insert into source (id, "source") values
   (-23112, 'select ''true'' where :REQUEST in (''Update'', ''Delete'')'),
-  (-23113, '/run/-20000/-28000?id=:pageId'),
-  (-23118, '/run/-20000/-23100?id=:id');
+  (-23113, '/run/-20000/-28000?applicationId=:applicationId&id=:pageId'),
+  (-23118, '/run/-20000/-23100?applicationId=:applicationId&id=:id');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num) values
   (-23105, -23100, 'BRANCH1', 4),

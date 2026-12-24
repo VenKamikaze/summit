@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.awiki.kamikaze.summit.domain.Application;
 import org.awiki.kamikaze.summit.domain.ApplicationPage;
 import org.awiki.kamikaze.summit.dto.render.FieldDto;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
@@ -34,6 +35,7 @@ import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.mapper.PageMapper;
 import org.awiki.kamikaze.summit.repository.ApplicationPageRepository;
+import org.awiki.kamikaze.summit.security.NewPasswordFields;
 import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.service.formatter.FormatterService;
 import org.awiki.kamikaze.summit.service.formatter.InputValue;
@@ -41,10 +43,12 @@ import org.awiki.kamikaze.summit.service.formatter.ProxyFormatterService;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.ReportSourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
+import org.awiki.kamikaze.summit.service.report.SQLReportQueryBuilderService;
 import org.awiki.kamikaze.summit.util.component.CycleAvoidingMappingContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -76,9 +80,12 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private ValidationService validationService;
   private ErrorDescriber errorDescriber;
   private TransactionTemplate transaction;
+  private TransactionTemplate metadataTransaction;
   private NavigationService navigationService;
   private RegionConditionService regionConditionService;
   private RegionContentService regionContentService;
+  private NewPasswordFields newPasswordFields;
+  private SQLReportQueryBuilderService reportSQLQueryBuilder;
 
   
   @Autowired
@@ -126,6 +133,15 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     this.navigationService = navigationService;
   }
 
+  @Autowired
+  public void setReportSQLQueryBuilder(@Qualifier("reportSQLQueryBuilder") SQLReportQueryBuilderService reportSQLQueryBuilder) {
+    this.reportSQLQueryBuilder = reportSQLQueryBuilder;
+  }
+
+  @Autowired
+  public void setNewPasswordFields(NewPasswordFields newPasswordFields) {
+    this.newPasswordFields = newPasswordFields;
+  }
 
   @Autowired
   public void setRegionConditionService(RegionConditionService regionConditionService) {
@@ -145,6 +161,8 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   @Autowired
   public void setTransactionManager(PlatformTransactionManager transactionManager) {
     this.transaction = new TransactionTemplate(transactionManager);
+    this.metadataTransaction = new TransactionTemplate(transactionManager);
+    this.metadataTransaction.setReadOnly(true);
   }
 
   /**
@@ -176,11 +194,8 @@ public class PageRenderingServiceImpl implements PageRenderingService {
 
   private String renderPage(final long applicationId, final long pageId, final MultiValueMap<String, String> parameterMap,
           final List<String> notificationMessages, final boolean isError, final Map<String, List<String>> fieldErrors) {
-    ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
-    if(appPage == null) {
-      throw pageNotFound(applicationId, pageId);
-    }
-    PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    final LoadedPage loaded = loadPage(applicationId, pageId);
+    final PageDto pageDto = loaded.page();
     separateRepeatedFields(pageDto);
     setFieldErrors(pageDto, parameterMap.getFirst(FieldService.FIELD_SUBMITTED_FORM_NAME), fieldErrors);
     if(! isError) { // otherwise this shows a refused submit again, possibly because of that very value
@@ -189,8 +204,25 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         throw new BadRequestException(StringUtils.join(invalidNumbers, " "));
       }
     }
-    pageDto.setShellVariables(navigationService.getShellVariables(appPage.getApplication(), pageDto, parameterMap));
+    pageDto.setShellVariables(navigationService.getShellVariables(loaded.application(), pageDto, parameterMap));
     return substituteNotification(renderPageItems(pageDto, parameterMap, isError), notificationMessages, isError);
+  }
+
+  private record LoadedPage(Application application, PageDto page) { }
+
+  /**
+   * Loads all metadata of the page in a transaction of its own, which then gives its connection back.
+   * The sources must run after it: inside it, the first one that fails would make Postgres refuse
+   * all others, and next to it, the request would need a second connection while it holds the first.
+   */
+  private LoadedPage loadPage(final long applicationId, final long pageId) {
+    return metadataTransaction.execute(status -> {
+      final ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
+      if(appPage == null) {
+        throw pageNotFound(applicationId, pageId);
+      }
+      return new LoadedPage(appPage.getApplication(), pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext()));
+    });
   }
 
   /**
@@ -412,7 +444,8 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         source = regionDto.getReportSource();
         
         // All fields turned into bind variables, with variable name coming from the field name.
-        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), source, bindVarService.convertFieldsToBindVars(regionItems));
+        // The browser gets the rows, a page at a time. Here, a query without rows shows mistakes in the source.
+        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), bindVarService.convertFieldsToBindVars(source, regionItems));
         
         // m2s: this is creating a double-up of SPRT templates and resulting in two requests per render
         // resultTable.setTemplateDto(regionDto.getTemplateDto());
@@ -422,7 +455,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       else if(REGION_TYPE_TEXT.equals(regionDto.getCodeRegionType()) || REGION_TYPE_CHART.equals(regionDto.getCodeRegionType())) {
         source = regionDto.getFirstSource();
         final List<PageItem<String>> withContent = new ArrayList<>(regionItems);
-        withContent.add(0, regionContentService.getContent(regionDto, bindVarService.convertFieldsToBindVars(regionItems)));
+        withContent.add(0, regionContentService.getContent(regionDto, bindVarService.convertFieldsToBindVars(StringUtils.defaultString(source), regionItems)));
         regionDto.setSubPageItems(withContent);
       }
       else {
@@ -443,12 +476,19 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   @Override
   public PageSubmitResult processPageOnSubmit(long applicationId, long pageId, final MultiValueMap<String, String> submittedFormParams)
   {
-    ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
-    if(appPage == null) {
-      throw pageNotFound(applicationId, pageId);
+    final PageDto pageDto = loadPage(applicationId, pageId).page();
+    try {
+      final List<String> passwordErrors = newPasswordFields.encode(pageDto, submittedFormParams);
+      if(! passwordErrors.isEmpty()) {
+        final PageSubmitResult result = new PageSubmitResult();
+        result.getErrors().addAll(passwordErrors);
+        return result;
+      }
+      return processPageItemsOnSubmit(pageDto, submittedFormParams);
     }
-    PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
-    return processPageItemsOnSubmit(pageDto, submittedFormParams);
+    finally {
+      newPasswordFields.remove(pageDto, submittedFormParams);
+    }
   }
   
   /**
