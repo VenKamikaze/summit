@@ -237,7 +237,7 @@ insert into field_label (id, field_id, label_id) values
 -- Field templates = the two render field DTO classes (this also excludes the
 -- old dto.entry.FieldDto template id 13).
 insert into source (id, "source") values
-  (-24101, 'select id, description from template where class_name in (''org.awiki.kamikaze.summit.dto.render.FieldDto'', ''org.awiki.kamikaze.summit.dto.render.DropDownFieldDto'') order by id desc'),
+  (-24101, 'select id, description from template where class_name in (''org.awiki.kamikaze.summit.dto.render.FieldDto'', ''org.awiki.kamikaze.summit.dto.render.DropDownFieldDto'') order by case id when -61 then 0 else 1 end, id desc'),
   (-24102, 'select code, description from code_field_type order by sort_order'),
   (-24103, 'select ''static'', ''Fixed text'' union all select ''dml_select'', ''Query of several rows (drop-down options)'' union all select ''dml_selcel'', ''Query of a single value'''),
   (-24104, 'select ''none'', ''(none)'' union all select ''static'', ''Fixed text'' union all select ''dml_selcel'', ''Query of a single value'''),

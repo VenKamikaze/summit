@@ -7,6 +7,9 @@ The canonical worked examples are the Summit IDE files in
 `src/main/resources/sql/postgres/summitdev/summitdev-20260702-ide-p*.sql` —
 copy from those, they encode every rule below.
 
+Most of this can be done in the IDE without SQL files: open a page from the pages report to
+see its regions, processing and validations. The forms explain each choice and check your SQL.
+
 ## 1. The mental model
 
 Everything a user sees at `/run/{applicationId}/{pageId}` is rows in these
@@ -68,9 +71,11 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 | -62   | number input                               |
 | -63   | dropdown (select)                          |
 | -64   | textarea (e.g. SQL source entry)           |
+| -65   | help text: shows its source, has no input  |
 | -80   | submit button                              |
 | -81   | javascript button (onclick from source)    |
 | -83   | submit button that asks first (Delete)     |
+| -84   | submit button, secondary look              |
 | -1000 | field label                                |
 
 **One re-runnable file per page.** Every summitdev file starts with a
@@ -90,6 +95,7 @@ their SQL types, depend on where the source is attached:
 |----------------------------------------------------------|---------------------------------|-------------------------------------------|
 | report region source, FIELD conditional                  | the region's FIELDS             | by field_type_code: NUMBER → NUMERIC, else VARCHAR; unpopulated → NULL |
 | page-processing source, PAGE_PROCESSING / VALIDATION conditional | parameter map / submitted form  | **always VARCHAR**                         |
+| field source, default value source, dropdown options     | request parameters, else values selected by RENDER_PG1; unknown → NULL | **always VARCHAR** |
 
 Consequences:
 
@@ -104,10 +110,7 @@ Consequences:
   submit is refused, the page is rendered again from the submitted form only, without
   the parameters of the URL.
   An empty value (`id:`) arrives as `''`, which binds as SQL NULL for a NUMBER field.
-- The bind scraper is a naive `:word` regex that **skips a bind if a later
-  quoted literal starts with a non-word character**: `NULLIF(:x, '')` hides
-  `:x`; `:REQUEST = 'Save'` is fine. Avoid `''` literals after binds; literals
-  before all binds are harmless.
+- `:word` is a bind anywhere except in literals, quoted identifiers, comments and `::casts`.
 - Fields are only visible as binds to sources in the **same region** —
   duplicate hidden fields into every region that needs them.
 - `:REQUEST` is reserved: on POST it holds the submitted button's name.
@@ -367,8 +370,8 @@ blank form shows Save.
 Recipe (dropdowns only work because of the `FieldMapper` @ObjectFactory —
 dispatch is by DTO class): template **-63**, `field_type_code 'DROPDOWN'`,
 `source_type_code 'dml_select'`, field_source `flag_default_value = 'N'`, and a
-**bind-free** two-column source (key, display value) — option sources receive
-no binds at runtime:
+two-column source (key, display value). It can use `:name` for a parameter or a value
+of the page, always VARCHAR and NULL if there is none, e.g. for the pages of one application:
 
 ```sql
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
@@ -381,9 +384,11 @@ insert into field_source (id, field_id, source_id, flag_default_value) values (-
 The selected option is whichever key string-equals the field's populated value
 (from RENDER_PG1 source_select or a page param). For an *optional* dropdown,
 add a `'none'` sentinel row (`select 'none', '- None -' union all ...`) and
-strip it in the Save SQL with `NULLIF(:bind, 'none')` — remember the scraper
-rule: the NULLIF's `''`-style literal trap doesn't apply here because `'none'`
-starts with a word character.
+strip it in the Save SQL with `NULLIF(:bind, 'none')`.
+
+Other fields can have such a query too, for one value: `source_type_code 'dml_selcel'` with a
+field_source flag `'N'` always decides the value unless a parameter does;
+`default_source_type_code 'dml_selcel'` with flag `'Y'` only fills an empty field.
 
 ## 6. Navigating between pages
 
@@ -401,8 +406,8 @@ Page templates -100 and -105 show the application's navigation. Without any
 setup it lists the application's pages that can be opened without parameters, in
 `page_num` order: pages without RENDER_PG1 processing whose region queries have
 no binds. If there are more than eight, the first seven are shown and
-the rest go in a "More" group. To choose the entries yourself, insert `NAVIGATION_ENTRY`
-rows; one row
+the rest go in a "More" group. To choose the entries yourself, use Navigation on the
+application form in the IDE, or insert `NAVIGATION_ENTRY` rows; one row
 replaces the whole default list.
 
 ```sql
@@ -430,7 +435,7 @@ insert into page_breadcrumb (id, page_id, parent_page_id, source) values (-25060
 ```
 
 - Binds are the page's parameters, always VARCHAR. One that was not passed is null, not
-  an error. The bind scraper is not involved, so `''` after a bind is fine here.
+  an error.
 - Return a row in create mode too (the `(select 1) one left join` above).
 - A page above cannot be opened if one of its parameters is null (or there is no row).
   The trail then leaves it out and goes on with the one above that.
@@ -474,7 +479,6 @@ When something is wrong, the page says so (unless `summit.show-error-details` is
 ## 8. Gotcha checklist (fast reference)
 
 - [ ] Binds: field-typed vs parameter-map-VARCHAR — CAST accordingly (§2).
-- [ ] No `''` (or other non-word-leading) quoted literal after any bind.
 - [ ] Create links pass `id:0`; every bind of a POST1 source has a field in the form.
 - [ ] `flag_default_value='Y'` ⇒ `default_source_type_code` set.
 - [ ] Buttons: field_type `SUBMIT`, template in -80..-89; form has a button named for each `:REQUEST` it handles.
@@ -484,6 +488,6 @@ When something is wrong, the page says so (unless `summit.show-error-details` is
 - [ ] Report templates keep fields in a sibling `regionFields-<id>` div.
 - [ ] Need a value back from DML (generated id)? `dml_selcel` CTE, not `dml_modify`.
 - [ ] Hidden bind fields duplicated into every region whose source needs them.
-- [ ] Dropdown option sources are bind-free, two columns, key as VARCHAR.
+- [ ] Dropdown option sources have two columns; their binds are VARCHAR.
 - [ ] File is re-runnable: deletes own rows (children first), owns its own page rows, references (not creates) other files' pages.
 - [ ] Sequences bumped past manual ids before `nextval` inserts (`select setval(...)` guard, see p2 file).

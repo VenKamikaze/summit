@@ -134,8 +134,8 @@ http_post_form "${FORM}" \
   "source_type_code=dml_report" \
   "source=select 42 as id, 'ZZ Verify Renamed' as \"Verify Column\"" "Update=Update"
 assert_eq "POST Update redirects" "302" "${RESPONSE_CODE}"
-assert_eq "Update branches to the regions report for the host page" \
-  "${SUMMIT_URL}/run/-20000/-23000?pageId=${HOST_ID}" "${REDIRECT_URL}"
+assert_eq "Update branches to the overview of the host page" \
+  "${SUMMIT_URL}/run/-20000/-28000?id=${HOST_ID}" "${REDIRECT_URL}"
 assert_sql "region row updated" "${TEST_NAME} Renamed" \
   "select name from region where id = ${NEW_ID}"
 assert_sql "page_region row updated in the same statement" "2" \
@@ -160,8 +160,8 @@ http_post_form "${FORM}" \
   "template_id=-200" "code_region_position=body1" "code_region_type=Report" \
   "source_type_code=dml_report" "source=x" "Delete=Delete"
 assert_eq "POST Delete redirects" "302" "${RESPONSE_CODE}"
-assert_eq "Delete branches to the regions report for the host page" \
-  "${SUMMIT_URL}/run/-20000/-23000?pageId=${HOST_ID}" "${REDIRECT_URL}"
+assert_eq "Delete branches to the overview of the host page" \
+  "${SUMMIT_URL}/run/-20000/-28000?id=${HOST_ID}" "${REDIRECT_URL}"
 assert_sql "region row deleted" "0" \
   "select count(*) from region where id = ${NEW_ID}"
 assert_sql "page_region row deleted in the same statement" "0" \
