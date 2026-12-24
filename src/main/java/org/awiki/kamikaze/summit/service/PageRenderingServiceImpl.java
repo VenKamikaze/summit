@@ -647,8 +647,10 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         needed.addAll(BindVarServiceImpl.findBindVarNames(process.getConditional().getSource().getSource()));
       }
     });
-    loadValues(pageDto, pageState).forEach((name, value) -> {
-      if(! needed.contains(name) && ! StringUtils.defaultString(value).equals(StringUtils.defaultString(loadedBefore.get(name)))) {
+    loadValues(pageDto, pageState).forEach((name, loaded) -> {
+      final String value = StringUtils.defaultString(loaded);
+      if(! needed.contains(name) && ! value.equals(StringUtils.defaultString(loadedBefore.get(name)))
+              && ! value.equals(StringUtils.defaultString(pageState.getFirst(name)))) {
         pageState.remove(name);
       }
     });
