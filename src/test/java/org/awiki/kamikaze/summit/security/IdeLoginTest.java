@@ -89,6 +89,8 @@ class IdeLoginTest
                 "/api/filter/{applicationId}/{pageId}/{columnName}", "/api/filter/csv/{regionId}",
                 // always metadata
                 "/edit/{applicationId}/{pageId}", "/api/field/{fieldId}",
+                // only leads to a page, which is decided on by itself
+                "/run/{applicationId}",
                 // public
                 "/", "/login", "/error", "/error/uncaughtException", "/error/resourceNotFound")), patterns);
     }
@@ -104,6 +106,12 @@ class IdeLoginTest
     void pagesOfTheIdeLeadToTheLogin(final String url) throws Exception {
         mvc.perform(get(URI.create(url))).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
         mvc.perform(head(URI.create(url))).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
+    }
+
+    @Test
+    void startOfTheIdeOnlyLeadsToAProtectedPage() throws Exception {
+        mvc.perform(get("/run/-20000")).andExpect(status().isFound()).andExpect(redirectedUrl("/run/-20000/-21000"));
+        mvc.perform(get("/run/-20000/-21000")).andExpect(redirectedUrl("/login"));
     }
 
     @ParameterizedTest

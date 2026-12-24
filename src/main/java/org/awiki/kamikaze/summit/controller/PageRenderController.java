@@ -60,8 +60,8 @@ public class PageRenderController {
     this.navigationService = navigationService;
   }
 
-  /** The start page of an application: the first one in its navigation. */
-  @GetMapping({ "/run/{applicationId}", "/run/{applicationId}/" })
+  /** The start page of an application: the first one in its navigation. Shows nothing itself, so who may see it is up to that page. */
+  @GetMapping("/run/{applicationId}")
   public RedirectView start(@PathVariable String applicationId) {
     final String url = navigationService.getStartUrl(toId(applicationId));
     if(url == null) {
