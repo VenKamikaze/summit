@@ -49,7 +49,7 @@ assert_sql "the data is not kept twice" "0" "select count(*) from summit_ide_dra
 generate_pages "${APP_ID}" zz_tab_data both
 http_get_region_json "$(region_of "${REPORT_ID}")"
 assert_json "the report has the rows" '.body | length' "3"
-assert_json "and the names of the spreadsheet" '[.header.cells[].value] | join("|")' "id|Name|Order No|Größe|When|Seen|Paid|ZIP|Mixed|Empty|Notes"
+assert_json "and the names of the spreadsheet" '[.header.cells[].value] | join("|")' "_id|Name|Order No|Größe|When|Seen|Paid|ZIP|Mixed|Empty|Notes"
 http_get "/run/${APP_ID}/${FORM_ID}?id=1"
 assert_contains "the form shows a row" 'value="Doe, Jane"'
 http_post_form "/run/${APP_ID}/${FORM_ID}" "__SUMMIT_FORM_ID__=form-$(region_of "${FORM_ID}")" "id=" "Name=x" "name=New" "order_no=4" "groesse=" "when=" \
