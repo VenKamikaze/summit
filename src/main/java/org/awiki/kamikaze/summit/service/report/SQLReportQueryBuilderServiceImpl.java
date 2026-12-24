@@ -3,8 +3,10 @@ package org.awiki.kamikaze.summit.service.report;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
+import org.awiki.kamikaze.summit.util.DatabaseTypeEnum;
 import org.awiki.kamikaze.summit.util.DatabaseUtils;
 import org.awiki.kamikaze.summit.util.SQLUtils;
 import org.slf4j.Logger;
@@ -40,14 +42,14 @@ public class SQLReportQueryBuilderServiceImpl implements SQLReportQueryBuilderSe
   public String buildWrapperQuery(final String innerQuery, final String filterType, final String columnToFilter, final Collection<String> columnList, final String searchText,
           long page, long rowsPerPage) {
     if(StringUtils.isNotEmpty(searchText)) {
-      StringBuilder fullQuery = SQLUtils.buildWrapperQuery(innerQuery, columnList);
+      StringBuilder fullQuery = SQLUtils.buildWrapperQuery(innerQuery, quoteIdentifiers(columnList));
       addPredicate(fullQuery, filterType, columnToFilter, columnList);
       if(page > 0)
-        fullQuery = addPaginationToQuery(fullQuery, StringUtils.join(columnList, ", "), true, page, rowsPerPage);
+        fullQuery = addPaginationToQuery(fullQuery, StringUtils.join(quoteIdentifiers(columnList), ", "), true, page, rowsPerPage);
       return fullQuery.toString();      
     }
     if(page > 0)
-      return addPaginationToQuery(new StringBuilder(innerQuery), StringUtils.join(columnList, ", "), false, page, rowsPerPage).toString();
+      return addPaginationToQuery(new StringBuilder(innerQuery), StringUtils.join(quoteIdentifiers(columnList), ", "), false, page, rowsPerPage).toString();
     
     return innerQuery; // if no search is specified, and we are not using pagination, just run the standard query.
   }
@@ -99,9 +101,18 @@ public class SQLReportQueryBuilderServiceImpl implements SQLReportQueryBuilderSe
     return predicate;
   }
   
+  /**
+   * Column names come from the result set of the report, so they can be any alias:
+   * with spaces, capitals or quotes.
+   */
+  private Collection<String> quoteIdentifiers(final Collection<String> names) {
+    final String quote = databaseUtils.getDetectedDBType() == DatabaseTypeEnum.MYSQL ? "`" : "\"";
+    return names.stream().map(name -> quote + name.replace(quote, quote + quote) + quote).collect(Collectors.toList());
+  }
+
   private Collection<String> wrapInCast(final Collection<String> columnList, final String castType) {
     Collection<String> castedColumns = new ArrayList<String>(columnList.size());
-    for(String col : columnList) {
+    for(String col : quoteIdentifiers(columnList)) {
       castedColumns.add("CAST (" + col + " as " + castType + ")");
     }
     return castedColumns;
