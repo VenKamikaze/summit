@@ -100,6 +100,9 @@ Consequences:
   without its id is blank. In processing on submit it is an error ("No value supplied
   for the SQL parameter"): the form lacks that field. Links to a blank form still pass
   `pageParams=id:0` (id 0 never exists), to say that it creates a row.
+  Every such bind should also be a field (hidden if need be) of the page's form: when a
+  submit is refused, the page is rendered again from the submitted form only, without
+  the parameters of the URL.
   An empty value (`id:`) arrives as `''`, which binds as SQL NULL for a NUMBER field.
 - The bind scraper is a naive `:word` regex that **skips a bind if a later
   quoted literal starts with a non-word character**: `NULLIF(:x, '')` hides
@@ -397,7 +400,9 @@ starts with a word character.
 Page templates -100 and -105 show the application's navigation. Without any
 setup it lists the application's pages that can be opened without parameters, in
 `page_num` order: pages without RENDER_PG1 processing whose region queries have
-no binds. From the ninth page on they go in a "More" group. To choose the entries yourself, insert `NAVIGATION_ENTRY` rows; one row
+no binds. If there are more than eight, the first seven are shown and
+the rest go in a "More" group. To choose the entries yourself, insert `NAVIGATION_ENTRY`
+rows; one row
 replaces the whole default list.
 
 ```sql

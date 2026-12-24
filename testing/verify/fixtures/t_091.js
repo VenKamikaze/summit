@@ -78,7 +78,7 @@ const eq = (name, expected, actual) => check(name, JSON.stringify(expected) === 
 
   await page.goto(`${base}/run/-19000/-19004`); await settle();
   const message = await region(-19040).locator('.report-error').textContent();
-  check('a failed request is explained', message.startsWith('This report could not be loaded. syntax error') && message.includes("region 'ZZ Semicolon'"), message);
+  check('a failed request is explained', message.startsWith('This report could not be loaded. WITH clause') && message.includes("region 'ZZ No Subquery'"), message);
   await page.route('**/api/filter/**', r => r.abort());
   await page.goto(`${base}/run/-19000/-19001`); await settle();
   eq('an unreachable server is explained', 'This report could not be loaded. The server could not be reached.', await region(-19010).locator('.report-error').textContent());

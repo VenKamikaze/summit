@@ -149,8 +149,10 @@ assert_contains "Applications is marked in the navigation throughout" '<li class
 echo "IDE trail with missing, blank, garbage and stale ids"
 for id in "" "?id=" "?id=0"; do check_trail "application form ${id:-without id}" "-21100${id}" "${APPS}$(here 'New application')"; done
 check_trail "unknown application" "-21100?id=999999999" "${APPS}$(here 'Application not found')"
-check_trail "garbage application" "-21100?id=x%27y" "${APPS}$(here 'Application not found')"
-for q in "" "?applicationId=" "?applicationId=999999999" "?applicationId=x"; do check_trail "pages ${q}" "-20002${q}" "${APPS}$(here Pages)"; done
+http_get "/run/-20000/-21100?id=x%27y"
+assert_eq "an id that is no number is refused with an error page" "400" "${RESPONSE_CODE}"
+assert_contains "it links back" 'Go back'
+for q in "" "?applicationId=" "?applicationId=999999999"; do check_trail "pages ${q}" "-20002${q}" "${APPS}$(here Pages)"; done
 check_trail "page form without id" "-20102" "${APPS}$(here 'New page')"
 check_trail "new page in an unknown application" "-20102?id=0&applicationId=999999999" "${APPS}$(here 'New page')"
 check_trail "unknown page in a known application" "-20102?id=999999999&applicationId=-20000" "${APPS}${IDE}${PAGES}$(here 'Page not found')"
@@ -170,6 +172,11 @@ check_trail "shared page from the IDE" "-20102?id=-21000&applicationId=-20000" "
 http_get "/run/-20000/-23100?id=-21000&pageId=-39004"
 assert_contains "shared region from the scratch page" '<a href="/run/-20000/-23000?pageId=-39004">Regions</a></li><li><span aria-current="page">Applications</span>'
 sql "delete from page_region where id = -39009; delete from application_page where id = -39005" > /dev/null
+
+http_get "/run/-20000/-21100"
+assert_http_ok "a form opened without its id"
+assert_contains "is blank, to create a row" 'name="Save"'
+assert_not_contains "and cannot update" 'name="Update"'
 
 # A failed validation renders the page from the submitted form
 http_post_form_body "/run/-20000/-20102" "__SUMMIT_FORM_ID__=form--22000" "id=0" "applicationId=-20000" "name=x" "page_num=" "template_id=-100" "Save=Save"
