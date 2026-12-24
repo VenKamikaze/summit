@@ -11,8 +11,9 @@
  * summit_clean_input, summit_valid_input and summit_unchanged.
  *
  * The second half is the three pages. ID block: -26000..-26299. Re-runnable.
- * Load summitdev-20241102.sql (application -20000) first. Needs template -83 and the
- * navigation tables (ddl-runtime-templates-20261224.sql, ddl-theme-navigation-20261224.sql).
+ * Load summitdev-20241102.sql (application -20000) first. Needs template -83, the navigation
+ * tables and the input items (ddl-runtime-templates-20261224.sql, ddl-theme-navigation-20261224.sql,
+ * ddl-widgets-20261224.sql).
  */
 
 START TRANSACTION;
@@ -52,13 +53,12 @@ language sql stable as $fn$
 $fn$;
 
 -- Did the form submit the value it was showing? Then an update has to keep the stored
--- one, because a browser does not return text exactly: it changes line breaks, and a
--- single-line input (p_single_line) drops them. Blank values matter as well: a form
--- cannot tell '' from null.
-create or replace function summit_unchanged(p_stored text, p_submitted text, p_single_line boolean default false) returns boolean
+-- one, because a browser does not return text exactly: it changes line breaks. Blank
+-- values matter as well: a form cannot tell '' from null.
+drop function if exists summit_unchanged(text, text, boolean);
+create or replace function summit_unchanged(p_stored text, p_submitted text) returns boolean
 language sql immutable as $fn$
-  select coalesce(case when p_single_line then translate(p_stored, E'\r\n', '') = translate(p_submitted, E'\r\n', '')
-                       else regexp_replace(p_stored, E'\r\n?', E'\n', 'g') = regexp_replace(p_submitted, E'\r\n?', E'\n', 'g') end, false)
+  select coalesce(regexp_replace(p_stored, E'\r\n?', E'\n', 'g') = regexp_replace(p_submitted, E'\r\n?', E'\n', 'g'), false)
 $fn$;
 
 ---------------------------------------------------------------------------
@@ -132,7 +132,9 @@ language sql stable as $fn$
 $fn$;
 
 -- One row per column that belongs on a page, in column order.
---   kind         text | textarea | integer | dropdown | other (text input, type-checked)
+--   kind         text | textarea | email | url | integer | decimal | date | datetime | checkbox | dropdown |
+--                other (text input, type-checked)
+--   help         the comment on the column, or null
 --   base_type    the type's name in pg_type; of a domain, the type it is based on
 --   cast_type    what a submitted value is cast to
 --   compare_type for comparing the column with a submitted value, see summit_ide_equals
@@ -144,7 +146,7 @@ $fn$;
 --   options_sql  option source for a dropdown
 --   ref_*        the referenced table of a foreign key, for joins and checks
 create function summit_ide_form_columns(p_table regclass, p_pk smallint)
-returns table (attnum smallint, col text, field_name text, label text, notes text, kind text, on_form boolean,
+returns table (attnum smallint, col text, field_name text, label text, notes text, help text, kind text, on_form boolean,
                type_name text, base_type text, cast_type text, compare_type text, is_text boolean, free_text boolean, orderable boolean,
                required boolean, keeps_blank boolean, max_length int, exact_length int, default_sql text, options_sql text,
                ref_table text, ref_key text, ref_display text)
@@ -158,6 +160,7 @@ declare
   v_n int;
   v_flag boolean;
   v_blank text; -- the option for no value
+  v_word text;
 begin
   for c in
     select a.attnum, a.attname::text as attname, format_type(a.atttypid, a.atttypmod) as full_type,
@@ -198,7 +201,8 @@ begin
        where m.amname = 'btree' and o.opcdefault and o.opcintype = c.base_oid);
     label := summit_ide_label(case when c.confrelid is null then c.attname
                                    else coalesce(nullif(regexp_replace(c.attname, '(_id|Id|ID)$', ''), ''), c.attname) end);
-    notes := coalesce(c.description, 'Column ' || c.attname);
+    help := nullif(trim(c.description), '');
+    notes := coalesce(help, 'Column ' || c.attname);
     required := c.is_required;
     keeps_blank := false;
     v_blank := case when required then '- Select -' else '- None -' end;
@@ -234,7 +238,8 @@ begin
           || ' select 1, CAST(r.%1$s as VARCHAR), coalesce(CAST(r.%2$s as VARCHAR), CAST(r.%1$s as VARCHAR)) from %3$s r) o order by n, v, k',
           ref_key, ref_display, ref_table, v_blank);
       end if;
-    elsif c.typname = 'bool' then
+    elsif c.typname = 'bool' and not required then
+      -- A checkbox cannot show null.
       options_sql := format('select k, v from (values (0, '''', %L), (1, ''true'', ''Yes''), (2, ''false'', ''No'')) o(n, k, v) order by n', v_blank);
     elsif c.typtype = 'e' then
       options_sql := format('select k, v from (select 0 as n, '''' as k, %2$L as v union all'
@@ -244,16 +249,28 @@ begin
 
     if options_sql is not null then
       kind := 'dropdown';
+    elsif c.typname = 'bool' then
+      kind := 'checkbox';
     elsif c.typname in ('int2', 'int4', 'int8') then
       kind := 'integer';
+    elsif c.typname in ('numeric', 'float4', 'float8') then
+      kind := 'decimal';
+    elsif c.typname = 'date' then
+      kind := 'date';
+    elsif c.typname = 'timestamp' then
+      -- A timestamptz stays text: the item could not show the zone, and an hour a year is ambiguous without it.
+      kind := 'datetime';
     elsif c.typname in ('json', 'jsonb', 'xml') or c.typcategory in ('A', 'C') then
       kind := 'textarea';
     elsif c.typcategory = 'S' then
-      kind := case when max_length > 255 then 'textarea'
+      v_word := lower(replace(summit_ide_label(c.attname), ' ', '_'));
+      kind := case when v_word ~ '(^|_)e_?mail(_address)?$' and coalesce(max_length, 0) <= 320 then 'email'
+                   when v_word ~ '(^|_)(url|web_?site)$' then 'url'
+                   when max_length > 255 then 'textarea'
                    when max_length is not null or c.attnum = p_pk or c.is_unique or c.confrelid is not null then 'text'
                    when lower(c.attname) ~ '(name|title|label|code|e?mail|phone|mobile|url|website|status|type|category|city|state|country|postcode|zip|sku|ref|reference|number|color|colour|user|by|key)$' then 'text'
                    else 'textarea' end;
-      if kind = 'text' then
+      if kind <> 'textarea' then
         -- Existing values with line breaks are easier to read, and possible to edit, in a textarea.
         execute format('select exists (select 1 from (select %s as v from %s limit 1000) x where v ~ E''[\n\r]'')', col, p_table) into v_flag;
         if v_flag then kind := 'textarea'; end if;
@@ -595,10 +612,19 @@ begin
     end if;
 
     v_field := summit_ide_add_field(v_region, c.field_name,
-      case c.kind when 'dropdown' then -63 when 'textarea' then -64 when 'integer' then -62 else -61 end,
+      case c.kind when 'dropdown' then -63 when 'textarea' then -64 when 'integer' then -62 when 'decimal' then -74 when 'date' then -65
+                  when 'datetime' then -66 when 'checkbox' then -67 when 'email' then -72 when 'url' then -73 else -61 end,
+      -- A decimal is TEXT, because a NUMBER field would refuse NaN and Infinity.
       case c.kind when 'dropdown' then 'DROPDOWN' when 'integer' then 'NUMBER' else 'TEXT' end,
       null, c.options_sql);
-    perform summit_ide_add_label(v_field, c.label, c.required, c.notes);
+    update field set help_text = left(c.help, 4000),
+           max_length = case when c.kind not in ('dropdown', 'checkbox') then coalesce(c.max_length, c.exact_length) end,
+           placeholder = case when c.base_type = 'timestamptz' then 'YYYY-MM-DD HH:MM:SS+00' end,
+           checked_value = case when c.kind = 'checkbox' then 'true' end,
+           unchecked_value = case when c.kind = 'checkbox' then 'false' end
+     where id = v_field;
+    -- An unchecked box is a value too, so a checkbox is not marked as required.
+    perform summit_ide_add_label(v_field, c.label, c.required and c.kind <> 'checkbox', c.notes);
 
     v_shown := case when c.is_text and c.base_type <> 'bpchar' then c.col else format('CAST(%s as VARCHAR)', c.col) end;
     v_select := v_select || ', ' || v_shown;
@@ -613,7 +639,7 @@ begin
     v_sets := v_sets || case when v_sets = '' then '' else ', ' end || c.col || ' = ';
     v_value := case when c.is_text then ':' || c.field_name else format('CAST(:%s as %s)', c.field_name, c.cast_type) end;
     v_unchanged := case when c.free_text
-      then format('summit_unchanged(%s, :%s%s)', v_shown, c.field_name, case when c.kind = 'textarea' then '' else ', true' end) end;
+      then format('summit_unchanged(%s, :%s)', v_shown, c.field_name) end;
     if c.required or c.keeps_blank then
       v_values := v_values || v_value;
       v_sets := v_sets || case when c.free_text then format('case when %s then %s else %s end', v_unchanged, c.col, v_value) else v_value end;

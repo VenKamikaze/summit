@@ -2,7 +2,8 @@
  * maintain what a page does (processing, validations, conditions) and by the region and
  * field forms (p5, p6): checking SQL, and storing sources and conditions.
  *
- * Only functions, re-runnable; summit_ide_next_id is in summitdev-20261224-ide-p7-wizard.sql. The pages call them from their metadata with text binds.
+ * Only functions, re-runnable; summit_ide_next_id is in summitdev-20261224-ide-p7-wizard.sql.
+ * The pages call them from their metadata with text binds.
  * An exception raised here rolls back the submit; the user sees its message.
  */
 
@@ -41,13 +42,13 @@ language sql immutable as $fn$
 $fn$;
 
 -- The fields and buttons of a page, by name, as the bind variables of its sources see them.
--- A help text (-90) can show a value, but has no input that is submitted.
+-- A help text (-90) or display only item (-69) can show a value, but has no input that is submitted.
 drop function if exists summit_ide_page_fields(bigint);
 create function summit_ide_page_fields(p_page_id bigint)
 returns table (name text, is_button boolean, is_submit boolean, is_number boolean, is_input boolean)
 language sql stable as $fn$
   select f.name, bool_or(f.template_id between -89 and -80), bool_or(f.template_id between -89 and -80 and f.template_id <> -81),
-         bool_or(f.field_type_code = 'NUMBER'), bool_or(f.template_id not between -89 and -80 and f.template_id <> -90)
+         bool_or(f.field_type_code = 'NUMBER'), bool_or(f.template_id not between -89 and -80 and f.template_id not in (-69, -90))
     from page_region pr
     join region_field rf on rf.region_id = pr.region_id
     join field f on f.id = rf.field_id
@@ -175,11 +176,11 @@ begin
     if v_message ~ 'at or near "(CAST|NULL)"' and v_without.message ~ 'at or near "NULL"' then
       return format('Syntax error at or near ":%s".', v_bind);
     elsif v_bind = any (p_number_binds) then
-      v_advice := format(':%1$s is a number, because its field is a Whole Number field. To compare it with text, write CAST(:%1$s as VARCHAR).', v_bind);
+      v_advice := format(':%1$s is a number, because its field has the data type Number. To compare it with text, write CAST(:%1$s as VARCHAR).', v_bind);
     elsif v_type is not null then
       v_advice := format(':%1$s is text. Write CAST(NULLIF(:%1$s, '''') as %2$s): blank becomes null.', v_bind, upper(v_type));
     elsif v_message like 'Operator does not exist%' and p_field_binds then
-      v_advice := format(':%1$s is text. If it is a number, make %1$s a Whole Number field; otherwise compare CAST(column as VARCHAR) = :%1$s.', v_bind);
+      v_advice := format(':%1$s is text. If it is a number, give the field %1$s the data type Number; otherwise compare CAST(column as VARCHAR) = :%1$s.', v_bind);
     elsif v_message like 'Operator does not exist%' then
       v_advice := format(':%1$s is text, like all values of a page here. Compare a number or date with CAST(column as VARCHAR) = :%1$s, and calculate with CAST(NULLIF(:%1$s, '''') as NUMERIC).', v_bind);
     elsif v_message like 'Function % does not exist.' then
@@ -684,10 +685,10 @@ declare
 begin
   select * into shown from summit_ide_field(p_id, p_region_id);
   if (p_type = 'DROPDOWN') <> exists (select 1 from template where id = v_template and class_name like '%.DropDownFieldDto') then
-    raise exception 'A drop-down needs both the drop-down Field Type and the drop-down Field Template.';
+    raise exception 'A drop-down or a radio group needs both: the Data Type for it, and one of them as Item Type.';
   end if;
   if (p_type = 'SUBMIT') <> (v_template between -89 and -80) then
-    raise exception 'A button needs both the button Field Type and a button Field Template.';
+    raise exception 'A button needs both: the Data Type for it, and a button as Item Type.';
   end if;
   -- The only types that render: a drop-down needs a list of rows, everything else one value.
   if p_type = 'DROPDOWN' then
@@ -707,13 +708,10 @@ begin
     v_default_type := null;
   elsif v_default_type is null then
     v_default_type := 'static';
-  elsif v_default_type not in ('static', 'dml_selcel') then
+  elsif v_default_type not in ('static', 'dml_selcel') and v_default_type is distinct from shown.default_source_type_code then
     raise exception 'A default value is static text or a query for a single value.';
   elsif v_check and v_default_type <> 'static' then
     perform summit_ide_assert_sql('Default Value Source', p_default, v_default_type);
-  end if;
-  if p_type = 'DROPDOWN' and v_default_type is not null then
-    raise exception 'A default value is not supported for a drop-down: its first option is selected unless the page sets a value.';
   end if;
 
   if p_condition_type = 'none' and trim(coalesce(p_condition_sql, '')) <> '' then

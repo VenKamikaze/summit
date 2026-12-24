@@ -24,8 +24,8 @@ public class TemplateServiceImpl implements TemplateService
   }
 
   @Override
-  public TemplateDto getTemplateDto(final long id)
+  public TemplateDto getTemplateDtoForType(final String className)
   {
-    return mapper.map(repository.findById(id).orElse(null), new CycleAvoidingMappingContext());
+    return mapper.map(repository.findFirstByClassNameAndIdLessThanOrderByIdDesc(className, 0), new CycleAvoidingMappingContext());
   }
 }

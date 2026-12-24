@@ -6,4 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface TemplateRepository extends JpaRepository<Template, Long> {
+
+  public Template findFirstByClassNameAndIdLessThanOrderByIdDesc(String className, long id);
 }

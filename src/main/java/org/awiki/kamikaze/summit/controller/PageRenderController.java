@@ -96,8 +96,7 @@ public class PageRenderController {
      // parameter map, so the fields keep what the user typed, and the errors
      // render in the notification area.
      try {
-       final String page = renderService.renderPageToString(toId(applicationId), toId(pageId),
-               formData, result.getErrors(), true);
+       final String page = renderService.renderPageAfterFailedSubmit(toId(applicationId), toId(pageId), formData, result);
        return ResponseEntity.ok().contentType(HTML_UTF8).body(page);
      }
      catch(RuntimeException e) {

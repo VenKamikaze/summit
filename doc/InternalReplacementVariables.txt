@@ -16,3 +16,20 @@ The variables below are safe to insert as HTML text or as an attribute value: na
 ##__NAVIGATION__## : The application's navigation as a <nav class="summit-nav"> with nested lists, see NAVIGATION_ENTRY in metadata-authoring-guide.md. Empty if there are no entries.
 ##__BREADCRUMB__## : The trail to the current page as a <nav class="summit-breadcrumb">, see PAGE_BREADCRUMB in metadata-authoring-guide.md. Empty if the page has none.
 ##__NOTIFICATION__## : Validation errors (summit-error) or success messages (summit-success). Page templates only.
+
+Field templates (class_name ...render.FieldDto or ...render.DropDownFieldDto). Leave out what an item does not need; everything is escaped.
+
+##__LABEL-LEFT__##, ##__LABEL-RIGHT__## : The label, at the side that its type says.
+##__LABEL-ID__## : Element ID of the label, for aria-labelledby. In a label template: its own element ID.
+##__ATTRIBUTES__## : Goes inside the tag of the input, directly after another attribute. FIELD.PLACEHOLDER and MAX_LENGTH as attributes, and aria-invalid and aria-describedby for the two below.
+##__HELP__## : FIELD.HELP_TEXT as a <div class="field-help">.
+##__FIELD-ERROR__## : The messages of failed validations of this field as a <div class="fielderror">. Without it they are in the notification area only.
+##__CHECKED__## : checked="checked" if the value is the checked value, for a checkbox. In an option: if it is the selected one.
+##__CHECKED-VALUE__## : FIELD.CHECKED_VALUE, or Y.
+##__UNCHECKED-VALUE__## : FIELD.UNCHECKED_VALUE, or N. If the field has a value that is neither, that value.
+
+Option templates (class_name ...render.DropDownOptionItemDto, parent_id = the field template they belong to; that one of the standard dropdown if a template has none):
+
+##__KEY__##, ##__DATA__## : What the option submits, and what it shows.
+##__SELECTED__## : selected="selected" for the selected option.
+##__FIELD-NAME__## : The name of the field.

@@ -169,6 +169,38 @@ assert_contains "has its own options" '<option class="zz-option" selected="selec
 http_get "/run/${PSQL_APP}/$(id_of "${PSQL_APP}" page Item)?id=1"
 assert_contains "a dropdown elsewhere has the standard ones" '<option selected="selected" value="b">Kind B</option>'
 
+echo "Input items (test_form_dml.sql)"
+COLUMNS="help_text placeholder max_length checked_value unchecked_value"
+used() { # <application id>: how many fields use each column
+  local column
+  for column in ${COLUMNS}; do
+    sql "select '${column} ' || count(distinct f.id) from field f join region_field rf on rf.field_id = f.id join page_region pr on pr.region_id = rf.region_id
+           join application_page ap on ap.page_id = pr.page_id where ap.application_id = $1 and f.${column} is not null"
+  done
+}
+# The demo leaves the values of its checkbox at their defaults
+sql_undone > "${FILE}.items" <<< "update field set checked_value = 'yes', unchecked_value = 'no' where id = -30217; select summit_ide_export_application(-10000);"
+USED="$(sed -E 's/^((un)?checked_value) 0$/\1 1/' <<< "$(used -10000)")"
+assert_eq "every property is used" "0" "$(grep -c ' 0$' <<< "${USED}")"
+import_file "${FILE}.items" "37064" "ZZ Items demo"
+ITEMS_APP="$(sql "select id from application where application_num = 37064")"
+assert_eq "they are imported" "${USED}" "$(used "${ITEMS_APP}")"
+sql "select summit_ide_export_application(${ITEMS_APP})" > "${FILE}.again"
+assert_eq "same contents" "$(jq -S 'del(.application.name, .application.application_num)' "${FILE}.items" | md5sum)" "$(jq -S 'del(.application.name, .application.application_num)' "${FILE}.again" | md5sum)"
+DEMO="$(sql "select page_num from application_page where page_id = -30210 and application_id = -10000")"
+DEMO="$(sql "select page_id from application_page where application_id = ${ITEMS_APP} and page_num = ${DEMO}")"
+inputs() { grep -oE '<(input type="[a-z-]+"|select|textarea|output)| (placeholder|maxlength|aria-describedby)=' <<< "${RESPONSE_BODY}" | sort | uniq -c; }
+http_get "/run/-10000/-30210?pageParams=id:0"
+SHOWN="$(inputs)"
+http_get "/run/${ITEMS_APP}/${DEMO}?pageParams=id:0"
+assert_http_ok "GET the imported form"
+assert_eq "with the same kinds of input" "${SHOWN}" "$(inputs)"
+jq "del(.. | objects | .help_text, .placeholder, .max_length, .checked_value, .unchecked_value)" "${FILE}.items" > "${FILE}.older"
+import_file "${FILE}.older" "37065" "ZZ Items older"
+assert_eq "an export from before there were such properties" "0 0 0 0 0" "$(used "$(sql "select id from application where application_num = 37065")" | cut -d' ' -f2 | paste -sd' ')"
+http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
+assert_contains "is imported" "Application imported."
+
 echo "A large application fits in the form"
 jq '.application.pages[2].page.regions[0].region.fields[0].field.notes = null
     | .application.pages[0].page.regions[0].region.sources[0].source.source += " /* " + ("x" * 3000000) + " */"' "${FILE}" > "${FILE}.large"

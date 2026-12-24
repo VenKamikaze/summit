@@ -258,7 +258,7 @@ values (-23105, -23111, -23110, 'Y');
 -- Help texts
 insert into source (id, "source") values
   (-23191, 'A report shows the rows of a query. A form holds fields and buttons, and gets its values from a processing of the page. The standard template and source type fit the region type.'),
-  (-23192, 'Only for a report: a query, whose column aliases are the headings. To open a page when a row is clicked, the first column must be the key of the row with the alias id, for example: select id, name as "Name" from customer order by name. Write :shopId for the value of a (hidden) field shopId of this region; add that field after saving. To compare it with a number column, make it a Whole Number field; with a text field write CAST(shop_id as VARCHAR) = :shopId.'),
+  (-23192, 'Only for a report: a query, whose column aliases are the headings. To open a page when a row is clicked, the first column must be the key of the row with the alias id, for example: select id, name as "Name" from customer order by name. Write :shopId for the value of a (hidden) field shopId of this region; add that field after saving. To compare it with a number column, give it the data type Number; with a text field write CAST(shop_id as VARCHAR) = :shopId.'),
   (-23193, 'Regions show from top to bottom in the order of their numbers. Leave it blank to add this one at the end.');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values

@@ -71,6 +71,16 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 | -62   | number input                               |
 | -63   | dropdown (select)                          |
 | -64   | textarea (e.g. SQL source entry)           |
+| -65   | date                                       |
+| -66   | date and time                              |
+| -67   | checkbox                                   |
+| -68   | radio group                                |
+| -69   | display only                               |
+| -70   | display only, also submitted (hidden)      |
+| -71   | password                                   |
+| -72   | email                                      |
+| -73   | URL                                        |
+| -74   | decimal number (-62 takes whole numbers)   |
 | -90   | help text: shows its source, has no input  |
 | -80   | submit button                              |
 | -81   | javascript button (onclick from source)    |
@@ -111,6 +121,8 @@ Consequences:
   the parameters of the URL.
   An empty value (`id:`) arrives as `''`, which binds as SQL NULL for a NUMBER field.
 - `:word` is a bind anywhere except in literals, quoted identifiers, comments and `::casts`.
+- An input that was left empty submits `''`, so use `NULLIF(:x, '')` where the column
+  should be null, and always inside a cast: `CAST(NULLIF(:x, '') as DATE)`.
 - Fields are only visible as binds to sources in the **same region** —
   duplicate hidden fields into every region that needs them.
 - `:REQUEST` is reserved: on POST it holds the submitted button's name.
@@ -136,8 +148,11 @@ ordinary metadata: adjust it with the IDE forms. What it decides for you:
 - A blank value is stored as NULL. Not-null columns get a NOT_NULL validation, typed
   columns a `summit_valid_input('<type>', :field)` one, and unique keys a NOTEXISTS one
   that compares values, not text (`summit_clean_input`).
+- Input items follow the column: date, timestamp, numeric and not-null boolean (a checkbox; a nullable
+  one is a drop-down, as a checkbox would lose the null), and email or URL if the name ends in `email`,
+  `url` or `website`. A `timestamptz` is text with its zone. The comment on a column becomes the help text.
 - Update keeps a text column if `summit_unchanged(col, :field)`: forms cannot tell `''`
-  from NULL, and a single-line input drops line breaks. Do the same in your own forms.
+  from NULL, and browsers change line breaks. Do the same in your own forms.
 - A blank `id` means a new row. 0 can be a key, so do not use it for this.
 - New rows start with the column defaults, from a second RENDER_PG1 processing.
 - Foreign keys become dropdowns, or a typed key if the other table has over 1000 rows.
@@ -253,6 +268,54 @@ Field names double as: the HTML input name, the bind-variable name, the
 `source_select` target, and (for buttons) the `:REQUEST` value. Keep them
 lowercase-snake-case matching the DB columns and life is easy.
 `label_type_code`: `LEFT_MAND` / `LEFT_OPT` (mandatory adds the marker).
+
+`field.help_text` is shown below the input, `placeholder` in it while it is empty,
+and `max_length` limits typing (only in the browser: add a validation if it matters).
+
+#### Input items
+
+The demo form `/run/-10000/-30210?pageParams=id:0` (`test_form_dml.sql`) has one of each.
+The field type is TEXT unless noted; the select returns the plain column.
+
+| item                | template   | in the Save/Update SQL                                              |
+|---------------------|------------|---------------------------------------------------------------------|
+| date                | -65        | `CAST(NULLIF(:x, '') as DATE)`                                      |
+| date and time       | -66        | `CAST(NULLIF(:x, '') as TIMESTAMP)`                                 |
+| checkbox            | -67        | `:x` (Y or N), boolean column: `CAST(:x as BOOLEAN)`                |
+| radio group         | -68        | `NULLIF(:x, '')`; type DROPDOWN, options as in §5.7                 |
+| decimal, whole number | -74, -62 | `CAST(NULLIF(:x, '') as NUMERIC)`; type NUMBER                      |
+| password            | -71        | keep the current one if empty: `coalesce(<hash of NULLIF(:x, '')>, password_hash)` |
+
+- **Dates** are ISO in both directions (`2027-01-15`, `2027-01-15T09:30`), so neither
+  the select nor the save needs a format. In your own `to_char` use `YYYY-MM-DD"T"HH24:MI`.
+- A **time with time zone** needs a choice of zone, in both directions: select
+  `starts_at at time zone 'Europe/Berlin'`, and save
+  `CAST(NULLIF(:starts_at, '') as TIMESTAMP) at time zone 'Europe/Berlin'`.
+  Without it the item is a text input with the zone in it.
+- `now()` has microseconds, which the item cannot hold. Store `date_trunc('second', now())`, or make
+  the column a `timestamp(0)`. As a default value, use `select date_trunc('minute', localtimestamp)`.
+- A value that an input cannot hold (microseconds, a time zone, `infinity`, a time in a date
+  item, an invalid email address or URL) is shown in a text input instead, a value with line breaks
+  in a textarea, and an unknown value of a list becomes an extra option. So submitting an unchanged
+  form does not change it. The exception is null in a checkbox.
+- **Checkbox**: `field.checked_value` and `unchecked_value` replace Y and N. A checkbox has no
+  third state: null is shown unchecked, and saving the form stores the unchecked value, also if the
+  user did not touch it. Use a radio group if that matters. Any other value that is neither is
+  kept until the user checks the box.
+- `t` and `f`, which a boolean column returns, match any word that PostgreSQL casts to the same
+  boolean, and `1.00` matches 1: in checked values and in options. Otherwise the text must be equal.
+- A **radio group** with nothing selected submits `''`. Offer an option with the key `''` if the
+  user must be able to undo a choice.
+- **Display only** (-69) is not submitted. -70 is, but the user can change what is submitted,
+  as with any hidden field: read the value from the database if it matters.
+- A **password** is never shown. If a submit is refused, the user is asked to enter it again. It is left out of
+  the URL of a redirect without a branch.
+- A **default value** (`field_source` with flag Y) is for new rows. If a RENDER_PG1 processing
+  finds a row, its value counts, also if it is null. A static one is plain text: no entities, no markup.
+- A field can be in several regions of a page. The first has the field ID as its element ID, any further one
+  `<region ID>_<field ID>`.
+- In your own select template the options come from a child template (`parent_id`), see -68/-1068 and
+  `InternalReplacementVariables.txt`.
 
 ### 5.2 GET: populate the form (RENDER_PG1)
 
@@ -373,6 +436,9 @@ insert into validation_conditional (id, validation_id, conditional_id)
 values (-25020, -25020, -25023);
 ```
 
+The error is also shown at the field that `field_name` names. Set it for source-backed
+validations too, if they are about one field.
+
 `NOT_NULL` checks the submitted parameter; source-backed validation types go
 through the conditional evaluator.
 
@@ -412,10 +478,12 @@ values (-25037, 'select CAST(id as VARCHAR), name from template where class_name
 insert into field_source (id, field_id, source_id, flag_default_value) values (-25026, -25026, -25037, 'N');
 ```
 
-The selected option is whichever key string-equals the field's populated value
-(from RENDER_PG1 source_select or a page param). For an *optional* dropdown,
-add a `'none'` sentinel row (`select 'none', '- None -' union all ...`) and
-strip it in the Save SQL with `NULLIF(:bind, 'none')`.
+The selected option is the one whose key equals the field's populated value
+(from RENDER_PG1 source_select or a page param; `t` and `1.00` see §5.1), else the default value: its key as static
+text, or a query for it. For an *optional* dropdown,
+add an empty key (`select '', '- None -' union all ...`) and save it with
+`NULLIF(:bind, '')`. Without one, a row whose value is null shows a blank option that
+a new row does not have.
 
 Other fields can have such a query too, for one value: `source_type_code 'dml_selcel'` with a
 field_source flag `'N'` always decides the value unless a parameter does;
@@ -548,6 +616,7 @@ EOF
 ## 8. Gotcha checklist (fast reference)
 
 - [ ] Binds: field-typed vs parameter-map-VARCHAR — CAST accordingly (§2).
+- [ ] `CAST(NULLIF(:x, '') as ...)` for optional dates and numbers: an empty input submits `''`.
 - [ ] Create links pass `id:0`; every bind of a POST1 source has a field in the form.
 - [ ] `flag_default_value='Y'` ⇒ `default_source_type_code` set.
 - [ ] Buttons: field_type `SUBMIT`, template in -80..-89; form has a button named for each `:REQUEST` it handles.

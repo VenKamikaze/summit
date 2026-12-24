@@ -152,6 +152,7 @@ public class LabelDto implements PageItem<String>
     Map<String, String> replacementVars = new TreeMap<>();
     replacementVars.put(FormatEnums.REPLACEMENT_LABEL_CLASS_VARIABLE.toString(), getLabelClass());
     replacementVars.put(FormatEnums.REPLACEMENT_LABEL_FOR_VARIABLE.toString(), getLabelFor());
+    replacementVars.put(FormatEnums.REPLACEMENT_LABEL_ID_VARIABLE.toString(), getElementId());
     return replacementVars;
   }
 
@@ -179,11 +180,17 @@ public class LabelDto implements PageItem<String>
     return LABEL_CLASS_GENERIC;
   }
   
+  /** Labels and fields can have the same ID, so this must differ from the element ID of a field. */
+  String getElementId() {
+    return "label-" + (linkedField == null || linkedField.getElementId().equals(String.valueOf(linkedField.getId()))
+            ? getId() : linkedField.getElementId());
+  }
+
   public String getLabelFor() {
     if(linkedField != null) {
       StringBuilder labelFor = new StringBuilder(45);
       labelFor.append(LABEL_FOR).append("=\"");
-      labelFor.append(linkedField.getId().toString());
+      labelFor.append(linkedField.getElementId());
       labelFor.append("\"");
       return labelFor.toString();
     }

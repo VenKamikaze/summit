@@ -1248,7 +1248,6 @@ delete from page where id between -29999 and -29000;
 
 insert into template (id, description, class_name, source) values
   -- Submits its value, so that it is still there when the form comes back with an error.
-  (-29000, 'Input Item - Display Only', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<input type="hidden" name="##__NAME__##" value="##__DATA__##" /><output id="##__ID__##">##__DATA__##</output>##__LABEL-RIGHT__##</div>'),
   (-29001, 'Input Item - Read-only TextArea', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<textarea name="##__NAME__##" id="##__ID__##" rows="24" cols="100" readonly="readonly" wrap="off" spellcheck="false">##__DATA__##</textarea>##__LABEL-RIGHT__##</div>')
 on conflict (id) do update set description = excluded.description, class_name = excluded.class_name, source = excluded.source;
 
@@ -1313,16 +1312,16 @@ insert into page_region (id, page_id, region_id, region_num) values
 insert into field (id, template_id, name, source_type_code, field_type_code, default_source_type_code) values
   -- Copy application
   (-29000, -60,    'id',                 'static',     'NUMBER',   null),
-  (-29001, -29000, 'copy_of',            'static',     'TEXT',     null),
+  (-29001, -70,    'copy_of',            'static',     'TEXT',     null),
   (-29002, -62,    'application_num',    'static',     'NUMBER',   null),
   (-29003, -61,    'name',               'static',     'TEXT',     null),
   (-29004, -80,    'Copy',               'static',     'SUBMIT',   null),
   -- Export application
   (-29100, -60,    'id',                 'static',     'NUMBER',   null),
   (-29101, -60,    'file_name',          'static',     'TEXT',     null),
-  (-29102, -29000, 'application',        'static',     'TEXT',     null),
+  (-29102, -70,    'application',        'static',     'TEXT',     null),
   (-29103, -29001, 'application_source', 'static',     'TEXT',     null),
-  (-29104, -29000, 'command',            'static',     'TEXT',     null),
+  (-29104, -70,    'command',            'static',     'TEXT',     null),
   (-29105, -81,    'Download',           'static',     'SUBMIT',   'static'),
   (-29106, -81,    'Copy to clipboard',  'static',     'SUBMIT',   'static'),
   -- Import application
@@ -1335,14 +1334,14 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   -- Delete application
   (-29300, -60,    'id',                 'static',     'NUMBER',   null),
   (-29310, -60,    'id',                 'static',     'NUMBER',   null),
-  (-29311, -29000, 'application',        'static',     'TEXT',     null),
+  (-29311, -70,    'application',        'static',     'TEXT',     null),
   (-29312, -61,    'confirm',            'static',     'TEXT',     null),
   (-29313, -83,    'Delete',             'static',     'SUBMIT',   'static'),
   (-29314, -81,    'Cancel',             'static',     'SUBMIT',   'static'),
   -- Copy page
   (-29400, -60,    'id',                 'static',     'NUMBER',   null),
   (-29401, -60,    'applicationId',      'static',     'NUMBER',   null),
-  (-29402, -29000, 'copy_of',            'static',     'TEXT',     null),
+  (-29402, -70,    'copy_of',            'static',     'TEXT',     null),
   (-29403, -63,    'to_application',     'dml_select', 'DROPDOWN', null),
   (-29404, -62,    'page_num',           'static',     'NUMBER',   null),
   (-29405, -61,    'name',               'static',     'TEXT',     null),
@@ -1354,7 +1353,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-29501, -60,    'applicationId',      'static',     'NUMBER',   null),
   (-29510, -60,    'id',                 'static',     'NUMBER',   null),
   (-29511, -60,    'applicationId',      'static',     'NUMBER',   null),
-  (-29512, -29000, 'page',               'static',     'TEXT',     null),
+  (-29512, -70,    'page',               'static',     'TEXT',     null),
   (-29513, -61,    'confirm',            'static',     'TEXT',     null),
   (-29514, -83,    'Delete',             'static',     'SUBMIT',   'static'),
   (-29515, -81,    'Cancel',             'static',     'SUBMIT',   'static'),
@@ -1365,7 +1364,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-29601, -60,    'pageId',             'static',     'NUMBER',   null),
   (-29610, -60,    'id',                 'static',     'NUMBER',   null),
   (-29611, -60,    'pageId',             'static',     'NUMBER',   null),
-  (-29612, -29000, 'region',             'static',     'TEXT',     null),
+  (-29612, -70,    'region',             'static',     'TEXT',     null),
   (-29613, -61,    'confirm',            'static',     'TEXT',     null),
   (-29614, -83,    'Delete',             'static',     'SUBMIT',   'static'),
   (-29615, -81,    'Cancel',             'static',     'SUBMIT',   'static'),
