@@ -68,6 +68,12 @@ label.label_mandatory::after {
   background: var(--summit-background);
 }
 
+.field > output {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Buttons share a row; a destructive one keeps its distance. The :has() rules
  * cover button templates without the field-button class. */
 .region > form > .field-button {

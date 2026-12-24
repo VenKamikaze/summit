@@ -30,6 +30,14 @@
 
 START TRANSACTION;
 
+-- Buttons to the pages of summitdev-20261224-ide-p9-lifecycle.sql, see the end of this file
+delete from field_conditional where id in (-23150);
+delete from conditional where id in (-23150);
+delete from field_source where id in (-23150);
+delete from region_field where id in (-23150);
+delete from field where id in (-23150);
+delete from source where id in (-23150, -23151);
+
 -- Textarea field template for the multi-line SQL source. Owned by
 -- setup-backend.sql on fresh databases; created here if missing so this file
 -- can be applied to existing databases. Insert-if-missing rather than
@@ -364,5 +372,31 @@ insert into field_conditional (id, field_id, conditional_id) values
   (-23101, -23110, -23103),  -- Update : shown when the region exists
   (-23102, -23111, -23103),  -- Fields : shown when the region exists
   (-23103, -23112, -23106);  -- Delete : shown when the region exists and has no fields
+
+---------------------------------------------------------------------------
+-- Delete with contents: the pages are in summitdev-20261224-ide-p9-lifecycle.sql
+---------------------------------------------------------------------------
+
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
+  (-23150, -81, 'Delete with contents', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num) values
+  (-23150, -23100, -23150, 20);
+
+insert into source (id, "source") values
+  (-23150, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29600?id='' + document.getElementById(''-23100'').value + ''&pageId='' + document.getElementById(''-23101'').value;');
+
+insert into field_source (id, field_id, source_id, flag_default_value) values
+  (-23150, -23150, -23150, 'Y');
+
+-- Takes the place of Delete when there are fields. Regions of the IDE cannot be deleted.
+insert into source (id, "source")
+values (-23151, 'select 1 from region r where r.id = :id and exists (select 1 from region_field rf where rf.region_id = r.id) and not exists (select 1 from page_region pr join application_page ap on ap.page_id = pr.page_id where pr.region_id = r.id and ap.application_id in (-20000, -1))');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-23150, -23151, 'dml_selcel', 'EXISTS');
+
+insert into field_conditional (id, field_id, conditional_id)
+values (-23150, -23150, -23150);
 
 COMMIT;

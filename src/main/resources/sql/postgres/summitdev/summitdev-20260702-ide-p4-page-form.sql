@@ -29,6 +29,14 @@
 
 START TRANSACTION;
 
+-- Buttons to the pages of summitdev-20261224-ide-p9-lifecycle.sql, see the end of this file
+delete from field_conditional where id in (-22050, -22051);
+delete from conditional where id in (-22050, -22051);
+delete from field_source where id in (-22050, -22051);
+delete from region_field where id in (-22050, -22051);
+delete from field where id in (-22050, -22051);
+delete from source where id in (-22050, -22051, -22052);
+
 delete from field_conditional where id in (-22000, -22001, -22002, -22003);
 delete from page_processing_conditional where id in (-22000, -22001, -22002, -22003, -22004);
 delete from validation_conditional where id in (-22000);
@@ -274,5 +282,36 @@ insert into field_conditional (id, field_id, conditional_id) values
   (-22001, -22006, -22003),  -- Update  : shown when the page exists
   (-22002, -22007, -22003),  -- Regions : shown when the page exists
   (-22003, -22008, -22006);  -- Delete  : shown when the page exists with no regions/processings/validations
+
+---------------------------------------------------------------------------
+-- Copy and delete with contents: the pages are in summitdev-20261224-ide-p9-lifecycle.sql
+---------------------------------------------------------------------------
+
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
+  (-22050, -81, 'Copy', 'static', 'SUBMIT', 'static'),
+  (-22051, -81, 'Delete with contents', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num) values
+  (-22050, -22000, -22050, 20),
+  (-22051, -22000, -22051, 21);
+
+insert into source (id, "source") values
+  (-22050, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29400?id='' + document.getElementById(''-22000'').value + ''&applicationId='' + document.getElementById(''-22001'').value;'),
+  (-22051, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29500?id='' + document.getElementById(''-22000'').value + ''&applicationId='' + document.getElementById(''-22001'').value;');
+
+insert into field_source (id, field_id, source_id, flag_default_value) values
+  (-22050, -22050, -22050, 'Y'),
+  (-22051, -22051, -22051, 'Y');
+
+-- Delete with contents takes the place of Delete. Pages of the IDE cannot be deleted.
+insert into source (id, "source")
+values (-22052, 'select 1 from page p where p.id = :id and (exists (select 1 from page_region pr where pr.page_id = p.id) or exists (select 1 from page_processing pp where pp.page_id = p.id) or exists (select 1 from validation v where v.page_id = p.id)) and not exists (select 1 from application_page ap where ap.page_id = p.id and ap.application_id in (-20000, -1))');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-22051, -22052, 'dml_selcel', 'EXISTS');
+
+insert into field_conditional (id, field_id, conditional_id) values
+  (-22050, -22050, -22003),
+  (-22051, -22051, -22051);
 
 COMMIT;
