@@ -11,7 +11,6 @@ import org.awiki.kamikaze.summit.service.processor.SQLQuerySourceProcessorServic
 import org.awiki.kamikaze.summit.service.processor.SingularSourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.TabularQuerySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResult;
-import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,9 +50,8 @@ public class ConditionalEvaluatorServiceImpl implements ConditionalEvaluatorServ
     }
     else if(SQLQuerySourceProcessorServiceImpl.BUILT_IN_SQL_DML_SELECT_ROW_TYPE.equals(sourceType)) {
       final TabularQuerySourceProcessorService processor = sourceProcessors.getTabularSourceProcessorService(sourceType);
-      final SourceProcessorResultTable qResult = processor.executeQuery(condition.getSource().getSource(), 
-              bindVarService.createVarcharBindVarsFromParameterMap(condition.getSource().getSource(), parameterMap));
-      if(qResult.getCount() > 0) {
+      if(processor.hasRows(condition.getSource().getSource(), 
+              bindVarService.createVarcharBindVarsFromParameterMap(condition.getSource().getSource(), parameterMap))) {
         sResult = new SourceProcessorResult(0L, SourceProcessorResult.STANDARD_SUCCESS_CODE, SourceProcessorResult.STANDARD_SUCCESS_MESSAGE, CodeConditionalType.CODE_CONDITIONAL_TEXT_TRUE_VALUE);
         }
       else {
@@ -111,9 +109,8 @@ public class ConditionalEvaluatorServiceImpl implements ConditionalEvaluatorServ
     }
     else if(SQLQuerySourceProcessorServiceImpl.BUILT_IN_SQL_DML_SELECT_ROW_TYPE.equals(sourceType)) {
       final TabularQuerySourceProcessorService processor = sourceProcessors.getTabularSourceProcessorService(sourceType);
-      final SourceProcessorResultTable qResult = processor.executeQuery(condition.getSource().getSource(), 
-              bindVarService.convertFieldsToBindVars(condition.getSource().getSource(), processedFields));
-      if(qResult.getCount() > 0) {
+      if(processor.hasRows(condition.getSource().getSource(), 
+              bindVarService.convertFieldsToBindVars(condition.getSource().getSource(), processedFields))) {
         sResult = new SourceProcessorResult(0L, SourceProcessorResult.STANDARD_SUCCESS_CODE, SourceProcessorResult.STANDARD_SUCCESS_MESSAGE, CodeConditionalType.CODE_CONDITIONAL_TEXT_TRUE_VALUE);
         }
       else {

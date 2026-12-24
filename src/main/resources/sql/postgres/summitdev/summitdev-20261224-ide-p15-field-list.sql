@@ -52,8 +52,12 @@ language sql stable as $fn$
    order by t.id desc limit 1
 $fn$;
 
-/* Applies the lines. Everything goes through summit_ide_save_field, as in the field form. */
-create or replace function summit_ide_save_field_lines(p_region_id text, p_lines text) returns text
+drop function if exists summit_ide_save_field_lines(text, text); -- without p_original
+
+/* Applies the lines. Everything goes through summit_ide_save_field, as in the field form.
+ * p_original: the lines as the form showed them first. If they are different by now, somebody else
+ * changed the fields, and saving would undo that. */
+create or replace function summit_ide_save_field_lines(p_region_id text, p_original text, p_lines text) returns text
 language plpgsql as $fn$
 declare
   v_line text;
@@ -65,14 +69,17 @@ declare
   v_id bigint;
   v_ids bigint[] := '{}';
   v_missing text;
-  n bigint := 0;
+  n bigint;
   shown record;
 begin
-  if not exists (select 1 from region where id::text = p_region_id) then
+  perform 1 from region where id::text = p_region_id for update; -- one after the other
+  if not found then
     raise exception 'This region no longer exists.';
   end if;
-  for v_line in select x from regexp_split_to_table(p_lines, '\r?\n') with ordinality t(x, i) where trim(x) <> '' order by i loop
-    n := n + 1;
+  if regexp_replace(coalesce(p_original, ''), '\r\n?', E'\n', 'g') <> coalesce(summit_ide_field_lines(p_region_id), '') then
+    raise exception 'The fields were changed since you opened this list, so nothing is saved. Open the list again in another tab, and repeat your changes there.';
+  end if;
+  for v_line, n in select x, i from regexp_split_to_table(p_lines, '\r?\n') with ordinality t(x, i) where trim(x) <> '' order by i loop
     v_parts := string_to_array(v_line, '|');
     v_name := trim(v_parts[1]);
     -- A label can have a | itself.
@@ -80,6 +87,8 @@ begin
     v_type := case when cardinality(v_parts) > 2 then trim(v_parts[cardinality(v_parts)]) else '' end;
     if v_name = '' then
       raise exception 'Line %: start with the name of the field, then | and its label, then | and its item type.', n;
+    elsif length(v_name) > 200 or length(v_label) > 4000 then
+      raise exception 'Line %: a name can have up to 200 characters, and a label up to 4000.', n;
     end if;
     v_template := null;
     if v_type <> '' then
@@ -118,7 +127,8 @@ begin
         end if;
       elsif v_template <> shown.template_id or v_label <> trim(coalesce(regexp_replace(shown.label, '\s+', ' ', 'g'), '')) then
         perform summit_ide_save_field('Save without checking', v_id::text, p_region_id, shown.name, shown.field_num::text, v_template::text,
-          case when v_template = shown.template_id then shown.field_type_code when v_template in (-62, -74) then 'NUMBER' else 'TEXT' end,
+          case when v_template = shown.template_id then shown.field_type_code when v_template in (-62, -74) then 'NUMBER'
+            when v_template in (-60, -69, -70) and shown.field_type_code = 'NUMBER' then 'NUMBER' else 'TEXT' end, -- queries compare it with numbers
           shown.source_type_code, shown.source, shown.default_source_type_code, shown.default_source, v_label, shown.label_type_code,
           shown.condition_type, shown.condition_source);
       end if;
@@ -182,8 +192,8 @@ insert into page_breadcrumb (id, page_id, parent_page_id, source) values
   (-36000, -36000, -24000, 'select ''As a list'', (select CAST(x.id as VARCHAR) from region x where CAST(x.id as VARCHAR) = :regionId) as "regionId"');
 
 insert into source (id, source) values
-  (-36000, 'select :regionId, summit_ide_field_lines(:regionId)'),
-  (-36001, 'select summit_ide_save_field_lines(:regionId, :fields)'),
+  (-36000, 'select :regionId, summit_ide_field_lines(:regionId), summit_ide_field_lines(:regionId)'),
+  (-36001, 'select summit_ide_save_field_lines(:regionId, :original, :fields)'),
   (-36002, '/run/-20000/-24000?regionId=:regionId'),
   (-36003, 'location.href=''##__CONTEXTPATH__##/run/-20000/-24000?regionId='' + document.getElementById(''-36000'').value;'),
   (-36004, 'Item types: Text (also if you leave it out), TextArea, Number, Decimal Number, Date, Date and Time, Checkbox, Display Only, Email, URL, Password, Hidden, and for buttons Basic Submit or Submit, secondary.
@@ -196,13 +206,15 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-36001, -64, 'fields',   'static', 'TEXT',   null, 'One field per line: name | label | item type. Move a line to move the field, change its label or type, or add lines for new fields. To rename or delete a field, open it.'),
   (-36002, -90, 'types',    'static', 'TEXT',   'static', null),
   (-36003, -80, 'Save',     'static', 'SUBMIT', null, null),
-  (-36004, -81, 'Cancel',   'static', 'SUBMIT', 'static', null);
+  (-36004, -81, 'Cancel',   'static', 'SUBMIT', 'static', null),
+  (-36005, -60, 'original', 'static', 'TEXT',   null, null);
 insert into region_field (id, region_id, field_id, field_num) values
   (-36000, -36000, -36000, 1),
   (-36001, -36000, -36001, 2),
   (-36002, -36000, -36002, 3),
   (-36003, -36000, -36003, 4),
-  (-36004, -36000, -36004, 5);
+  (-36004, -36000, -36004, 5),
+  (-36005, -36000, -36005, 6);
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-36000, -36002, -36004, 'Y'),
   (-36001, -36004, -36003, 'Y');
@@ -221,7 +233,8 @@ insert into page_processing_source (id, page_processing_id, source_id, source_ty
   (-36002, -36002, -36002, 'static');
 insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name) values
   (-36000, -36000, 0, 'regionId'),
-  (-36001, -36000, 1, 'fields');
+  (-36001, -36000, 1, 'fields'),
+  (-36002, -36000, 2, 'original');
 insert into validation (id, page_id, name, validation_num, validation_type_code, field_name, error_message) values
   (-36000, -36000, 'fields not null', 1, 'NOT_NULL', 'fields', 'Fields is required.');
 

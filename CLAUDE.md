@@ -384,7 +384,8 @@ save functions compare with what the form showed (`summit_ide_same`).
 block -36000..-36199): order, labels, types and new fields at once (t_230). Fields that the user can fill in
 filter their report (b_110). `/run/<applicationId>` only redirects: to the first page of the
 navigation that the user can open, or to the login of a protected application. After a submit
-without a branch, values that a `dml_modify` changed are loaded again instead of shown as submitted (t_231).
+without a branch, values that the page loads differently after the processing than before it are loaded again instead of
+shown as submitted (t_231). A blank text field binds as NULL in a report source, elsewhere as `''`.
 
 **2026-12-24**: creating tables (`summitdev-20261224-ide-p11-tables.sql`, block -31000..-31399): list
 (-31200), one table and adding a column (-31300), create from a description (-31000) or from spreadsheet

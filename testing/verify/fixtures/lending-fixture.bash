@@ -2,7 +2,7 @@
 # Test application -17500 for t_231 (HTTP) and testing/browser/b_110. Source after verify-lib.bash.
 #   form -17501    loads a loan by :id; Return changes it in the database, and there is no branch.
 #                  Return is shown on a condition, and validated by one, with a query of many rows
-#   report -17502  the loans, filtered by a drop-down (:status) and a text field (:person)
+#   report -17502  the loans, filtered by a drop-down (:status), a text field (:person) and a date (:since)
 
 _lending_fixture_sql() {
   psql -h "${SUMMIT_DB_HOST}" -p "${SUMMIT_DB_PORT}" -U "${SUMMIT_DB_USER}" -d "${SUMMIT_DB_NAME}" -q -1 -v ON_ERROR_STOP=1
@@ -21,8 +21,8 @@ lending_fixture_remove() {
 lending_fixture_load() {
   lending_fixture_remove
   _lending_fixture_sql <<'SQL'
-create table zz_lending (id int primary key, person text, status text, remark text);
-insert into zz_lending values (1, 'Ann', 'lent', 'old'), (2, 'Bo', 'lent', null), (3, 'Ann', 'returned', null);
+create table zz_lending (id int primary key, person text, status text, remark text, lent_on date);
+insert into zz_lending values (1, 'Ann', 'lent', 'old', '2026-01-10'), (2, 'Bo', 'lent', null, '2026-02-10'), (3, 'Ann', 'returned', null, '2026-03-10');
 
 insert into application (id, application_num, name) values (-17500, -17500, 'ZZ Lending');
 insert into page (id, template_id, name) values (-17501, -100, 'ZZ Loan'), (-17502, -100, 'ZZ Loans');
@@ -36,7 +36,7 @@ insert into source (id, source) values
   (-17502, 'update zz_lending set status = ''returned'' where CAST(id as VARCHAR) = :id'),
   (-17503, 'select id, person from zz_lending'),
   (-17504, 'select 1 from zz_lending where status = ''lost'' or CAST(id as VARCHAR) <> :id and :id = ''99'''),
-  (-17505, 'select id, person as "Person", status as "Status" from zz_lending where (:status is null or status = :status) and (:person is null or person = :person) order by id'),
+  (-17505, 'select id, person as "Person", status as "Status" from zz_lending where (:status is null or status = :status) and (:person is null or person = :person) and (:since is null or lent_on >= CAST(:since as DATE)) order by id'),
   (-17506, 'select '''', ''- All -'' union all select distinct status, status from zz_lending order by 1');
 insert into region_source (id, region_id, source_id) values (-17502, -17502, -17505);
 insert into field (id, template_id, name, source_type_code, field_type_code) values
@@ -46,11 +46,12 @@ insert into field (id, template_id, name, source_type_code, field_type_code) val
   (-17504, -61, 'remark',  'static',     'TEXT'),
   (-17505, -80, 'Return',  'static',     'SUBMIT'),
   (-17506, -63, 'status',  'dml_select', 'DROPDOWN'),
-  (-17507, -61, 'person',  'static',     'TEXT');
+  (-17507, -61, 'person',  'static',     'TEXT'),
+  (-17508, -65, 'since',   'static',     'TEXT');
 insert into field_source (id, field_id, source_id, flag_default_value) values (-17506, -17506, -17506, 'N');
 insert into region_field (id, region_id, field_id, field_num) values
   (-17501, -17501, -17501, 1), (-17502, -17501, -17502, 2), (-17503, -17501, -17503, 3), (-17504, -17501, -17504, 4), (-17505, -17501, -17505, 5),
-  (-17506, -17502, -17506, 1), (-17507, -17502, -17507, 2);
+  (-17506, -17502, -17506, 1), (-17507, -17502, -17507, 2), (-17508, -17502, -17508, 3);
 insert into conditional (id, source_id, source_type_code, conditional_type_code) values (-17501, -17503, 'dml_selcel', 'EXISTS');
 insert into field_conditional (id, field_id, conditional_id) values (-17501, -17505, -17501);
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values

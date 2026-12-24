@@ -2,6 +2,7 @@ package org.awiki.kamikaze.summit.service;
 
 import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_REPORT;
 
+import java.sql.Savepoint;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -42,7 +43,6 @@ import org.awiki.kamikaze.summit.service.formatter.InputValue;
 import org.awiki.kamikaze.summit.service.formatter.ProxyFormatterService;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.ReportSourceProcessorService;
-import org.awiki.kamikaze.summit.service.processor.SingularSourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
 import org.awiki.kamikaze.summit.service.report.SQLReportQueryBuilderService;
 import org.awiki.kamikaze.summit.util.component.CycleAvoidingMappingContext;
@@ -52,6 +52,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
@@ -84,6 +86,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private TransactionTemplate metadataTransaction;
   private NavigationService navigationService;
   private NewPasswordFields newPasswordFields;
+  private JdbcTemplate jdbc;
   private SQLReportQueryBuilderService reportSQLQueryBuilder;
 
   
@@ -140,6 +143,11 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   @Autowired
   public void setNewPasswordFields(NewPasswordFields newPasswordFields) {
     this.newPasswordFields = newPasswordFields;
+  }
+
+  @Autowired
+  public void setJdbc(JdbcTemplate jdbc) {
+    this.jdbc = jdbc;
   }
 
   @Autowired
@@ -425,7 +433,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         
         // All fields turned into bind variables, with variable name coming from the field name.
         // The browser gets the rows, a page at a time. Here, a query without rows shows mistakes in the source.
-        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), bindVarService.convertFieldsToBindVars(source, regionItems));
+        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), bindVarService.createBindVarsFromFields(source, fieldService.fieldsToMap(regionItems)));
         
         // m2s: this is creating a double-up of SPRT templates and resulting in two requests per render
         // resultTable.setTemplateDto(regionDto.getTemplateDto());
@@ -553,14 +561,10 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       }
 
       final MultiValueMap<String, String> pageState = new LinkedMultiValueMap<>(submittedFormParams);
-      final Set<String> selectedNames = new HashSet<>(); // by a processing: these win over what the page loads
-      final AtomicBoolean changedData = new AtomicBoolean();
-      final PageSubmitResult result = transaction.execute(status -> runPostProcessings(pageDto, pageState, selectedNames, changedData));
+      final PageSubmitResult result = transaction.execute(status -> runPostProcessings(pageDto, pageState));
+      submittedFormParams.clear();
       submittedFormParams.putAll(pageState);
       if(result.getBranchTarget() == null) {
-        if(changedData.get()) {
-          removeOutdatedValues(pageDto, submittedFormParams, selectedNames);
-        }
         removePasswords(pageDto, submittedFormParams); // the redirect has the parameters in its URL
       }
       return result;
@@ -607,31 +611,47 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   }
 
   /**
+   * What the page loads, by field name. It is empty if loading fails, which the page shows by itself. A savepoint keeps
+   * the transaction usable in that case.
+   */
+  private Map<String, String> loadValues(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
+    return jdbc.execute((ConnectionCallback<Map<String, String>>) connection -> { // the one of the transaction
+      final Map<String, String> values = new HashMap<>();
+      final Savepoint savepoint = connection.setSavepoint();
+      try {
+        processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(), withNullForMissing(parameterMap), process -> { })
+            .forEach((name, loaded) -> values.put(name, loaded.getFieldValue() == null ? null : loaded.getFieldValue().getResultValue()));
+        connection.releaseSavepoint(savepoint);
+      }
+      catch(PageItemException e) {
+        connection.rollback(savepoint);
+        log.info("Page " + pageDto.getId() + " cannot load its values at a submit", e);
+      }
+      return values;
+    });
+  }
+
+  /**
    * Without a branch, the page is shown again with the submitted values, and these win over the ones
    * that it loads. A value that a processing just changed in the database must not be hidden by the
    * old one, which the next submit would write back. So this removes the values that the page loads
-   * differently, except for the parameters it needs to load them.
+   * differently than before the processing, except for the parameters it needs to load them. Other
+   * input stays, saved or not.
    */
-  private void removeOutdatedValues(final PageDto pageDto, final MultiValueMap<String, String> parameterMap, final Set<String> selectedNames) {
-    final Collection<PageProcessingDto> loading = pageDto.getPageRenderPreRegionPageProcessings();
+  private void removeOutdatedValues(final PageDto pageDto, final MultiValueMap<String, String> pageState,
+          final Map<String, String> loadedBefore, final Set<String> selectedNames) {
     final Set<String> needed = new HashSet<>(selectedNames);
-    loading.forEach(process -> {
+    pageDto.getPageRenderPreRegionPageProcessings().forEach(process -> {
       process.getPageProcessingSource().forEach(source -> needed.addAll(BindVarServiceImpl.findBindVarNames(source.getSource())));
       if(process.getConditional() != null && process.getConditional().getSource() != null) {
         needed.addAll(BindVarServiceImpl.findBindVarNames(process.getConditional().getSource().getSource()));
       }
     });
-    try {
-      processPageProcessingSource(loading, withNullForMissing(parameterMap), process -> { }).forEach((name, loaded) -> {
-        final String value = loaded.getFieldValue() == null ? null : loaded.getFieldValue().getResultValue();
-        if(! needed.contains(name) && ! StringUtils.defaultString(value).equals(StringUtils.defaultString(parameterMap.getFirst(name)))) {
-          parameterMap.remove(name);
-        }
-      });
-    }
-    catch(PageItemException e) {
-      log.info("Page " + pageDto.getId() + " cannot load its values after the submit; it shows the error", e);
-    }
+    loadValues(pageDto, pageState).forEach((name, value) -> {
+      if(! needed.contains(name) && ! StringUtils.defaultString(value).equals(StringUtils.defaultString(loadedBefore.get(name)))) {
+        pageState.remove(name);
+      }
+    });
   }
 
   private void removePasswords(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
@@ -650,18 +670,17 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     return messages;
   }
 
-  private PageSubmitResult runPostProcessings(final PageDto pageDto, final MultiValueMap<String, String> pageState,
-          final Set<String> selectedNames, final AtomicBoolean changedData) {
+  private PageSubmitResult runPostProcessings(final PageDto pageDto, final MultiValueMap<String, String> pageState) {
     final PageSubmitResult result = new PageSubmitResult();
+    final AtomicBoolean processed = new AtomicBoolean();
+    final Map<String, String> loadedBefore = pageDto.getPagePostProcessings().isEmpty() ? Map.of() : loadValues(pageDto, pageState);
 
     long start = System.nanoTime();
     final Map<String, PageProcessingSourceSelectDto> processedValues = processPageProcessingSource(pageDto.getPagePostProcessings(), pageState, process -> {
       if(StringUtils.isNotBlank(process.getSuccessMessage())) {
         result.getSuccessMessages().add(process.getSuccessMessage());
       }
-      if(process.getPageProcessingSource().stream().anyMatch(source -> SingularSourceProcessorService.BUILT_IN_SQL_DML_MODIFY_TYPE.equals(source.getCodeSourceType()))) {
-        changedData.set(true);
-      }
+      processed.set(true);
     });
     long end = System.nanoTime();
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageProcessingSource took: " + (end - start) / 1000000 + "ms");
@@ -670,6 +689,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     // PAGE_PROCESSING_SOURCE_SELECT rows replace the submitted parameter of the
     // same name, so branches (and the no-branch redirect) see them - e.g. the
     // generated id of a Save INSERT, letting the branch land on the new row.
+    final Set<String> selectedNames = new HashSet<>();
     for(final PageProcessingSourceSelectDto selected : processedValues.values()) {
       if(selected.getFieldValue() != null && selected.getFieldValue().getResultValue() != null) {
         pageState.set(selected.getFieldName(), selected.getFieldValue().getResultValue());
@@ -682,6 +702,9 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     end = System.nanoTime();
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageBranch took: " + (end - start) / 1000000 + "ms");
 
+    if(result.getBranchTarget() == null && processed.get()) {
+      removeOutdatedValues(pageDto, pageState, loadedBefore, selectedNames);
+    }
     return result;
   }
 

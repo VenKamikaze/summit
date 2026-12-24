@@ -462,9 +462,9 @@ BRANCH1 processings evaluate after all POST1, in processing_num order; the
 first whose conditional passes wins. A `'static'` source is a URL template
 whose `:name` variables substitute (URL-encoded) from the post-write-back form;
 a `'dml_selcel'` source is a query returning the URL. No branch → redirect back
-to the same page with the form values as query params. After a `dml_modify` processing, values that
-the page itself loads (RENDER_PG1) and that are different now are left out, so the page shows what
-the button changed.
+to the same page with the form values as query params. Values that the page itself
+loads (RENDER_PG1), and loads differently after the processing than before it, are left out: the page
+shows what the button changed, and all other input stays.
 
 ```sql
 insert into source (id, "source") values

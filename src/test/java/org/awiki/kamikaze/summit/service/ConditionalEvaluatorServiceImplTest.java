@@ -33,6 +33,7 @@ class ConditionalEvaluatorServiceImplTest {
         assertCondition(true, "EXISTS", "select 1");
         assertCondition(true, "EXISTS", "select n, 'x' from generate_series(1, 3) n");
         assertCondition(true, "EXISTS", "select null");
+        assertCondition(true, "EXISTS", "select 1 / (3 - n) from (values (1), (2), (3)) v(n)"); // fails if all rows are read
         assertCondition(true, "NOTEXISTS", "select 1 where false");
         assertCondition(false, "NOTEXISTS", "select n, 'x' from generate_series(1, 3) n");
         assertCondition(true, "TEXT_TRUE", "select 'true'");

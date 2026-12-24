@@ -21,8 +21,8 @@ APP="$(sql "select id from application where name = '${MARK}'")"
 PAGE="$(sql "select summit_ide_save_page('0', '${APP}', 'ZZ Page', '1', '-100')")"
 REGION="$(sql "select summit_ide_save_region('Save', '0', '${PAGE}', 'ZZ Form', '', '-103', 'body1', 'Form', 'static', '')")"
 
-save() { http_get "${LINES}?regionId=${REGION}"; http_post_form "${LINES}" "__SUMMIT_FORM_ID__=form--36000" "regionId=${REGION}" "fields=$1" "Save=Save"; }
-rejected() { http_get "${LINES}?regionId=${REGION}"; http_post_form_body "${LINES}" "__SUMMIT_FORM_ID__=form--36000" "regionId=${REGION}" "fields=$2" "Save=Save"; assert_contains "$1" "$3"; }
+save() { http_get "${LINES}?regionId=${REGION}"; http_post_form "${LINES}" "__SUMMIT_FORM_ID__=form--36000" "regionId=${REGION}" "original=$(lines)" "fields=$1" "Save=Save"; }
+rejected() { http_get "${LINES}?regionId=${REGION}"; http_post_form_body "${LINES}" "__SUMMIT_FORM_ID__=form--36000" "regionId=${REGION}" "original=$(lines)" "fields=$2" "Save=Save"; assert_contains "$1" "$3"; }
 lines() { sql "select summit_ide_field_lines('${REGION}')"; }
 
 echo "Several fields at once"
@@ -61,7 +61,35 @@ rejected "a name that no query can use" "${NEW}"$'\ntwo words' 'Line 7: Use only
 rejected "a line twice" "${NEW}"$'\nname' 'Line 7: there are more lines for &quot;name&quot; than fields.'
 rejected "a drop-down without options" "${NEW}"$'\ny | Y | drop-down' 'Line 7: a drop-down or a radio group needs a query'
 rejected "nothing at all" "" 'Fields is required.'
+rejected "counting blank lines" $'\n\n'"${NEW}"$'\n\ntwo words' 'Line 10: Use only letters'
+rejected "a long name" "${NEW}"$'\n'"$(printf 'x%.0s' {1..201})" 'Line 7: a name can have up to 200 characters'
+rejected "a long label" "${NEW}"$'\nx | '"$(printf 'x%.0s' {1..4001})" 'Line 7: a name can have up to 200 characters'
 assert_eq "all as before" "${NEW}" "$(lines)"
+
+echo "Changes of somebody else"
+http_get "${LINES}?regionId=${REGION}"
+NOTE="$(sql "select rf.field_id from region_field rf join field f on f.id = rf.field_id where rf.region_id = ${REGION} and f.name = 'note'")"
+sql "update label set text = 'Changed by Bo' where id = (select label_id from field_label where field_id = ${NOTE})" > /dev/null
+http_post_form_body "${LINES}" "__SUMMIT_FORM_ID__=form--36000" "regionId=${REGION}" "original=${NEW//$'\n'/$'\r\n'}" "fields=${NEW/Pieces/Mine}" "Save=Save"
+assert_contains "are not undone" 'The fields were changed since you opened this list'
+assert_contains "and the own lines stay on the page" 'quantity | Mine | Decimal Number'
+assert_eq "nothing is saved" "${NEW/A & <b>/Changed by Bo}" "$(lines)"
+sql "select summit_ide_delete_field('${NOTE}')" > /dev/null
+http_post_form_body "${LINES}" "__SUMMIT_FORM_ID__=form--36000" "regionId=${REGION}" "original=${NEW}" "fields=${NEW}" "Save=Save"
+assert_contains "nor does a deleted field come back" 'The fields were changed since you opened this list'
+assert_sql "as it is gone" "0" "select count(*) from region_field rf join field f on f.id = rf.field_id where rf.region_id = ${REGION} and f.name = 'note'"
+LEFT="$(lines)"
+save "${LEFT//$'\n'/$'\r\n'}"
+assert_eq "with the current lines it is saved" "302 ${LEFT}" "${RESPONSE_CODE} $(lines)"
+
+echo "The data type"
+type_of() { sql "select f.field_type_code from region_field rf join field f on f.id = rf.field_id where rf.region_id = ${REGION} and f.name = '$1'"; }
+for item in 'Display Only, Submitted' Hidden 'Display Only'; do
+  save "$(lines | sed "s/^quantity .*/quantity | Pieces | ${item}/")"
+  assert_eq "a number stays one as ${item}" "NUMBER quantity | Pieces | ${item}" "$(type_of quantity) $(lines | grep '^quantity')"
+done
+save "$(lines | sed 's/^quantity .*/quantity | Pieces | Text/')"
+assert_eq "but not as Text" "TEXT" "$(type_of quantity)"
 
 echo "Running what is edited"
 RUN="window.open('../${APP}/${PAGE}"
