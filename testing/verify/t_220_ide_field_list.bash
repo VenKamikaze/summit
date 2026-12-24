@@ -1,0 +1,78 @@
+#!/bin/bash
+# Verifies the list of fields (-24000), the page that has all fields of a region as lines of text
+# (-36000, summitdev/summitdev-20261224-ide-p15-field-list.sql), and the buttons that run what is edited.
+
+source "$(dirname "$0")/verify-lib.bash"
+require_app
+
+FIELDS="/run/-20000/-24000"
+LINES="/run/-20000/-36000"
+MARK="ZZ Field Lines"
+cleanup() {
+  local application region
+  application="$(sql "select id from application where name = '${MARK}'")"
+  [ -n "${application}" ] && sql "select summit_ide_delete_application('${application}', '${MARK}')" > /dev/null
+}
+trap 'cleanup; rm -f "${_COOKIE_JAR}"' EXIT
+cleanup
+
+sql "insert into application (id, application_num, name) values (nextval('application_seq'), 98220, '${MARK}')" > /dev/null
+APP="$(sql "select id from application where name = '${MARK}'")"
+PAGE="$(sql "select summit_ide_save_page('0', '${APP}', 'ZZ Page', '1', '-100')")"
+REGION="$(sql "select summit_ide_save_region('Save', '0', '${PAGE}', 'ZZ Form', '', '-103', 'body1', 'Form', 'static', '')")"
+
+save() { http_get "${LINES}?regionId=${REGION}"; http_post_form "${LINES}" "__SUMMIT_FORM_ID__=form--36000" "regionId=${REGION}" "fields=$1" "Save=Save"; }
+rejected() { http_get "${LINES}?regionId=${REGION}"; http_post_form_body "${LINES}" "__SUMMIT_FORM_ID__=form--36000" "regionId=${REGION}" "fields=$2" "Save=Save"; assert_contains "$1" "$3"; }
+lines() { sql "select summit_ide_field_lines('${REGION}')"; }
+
+echo "Several fields at once"
+save $'id | | Hidden\r\n\r\nname | Name\r\nquantity | How many | number\r\nbought_on | Bought | Date | date\r\nSave | | button'
+assert_eq "back to the list of fields" "302 ${SUMMIT_URL}${FIELDS}?regionId=${REGION}" "${RESPONSE_CODE} ${REDIRECT_URL}"
+http_get "${FIELDS}?regionId=${REGION}"
+assert_contains "with a message" 'Fields saved.'
+ALL=$'id |  | Hidden\nname | Name | Text\nquantity | How many | Number\nbought_on | Bought | Date | Date\nSave |  | Basic Submit'
+assert_eq "all are there" "${ALL}" "$(lines)"
+assert_sql "with the right data types" "TEXT,TEXT,NUMBER,TEXT,SUBMIT" \
+  "select string_agg(f.field_type_code, ',' order by rf.field_num) from region_field rf join field f on f.id = rf.field_id where rf.region_id = ${REGION}"
+http_get "${LINES}?regionId=${REGION}"
+assert_contains "the page shows the lines" 'quantity | How many | Number'
+IDS="$(sql "select string_agg(field_id::text, ',' order by field_num) from region_field where region_id = ${REGION}")"
+
+echo "The list of fields"
+http_get "/api/filter/json/-24000?regionId=${REGION}"
+assert_json "headings" '.header.cells[1:] | map(.value) | join("|")' "Field Name|Label|Item Type|Shown|Order"
+assert_json "what matters of each field" '[.body[0,2,4].cells[1:] | map(.value) | join("|")] | join("; ")' "id||Hidden|Never|1; quantity|How many|Number|Always|3; Save||Basic Submit|Always|5"
+http_get "${FIELDS}?regionId=${REGION}"
+assert_contains "leads to the lines" 'name="Edit as list"'
+
+echo "Moving and changing"
+save "${ALL}"
+assert_eq "saving without a change" "${IDS} ${ALL}" "$(sql "select string_agg(field_id::text, ',' order by field_num) from region_field where region_id = ${REGION}") $(lines)"
+NEW=$'id |  | Hidden\nquantity | Pieces | Decimal Number\nname | Name | Text\nnote | A & <b> | TextArea\nbought_on | Bought | Date | Date\nSave |  | Basic Submit'
+save "${NEW}"
+assert_eq "order, label, type and a line in between" "${NEW}" "$(lines)"
+assert_sql "they are the same fields as before" "t" "select '${IDS//,/|}' ~ (select string_agg(field_id::text, '|') from region_field where region_id = ${REGION} and field_num = 2)"
+assert_sql "numbered from 1" "1,2,3,4,5,6" "select string_agg(field_num::text, ',' order by field_num) from region_field where region_id = ${REGION}"
+
+echo "Refused, with nothing saved"
+rejected "a field without a line" $'id\nname' 'There is no line for: quantity, note, bought_on, Save.'
+rejected "an unknown type" "${NEW}"$'\nx | X | Gizmo' 'Line 7: &quot;Gizmo&quot; is not an item type.'
+rejected "a name that no query can use" "${NEW}"$'\ntwo words' 'Line 7: Use only letters, digits and underscores'
+rejected "a line twice" "${NEW}"$'\nname' 'Line 7: there are more lines for &quot;name&quot; than fields.'
+rejected "a drop-down without options" "${NEW}"$'\ny | Y | drop-down' 'Line 7: a drop-down or a radio group needs a query'
+rejected "nothing at all" "" 'Fields is required.'
+assert_eq "all as before" "${NEW}" "$(lines)"
+
+echo "Running what is edited"
+RUN="window.open('../${APP}/${PAGE}"
+FIELD="$(sql "select min(field_id) from region_field where region_id = ${REGION}")"
+for path in "-20102?id=${PAGE}" "-23100?id=${REGION}" "-24000?regionId=${REGION}" "-24100?id=${FIELD}"; do
+  http_get "/run/-20000/${path}"
+  assert_contains "Run page on ${path%%\?*}" "${RUN}"
+done
+http_get "/run/-20000/-21100?id=${APP}"
+assert_contains "Run application" 'name="Run application"'
+http_get "/run/-20000/-21100?id=0"
+assert_not_contains "not for a new one" 'name="Run application"'
+
+verify_summary
