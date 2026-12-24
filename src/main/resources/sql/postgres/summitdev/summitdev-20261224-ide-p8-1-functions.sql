@@ -2,7 +2,8 @@
  * maintain what a page does (processing, validations, conditions) and by the region and
  * field forms (p5, p6): checking SQL, and storing sources and conditions.
  *
- * Only functions, re-runnable; summit_ide_next_id is in summitdev-20261224-ide-p7-wizard.sql. The pages call them from their metadata with text binds.
+ * Only functions, re-runnable; summit_ide_next_id is in summitdev-20261224-ide-p7-wizard.sql.
+ * The pages call them from their metadata with text binds.
  * An exception raised here rolls back the submit; the user sees its message.
  */
 
@@ -41,13 +42,13 @@ language sql immutable as $fn$
 $fn$;
 
 -- The fields and buttons of a page, by name, as the bind variables of its sources see them.
--- A help text (-90) can show a value, but has no input that is submitted.
+-- A help text (-90) or display only item (-69) can show a value, but has no input that is submitted.
 drop function if exists summit_ide_page_fields(bigint);
 create function summit_ide_page_fields(p_page_id bigint)
 returns table (name text, is_button boolean, is_submit boolean, is_number boolean, is_input boolean)
 language sql stable as $fn$
   select f.name, bool_or(f.template_id between -89 and -80), bool_or(f.template_id between -89 and -80 and f.template_id <> -81),
-         bool_or(f.field_type_code = 'NUMBER'), bool_or(f.template_id not between -89 and -80 and f.template_id <> -90)
+         bool_or(f.field_type_code = 'NUMBER'), bool_or(f.template_id not between -89 and -80 and f.template_id not in (-69, -90))
     from page_region pr
     join region_field rf on rf.region_id = pr.region_id
     join field f on f.id = rf.field_id
@@ -176,11 +177,11 @@ begin
     if v_message ~ 'at or near "(CAST|NULL)"' and v_without.message ~ 'at or near "NULL"' then
       return format('Syntax error at or near ":%s".', v_bind);
     elsif v_bind = any (p_number_binds) then
-      v_advice := format(':%1$s is a number, because its field is a Whole Number field. To compare it with text, write CAST(:%1$s as VARCHAR).', v_bind);
+      v_advice := format(':%1$s is a number, because its field has the data type Number. To compare it with text, write CAST(:%1$s as VARCHAR).', v_bind);
     elsif v_type is not null then
       v_advice := format(':%1$s is text. Write CAST(NULLIF(:%1$s, '''') as %2$s): blank becomes null.', v_bind, upper(v_type));
     elsif v_message like 'Operator does not exist%' and p_field_binds then
-      v_advice := format(':%1$s is text. If it is a number, make %1$s a Whole Number field; otherwise compare CAST(column as VARCHAR) = :%1$s.', v_bind);
+      v_advice := format(':%1$s is text. If it is a number, give the field %1$s the data type Number; otherwise compare CAST(column as VARCHAR) = :%1$s.', v_bind);
     elsif v_message like 'Operator does not exist%' then
       v_advice := format(':%1$s is text, like all values of a page here. Compare a number or date with CAST(column as VARCHAR) = :%1$s, and calculate with CAST(NULLIF(:%1$s, '''') as NUMERIC).', v_bind);
     elsif v_message like 'Function % does not exist.' then
@@ -483,6 +484,8 @@ declare
   shown record;
 begin
   select * into shown from summit_ide_page(p_id, p_application_id);
+  -- Others that pick a page number for the application wait, so that no two get the same one.
+  perform 1 from application where id = coalesce(shown.application_id, p_application_id::bigint) for no key update;
   if shown.id is null then
     v_id := summit_ide_next_id('page');
     insert into page (id, template_id, name) values (v_id, p_template_id::bigint, p_name);
@@ -498,13 +501,12 @@ begin
 end
 $fn$;
 
--- Takes the page out of the application, and deletes it if no other application has it.
+-- Takes the page out of the application, and deletes it if no other application has it, with
+-- what only it uses: summit_ide_run_delete is in summitdev-20261224-ide-p9-lifecycle.sql.
 create or replace function summit_ide_delete_page(p_id text, p_application_id text) returns void
 language plpgsql as $fn$
 begin
-  delete from application_page where id in (select ap.id from application_page ap join summit_ide_page(p_id, p_application_id) s
-                                             on ap.page_id = s.id and ap.application_id = s.application_id);
-  delete from page p where id::text = p_id and not exists (select 1 from application_page where page_id = p.id);
+  perform summit_ide_run_delete('page', id, application_id) from summit_ide_page(p_id, p_application_id);
 end
 $fn$;
 
@@ -607,21 +609,11 @@ $fn$;
 -- Takes the region off the page, and deletes it if no other page has it.
 create or replace function summit_ide_delete_region(p_id text, p_page_id text) returns void
 language plpgsql as $fn$
-declare
-  v_id bigint;
-  v_page bigint;
-  v_sources bigint[];
 begin
-  select id, page_id into v_id, v_page from summit_ide_region(p_id, p_page_id);
-  delete from page_region where region_id = v_id and page_id = v_page;
-  if exists (select 1 from page_region where region_id = v_id) then
-    return;
-  end if;
-  with gone as (delete from region_source where region_id = v_id returning source_id) select array_agg(source_id) into v_sources from gone;
-  delete from region where id = v_id;
-  perform summit_ide_drop_source(s) from unnest(v_sources) s;
+  perform summit_ide_run_delete('region', id, page_id) from summit_ide_region(p_id, p_page_id);
 end
 $fn$;
+
 drop function if exists summit_ide_check_region(text, text, text, text);
 
 drop function if exists summit_ide_field(text);
@@ -681,6 +673,9 @@ declare
   v_check boolean := p_request <> 'Save without checking';
   v_num bigint := summit_ide_whole_number('Field Number', p_num);
   v_template bigint := p_template_id::bigint;
+  v_item text;
+  v_type text := p_type;
+  v_needed_type text; -- the only data type that the item type can have, if there is only one
   v_source text := case when trim(coalesce(p_source, '')) <> '' then p_source end;
   v_source_type text := p_source_type;
   v_default_type text := nullif(p_default_type, 'none');
@@ -693,14 +688,18 @@ declare
   shown record;
 begin
   select * into shown from summit_ide_field(p_id, p_region_id);
-  if (p_type = 'DROPDOWN') <> exists (select 1 from template where id = v_template and class_name like '%.DropDownFieldDto') then
-    raise exception 'A drop-down needs both the drop-down Field Type and the drop-down Field Template.';
-  end if;
-  if (p_type = 'SUBMIT') <> (v_template between -89 and -80) then
-    raise exception 'A button needs both the button Field Type and a button Field Template.';
+  select description, case when class_name like '%.DropDownFieldDto' then 'DROPDOWN' when id between -89 and -80 then 'SUBMIT' end
+    into v_item, v_needed_type from template where id = v_template;
+  if v_type = 'TEXT' then
+    v_type := coalesce(v_needed_type, v_type); -- the form preselects TEXT
+  elsif v_type is distinct from v_needed_type and v_needed_type is not null then
+    raise exception 'Data Type: choose "%" for the Item Type "%".', (select description from code_field_type where code = v_needed_type), v_item;
+  elsif v_needed_type is null and v_type in ('DROPDOWN', 'SUBMIT') then
+    raise exception 'Data Type: the Item Type "%" is not %. Choose "Text Field" or "Number" as Data Type, or another Item Type.',
+      v_item, case v_type when 'SUBMIT' then 'a button' else 'a drop-down or a radio group' end;
   end if;
   -- The only types that render: a drop-down needs a list of rows, everything else one value.
-  if p_type = 'DROPDOWN' then
+  if v_type = 'DROPDOWN' then
     v_source_type := 'dml_select';
     if v_check then
       perform summit_ide_assert_sql('Options or Value Source', v_source, v_source_type);
@@ -708,7 +707,7 @@ begin
   elsif v_source is null then
     v_source_type := 'static';
   elsif v_source_type not in ('static', 'dml_selcel') then
-    raise exception 'Only a drop-down can have a query for several rows. Use a single value query or static text.';
+    raise exception 'Options or Value From: only a drop-down can have a query for several rows. Use a single value query or static text.';
   elsif v_check and v_source_type <> 'static' then
     perform summit_ide_assert_sql('Options or Value Source', v_source, v_source_type);
   end if;
@@ -717,17 +716,14 @@ begin
     v_default_type := null;
   elsif v_default_type is null then
     v_default_type := 'static';
-  elsif v_default_type not in ('static', 'dml_selcel') then
-    raise exception 'A default value is static text or a query for a single value.';
+  elsif v_default_type not in ('static', 'dml_selcel') and v_default_type is distinct from shown.default_source_type_code then
+    raise exception 'Default Value From: a default value is static text or a query for a single value.';
   elsif v_check and v_default_type <> 'static' then
     perform summit_ide_assert_sql('Default Value Source', p_default, v_default_type);
   end if;
-  if p_type = 'DROPDOWN' and v_default_type is not null then
-    raise exception 'A default value is not supported for a drop-down: its first option is selected unless the page sets a value.';
-  end if;
 
   if p_condition_type = 'none' and trim(coalesce(p_condition_sql, '')) <> '' then
-    raise exception 'Choose when to show the field, or clear the condition query.';
+    raise exception 'Show the Field: choose when, or clear the condition query.';
   elsif p_condition_type <> 'none' and trim(coalesce(p_condition_sql, '')) = '' then
     raise exception 'Condition Query is required to show the field depending on a condition.';
   elsif p_condition_type <> 'none' and v_check then
@@ -737,7 +733,7 @@ begin
   end if;
 
   if shown.id is not null and summit_ide_same(shown.name, p_name) and shown.field_num is not distinct from v_num and shown.template_id = v_template
-     and shown.field_type_code = p_type and shown.source_type_code = p_source_type and summit_ide_same(shown.source, p_source)
+     and shown.field_type_code = v_type and shown.source_type_code = p_source_type and summit_ide_same(shown.source, p_source)
      and shown.default_source_type_code = p_default_type and summit_ide_same(shown.default_source, p_default)
      and summit_ide_same(shown.label, p_label) and shown.label_type_code = p_label_type
      and shown.condition_type = p_condition_type and summit_ide_same(shown.condition_source, p_condition_sql) then
@@ -747,13 +743,13 @@ begin
     select coalesce(max(field_num), 0) + 1 into v_num from region_field where region_id::text = p_region_id and field_id is distinct from shown.id;
   end if;
 
-  update field set template_id = v_template, name = trim(p_name), field_type_code = p_type, source_type_code = v_source_type,
+  update field set template_id = v_template, name = trim(p_name), field_type_code = v_type, source_type_code = v_source_type,
          default_source_type_code = v_default_type
    where id = shown.id returning id into v_id;
   if v_id is null then
     v_id := summit_ide_next_id('field');
     insert into field (id, template_id, name, source_type_code, field_type_code, default_source_type_code)
-    values (v_id, v_template, trim(p_name), v_source_type, p_type, v_default_type);
+    values (v_id, v_template, trim(p_name), v_source_type, v_type, v_default_type);
     insert into region_field (id, region_id, field_id, field_num)
     values (summit_ide_next_id('region_field'), p_region_id::bigint, v_id, v_num);
   else
@@ -810,25 +806,8 @@ $fn$;
 drop function if exists summit_ide_delete_field(text);
 create or replace function summit_ide_delete_field(p_id text, p_region_id text default null) returns void
 language plpgsql as $fn$
-declare
-  v_id bigint;
-  v_region bigint;
-  v_sources bigint[];
-  v_conditionals bigint[];
-  v_labels bigint[];
 begin
-  select id, region_id into v_id, v_region from summit_ide_field(p_id, p_region_id);
-  delete from region_field where field_id = v_id and region_id = v_region;
-  if exists (select 1 from region_field where field_id = v_id) then
-    return;
-  end if;
-  with gone as (delete from field_source where field_id = v_id returning source_id) select array_agg(source_id) into v_sources from gone;
-  with gone as (delete from field_conditional where field_id = v_id returning conditional_id) select array_agg(conditional_id) into v_conditionals from gone;
-  with gone as (delete from field_label where field_id = v_id returning label_id) select array_agg(label_id) into v_labels from gone;
-  delete from field where id = v_id;
-  perform summit_ide_drop_label(l) from unnest(v_labels) l;
-  perform summit_ide_drop_source(s) from unnest(v_sources) s;
-  perform summit_ide_drop_conditional(c) from unnest(v_conditionals) c;
+  perform summit_ide_run_delete('field', id, region_id) from summit_ide_field(p_id, p_region_id);
 end
 $fn$;
 

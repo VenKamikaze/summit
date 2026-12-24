@@ -8,6 +8,5 @@
  * Re-runnable.
  */
 
-update template set source = '<div class="field">##__LABEL-LEFT__##<textarea name="##__NAME__##" id="##__ID__##" rows="10" cols="80">
-##__DATA__##</textarea>##__LABEL-RIGHT__##</div>'
+update template set source = replace(source, '>##__DATA__##</textarea>', E'>\n##__DATA__##</textarea>')
 where id = -64;

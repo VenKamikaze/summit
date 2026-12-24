@@ -15,6 +15,13 @@ Summit.Page = Summit.Page || {
     this.contextPath = contextPath;
     this.apiPath = apiPath;
     this.initialiseNavigation($(".summit-nav"));
+    this.focusFirstError();
+  },
+
+  /* After a refused submit, continue with the first field to correct. */
+  focusFirstError : function() {
+    var field = $("[aria-invalid='true']").first();
+    (field.is("[role='radiogroup']") ? field.find("input").first() : field).trigger("focus");
   },
 
   /* Entries with children, and on small screens the navigation as a whole, open and close with a
@@ -90,6 +97,49 @@ Summit.Page = Summit.Page || {
    * The question is the button's field source, or a general one if it has none. */
   confirmSubmit : function(button) {
     return window.confirm(button.getAttribute("data-confirm") || (button.value + ": are you sure? This cannot be undone."));
+  },
+
+  /* Offers the text as a file to save. */
+  downloadText : function(text, fileName) {
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function() { URL.revokeObjectURL(link.href); }, 1000);
+  },
+
+  /* Copies the content of a text field and shows on the button that it did. */
+  copyText : function(field, button) {
+    var label = button.value;
+    var done = function() {
+      button.value = "Copied";
+      setTimeout(function() { button.value = label; }, 2000);
+    };
+    var copySelection = function() {
+      field.select();
+      if (document.execCommand("copy")) {
+        done();
+      }
+    };
+    if (navigator.clipboard) { /* only on https and localhost */
+      navigator.clipboard.writeText(field.value).then(done, copySelection);
+    } else {
+      copySelection();
+    }
+  },
+
+  /* Asks for a file and puts its text in the field. */
+  loadTextFile : function(field) {
+    var picker = document.createElement("input");
+    picker.type = "file";
+    picker.addEventListener("change", function() {
+      if (picker.files.length > 0) {
+        picker.files[0].text().then(function(text) { field.value = text; });
+      }
+    });
+    picker.click();
   },
 
   submit : function(el) {

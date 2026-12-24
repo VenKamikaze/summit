@@ -5,14 +5,19 @@ import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_REPORT;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.awiki.kamikaze.summit.domain.ApplicationPage;
+import org.awiki.kamikaze.summit.dto.render.FieldDto;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.PageProcessingDto;
@@ -30,6 +35,7 @@ import org.awiki.kamikaze.summit.repository.ApplicationPageRepository;
 import org.awiki.kamikaze.summit.security.NewPasswordFields;
 import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.service.formatter.FormatterService;
+import org.awiki.kamikaze.summit.service.formatter.InputValue;
 import org.awiki.kamikaze.summit.service.formatter.ProxyFormatterService;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.ReportSourceProcessorService;
@@ -152,19 +158,61 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   @Override
   public String renderPageToString(long applicationId, long pageId, final MultiValueMap<String, String> parameterMap,
           final List<String> notificationMessages, final boolean isError) {
+    return renderPage(applicationId, pageId, parameterMap, notificationMessages, isError, Collections.emptyMap());
+  }
+
+  @Override
+  public String renderPageAfterFailedSubmit(long applicationId, long pageId, final MultiValueMap<String, String> submittedFormParams,
+          final PageSubmitResult failure) {
+    return renderPage(applicationId, pageId, submittedFormParams, failure.getErrors(), true, failure.getFieldErrors());
+  }
+
+  private String renderPage(final long applicationId, final long pageId, final MultiValueMap<String, String> parameterMap,
+          final List<String> notificationMessages, final boolean isError, final Map<String, List<String>> fieldErrors) {
     ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
     if(appPage == null) {
       throw pageNotFound(applicationId, pageId);
     }
     PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    separateRepeatedFields(pageDto);
+    setFieldErrors(pageDto, parameterMap.getFirst(FieldService.FIELD_SUBMITTED_FORM_NAME), fieldErrors);
     if(! isError) { // otherwise this shows a refused submit again, possibly because of that very value
-      final List<String> invalidNumbers = findInvalidNumbers(pageDto, parameterMap);
+      final Collection<String> invalidNumbers = findInvalidNumbers(pageDto, parameterMap).values();
       if(! invalidNumbers.isEmpty()) {
         throw new BadRequestException(StringUtils.join(invalidNumbers, " "));
       }
     }
     pageDto.setShellVariables(navigationService.getShellVariables(appPage.getApplication(), pageDto, parameterMap));
     return substituteNotification(renderPageItems(pageDto, parameterMap, isError), notificationMessages, isError);
+  }
+
+  /**
+   * A field can be in several regions of the page. The first keeps the element ID that scripts
+   * know, which is the ID of the field; any further one is a copy with an ID of its own.
+   */
+  private static void separateRepeatedFields(final PageDto pageDto) {
+    final Set<Long> fieldIds = new HashSet<>();
+    for(final PageRegionDto pageRegion : pageDto.getPageRegions()) {
+      final RegionDto region = pageRegion.getRegionDto();
+      for(final RegionFieldDto regionField : region.getRegionFields()) {
+        if(! fieldIds.add(regionField.getField().getId())) {
+          regionField.setField(regionField.getField().copyForRegion(region.getId()));
+        }
+      }
+    }
+  }
+
+  /** Marks the fields of the submitted form only: other forms on the page can have fields of the same name. */
+  private void setFieldErrors(final PageDto pageDto, final String submittedFormId, final Map<String, List<String>> fieldErrors) {
+    final RegionDto region = fieldErrors.isEmpty() ? null : getRegionWithFormId(pageDto, submittedFormId);
+    if(region != null) {
+      fieldErrors.forEach((fieldName, errors) -> {
+        final FieldDto field = fieldService.findFieldWithName(region, fieldName);
+        if(field != null) {
+          field.setErrors(errors);
+        }
+      });
+    }
   }
 
   private ResourceNotFoundException pageNotFound(final long applicationId, final long pageId) {
@@ -185,6 +233,9 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     for(final String message : messages) {
       html.append("<div class=\"").append(cssClass).append("\">")
           .append(StringEscapeUtils.escapeHtml4(message)).append("</div>");
+    }
+    if(isError) {
+      html.insert(0, "<div role=\"alert\">").append("</div>");
     }
     return renderedPage.replace(NOTIFICATION_VAR, html.toString());
   }
@@ -467,19 +518,23 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     submittedFormParams.set(REQUEST, submitAction); // set, not add: a submitted REQUEST parameter must never win. Set it even if it's empty, so we don't get null pointers if :REQUEST is used in a source statement.
 
     try {
-      List<String> validationErrors = findInvalidNumbers(pageDto, submittedFormParams);
-      if(validationErrors.isEmpty()) { // the page's own validations may cast these values to numbers
-        validationErrors = validationService.validate(pageDto.getValidations(), submittedFormParams);
+      final PageSubmitResult refused = new PageSubmitResult();
+      findInvalidNumbers(pageDto, submittedFormParams).forEach((fieldName, message) -> refused.addError(message, fieldName));
+      if(! refused.hasErrors()) { // the page's own validations may cast these values to numbers
+        validationService.validate(pageDto.getValidations(), submittedFormParams)
+            .forEach(failed -> refused.addError(failed.getErrorMessage(), failed.getFieldName()));
       }
-      if(! validationErrors.isEmpty()) {
-        final PageSubmitResult result = new PageSubmitResult();
-        result.getErrors().addAll(validationErrors);
-        return result; // no processing, no branch: the controller re-renders the page with the errors.
+      if(refused.hasErrors()) {
+        askForPasswordsAgain(pageDto, submittedFormParams, refused);
+        return refused; // no processing, no branch: the controller re-renders the page with the errors.
       }
 
       final MultiValueMap<String, String> pageState = new LinkedMultiValueMap<>(submittedFormParams);
       final PageSubmitResult result = transaction.execute(status -> runPostProcessings(pageDto, pageState));
       submittedFormParams.putAll(pageState);
+      if(result.getBranchTarget() == null) {
+        removePasswords(pageDto, submittedFormParams); // the redirect has the parameters in its URL
+      }
       return result;
     }
     catch(RuntimeException e) {
@@ -491,15 +546,52 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         log.error("Submit of page " + pageDto.getId() + " failed and was rolled back", e);
       }
       final PageSubmitResult result = new PageSubmitResult();
-      result.getErrors().add(description);
+      result.addError(description, errorDescriber.isRaisedByAuthor(e) ? findFieldAtStartOf(description, pageDto, submittedFormParams) : null);
+      askForPasswordsAgain(pageDto, submittedFormParams, result);
       return result;
     }
   }
 
-  private List<String> findInvalidNumbers(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
-    return pageDto.getPageRegions().stream()
-        .flatMap(pageRegion -> fieldService.findInvalidNumbers(pageRegion.getRegionDto(), parameterMap).stream())
-        .distinct().collect(Collectors.toCollection(ArrayList::new));
+  /** @return the name of the field of the submitted form whose label the message starts with, null if there is none */
+  private String findFieldAtStartOf(final String message, final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams) {
+    final RegionDto region = getRegionWithFormId(pageDto, submittedFormParams.getFirst(FieldService.FIELD_SUBMITTED_FORM_NAME));
+    if(region == null) {
+      return null;
+    }
+    return region.getRegionFields().stream().map(RegionFieldDto::getField)
+        .filter(field -> field.hasLabel() && StringUtils.isNotBlank(field.getLabel().getText()))
+        .filter(field -> message.matches("(?is)" + Pattern.quote(field.getLabel().getText().strip()) + "(?!\\w).*"))
+        .max(Comparator.comparingInt(field -> field.getLabel().getText().strip().length())) // Name, Name of the page
+        .map(FieldDto::getName).orElse(null);
+  }
+
+  /**
+   * The page never shows a password, also not the one of the refused submit. Without a message,
+   * it would get lost: for many forms a blank one means to keep the current password.
+   */
+  private void askForPasswordsAgain(final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams, final PageSubmitResult refused) {
+    final RegionDto region = getRegionWithFormId(pageDto, submittedFormParams.getFirst(FieldService.FIELD_SUBMITTED_FORM_NAME));
+    if(region != null) {
+      region.getRegionFields().stream().map(RegionFieldDto::getField)
+          .filter(field -> InputValue.isPassword(field.getTemplate()) && StringUtils.isNotEmpty(submittedFormParams.getFirst(field.getName())))
+          .forEach(field -> refused.addFieldError("Enter the password again.", field.getName()));
+    }
+  }
+
+  private void removePasswords(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
+    for(final PageRegionDto pageRegion : pageDto.getPageRegions()) {
+      for(final RegionFieldDto regionField : pageRegion.getRegionDto().getRegionFields()) {
+        if(InputValue.isPassword(regionField.getField().getTemplate())) {
+          parameterMap.remove(regionField.getField().getName());
+        }
+      }
+    }
+  }
+
+  private Map<String, String> findInvalidNumbers(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
+    final Map<String, String> messages = new LinkedHashMap<>();
+    pageDto.getPageRegions().forEach(pageRegion -> messages.putAll(fieldService.findInvalidNumbers(pageRegion.getRegionDto(), parameterMap)));
+    return messages;
   }
 
   private PageSubmitResult runPostProcessings(final PageDto pageDto, final MultiValueMap<String, String> pageState) {

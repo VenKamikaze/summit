@@ -18,6 +18,13 @@ public interface PageRenderingService {
   public String renderPageToString(long applicationId, long pageId, final MultiValueMap<String, String> parameterMap,
           final List<String> notificationMessages, final boolean isError);
 
+  /**
+   * Render the page again after a submit that failed: with the submitted values, the
+   * errors in the notification area, and the fields they are about marked.
+   */
+  public String renderPageAfterFailedSubmit(long applicationId, long pageId, final MultiValueMap<String, String> submittedFormParams,
+          final PageSubmitResult failure);
+
   public PageSubmitResult processPageOnSubmit(long applicationId, long pageId, final MultiValueMap<String, String> submittedFormParams);
 
 }

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -137,15 +138,15 @@ public class FieldServiceImpl implements FieldService {
   }
 
   @Override
-  public List<String> findInvalidNumbers(final RegionDto region, final MultiValueMap<String, String> parameterMap)
+  public Map<String, String> findInvalidNumbers(final RegionDto region, final MultiValueMap<String, String> parameterMap)
   {
-    final List<String> messages = new ArrayList<>();
+    final Map<String, String> messages = new LinkedHashMap<>();
     for(final RegionFieldDto regionField : region.getRegionFields()) {
       final FieldDto field = regionField.getField();
       final String value = parameterMap.getFirst(field.getName());
       if(FieldConstants.TYPE_NUMBER.equals(field.getCodeFieldType()) && StringUtils.isNotBlank(value) && ! BindVarMapper.isNumber(value)) {
         final boolean labelled = field.getLabel() != null && StringUtils.isNotBlank(field.getLabel().getText());
-        messages.add((labelled ? field.getLabel().getText() : field.getName()) + " must be a number.");
+        messages.put(field.getName(), (labelled ? field.getLabel().getText() : field.getName()) + " must be a number.");
       }
     }
     return messages;

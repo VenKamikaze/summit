@@ -31,6 +31,14 @@ delete from region_field where id = -32900;
 delete from field where id = -32900;
 delete from source where id = -32900;
 
+-- Buttons to the pages of summitdev-20261224-ide-p9-lifecycle.sql, see the end of this file
+delete from field_conditional where id in (-21150, -21151, -21152);
+delete from conditional where id in (-21150, -21151, -21152, -21154);
+delete from field_source where id in (-21150, -21151, -21152);
+delete from region_field where id in (-21150, -21151, -21152);
+delete from field where id in (-21150, -21151, -21152);
+delete from source where id in (-21150, -21151, -21152, -21153, -21154);
+
 delete from field_conditional where id in (-21100, -21101, -21102, -21103, -21104, -21190, -21191);
 delete from page_processing_conditional where id in (-21100, -21101, -21102, -21103, -21104);
 delete from validation_conditional where id in (-21100);
@@ -41,10 +49,10 @@ delete from page_processing_source where id in (-21100, -21101, -21102, -21103, 
 delete from page_processing where id in (-21100, -21101, -21102, -21103, -21104, -21105);
 delete from field_label where id in (-21100, -21101);
 delete from label where id in (-21100, -21101);
-delete from field_source where id in (-21105, -21107, -21190, -21191);
+delete from field_source where id in (-21105, -21106, -21107, -21190, -21191);
 delete from region_field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107, -21190, -21191);
 delete from field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107, -21190, -21191);
-delete from source where id in (-21100, -21105, -21106, -21107, -21108, -21109, -21110, -21111, -21112, -21113, -21114, -21115, -21116, -21117, -21118, -21190, -21191, -21192);
+delete from source where id in (-21100, -21105, -21106, -21107, -21108, -21109, -21110, -21111, -21112, -21113, -21114, -21115, -21116, -21117, -21118, -21190, -21191, -21192, -21193);
 delete from page_region where id = -21100;
 delete from region where id = -21100;
 delete from application_page where id = -21100;
@@ -99,7 +107,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-21103, -80, 'Save',            'static', 'SUBMIT', null),
   (-21104, -80, 'Update',          'static', 'SUBMIT', null),
   (-21105, -81, 'Pages',           'static', 'SUBMIT', 'static'),
-  (-21106, -83, 'Delete',          'static', 'SUBMIT', null);
+  (-21106, -83, 'Delete',          'static', 'SUBMIT', 'dml_selcel');
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-21100, -21100, -21100, 1),
@@ -279,6 +287,56 @@ insert into field_conditional (id, field_id, conditional_id) values
   (-21102, -21105, -21103),  -- Pages    : shown when the app exists
   (-21103, -21106, -21106);  -- Delete   : shown when the app exists and has no pages
 
+-- What Delete asks: the users go with the application.
+insert into source (id, "source")
+values (-21193, 'select ''Delete this application?'' || case when count(*) > 0 then '' This also deletes its users: '' || count(*) || ''.'' else '''' end from application_user where application_id = :id');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-21106, -21106, -21193, 'Y');
+
+---------------------------------------------------------------------------
+-- Copy, export and delete with contents: the pages are in summitdev-20261224-ide-p9-lifecycle.sql
+---------------------------------------------------------------------------
+
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
+  (-21150, -81, 'Copy', 'static', 'SUBMIT', 'static'),
+  (-21151, -81, 'Export', 'static', 'SUBMIT', 'static'),
+  (-21152, -81, 'Delete with contents', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num) values
+  (-21150, -21100, -21150, 21),
+  (-21151, -21100, -21151, 22),
+  (-21152, -21100, -21152, 23);
+
+insert into source (id, "source") values
+  (-21150, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29000?id='' + document.getElementById(''-21100'').value;'),
+  (-21151, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29100?id='' + document.getElementById(''-21100'').value;'),
+  (-21152, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29300?id='' + document.getElementById(''-21100'').value;');
+
+insert into field_source (id, field_id, source_id, flag_default_value) values
+  (-21150, -21150, -21150, 'Y'),
+  (-21151, -21151, -21151, 'Y'),
+  (-21152, -21152, -21152, 'Y');
+
+-- Delete with contents takes the place of Delete when there are pages. The IDE cannot remove itself.
+insert into source (id, "source")
+values (-21153, 'select 1 from application a where a.id = :id and a.id not in (-20000, -1) and exists (select 1 from application_page ap where ap.application_id = a.id)');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-21152, -21153, 'dml_selcel', 'EXISTS');
+
+-- A copy of the IDE would be outside its access control (summit.ide.access).
+insert into source (id, "source")
+values (-21154, 'select 1 from application a where a.id = :id and not summit_ide_has_ide_page(''application'', a.id)');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-21154, -21154, 'dml_selcel', 'EXISTS');
+
+insert into field_conditional (id, field_id, conditional_id) values
+  (-21150, -21150, -21154),
+  (-21151, -21151, -21103),
+  (-21152, -21152, -21152);
+
 -- Create from Table: shown when the app exists
 insert into field_conditional (id, field_id, conditional_id)
 values (-21104, -21107, -21103);
@@ -304,7 +362,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
 values (-32900, -81, 'Users and access', 'static', 'SUBMIT', 'static');
 
 insert into region_field (id, region_id, field_id, field_num)
-values (-32900, -21100, -32900, 21);
+values (-32900, -21100, -32900, 19);
 
 insert into source (id, "source")
 values (-32900, 'location.href=''##__CONTEXTPATH__##/run/-20000/-32000?applicationId='' + document.getElementById(''-21100'').value;');
@@ -323,8 +381,8 @@ insert into region_field (id, region_id, field_id, field_num)
 values (-21191, -21100, -21191, 30);
 
 insert into source (id, "source") values
-  (-21191, 'select ''To delete this application, first delete its pages ('' || count(*) || '').'' from application_page where CAST(application_id as VARCHAR) = :id'),
-  (-21192, 'select 1 from application a where a.id = :id and exists (select 1 from application_page ap where ap.application_id = a.id)');
+  (-21191, 'select ''To delete this application, first delete its pages ('' || count(*) || ''). Or choose Delete with contents.'' from application_page where CAST(application_id as VARCHAR) = :id'),
+  (-21192, 'select 1 from application a where a.id = :id and a.id not in (-20000, -1) and exists (select 1 from application_page ap where ap.application_id = a.id)');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-21191, -21191, -21191, 'N');

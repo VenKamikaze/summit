@@ -85,7 +85,7 @@ Conventions (`.junie/guidelines.md`): hand-authored metadata IDs live in
 -40000..-20000 (IDE app itself is -20000; its pages use blocks: -21000 list,
 -21100 app form, -20002 pages report, -20102 page-form stub). Default templates:
 page -100, report region -200, form region -103, hidden field -60, text -61,
-number -62, dropdown -63, submit button -80, JS button -81, submit with confirmation -83, new password -32000, label -1000,
+number -62, dropdown -63, textarea -64, date and other items -65..-74, submit button -80, JS button -81, submit with confirmation -83, new password -32000, label -1000,
 report row-link -50.
 
 ## Request flow
@@ -139,6 +139,17 @@ report row-link -50.
 - Rendering maps only the page itself: the mappers do not follow references to the application, or to other
   pages/regions sharing a region, field or source (`PageDto.applicationPages` etc. are empty).
 
+## Copy, export, import, delete (since 2026-12-24)
+
+PL/pgSQL functions in `summitdev-20261224-ide-p9-lifecycle.sql` (IDE pages -29000..-29600,
+usage in the authoring guide §7.1). All work on the model in `summit_ide_metadata_tables()`:
+which table belongs to which, and what its `*_id` columns mean. **Describe every new metadata
+table or reference column there**, or copies and exports miss it (`t_140` checks). A copy is an
+export plus an import, so both have the same coverage. Every delete in the IDE goes through
+`summit_ide_run_delete`: a page, region or field that is used in several places is only taken out of the one
+it was opened from, so links to these forms pass `applicationId`, `pageId` or `regionId`. Tables that are not exported on purpose
+(codes, sessions, `summit_sql_file`) are listed in `t_140`.
+
 ## Processor / formatter dispatch
 
 - SOURCE_TYPE_CODE → processor (`ProxySourceProcessorServiceImpl`, keyed by
@@ -170,7 +181,13 @@ report row-link -50.
 
 - Field values from request parameters or page processing are DATA: the formatter
   HTML-escapes them and does not substitute `##__VAR__##` inside them. Field sources and
-  default sources are authored metadata if static: substituted, not escaped. The result of a query is data.
+  default sources are authored metadata if static: substituted, and escaped only as the value of an
+  input. The result of a query is data.
+- `InputValue` fits a value to its input type: what a date, date-time or number input cannot hold is shown in a
+  text input, because a browser would blank it, change it or refuse to submit it. A list gets an extra option
+  for an unknown value. `ValueComparison`: `t` is the option `true`, and `1.00` is `1`.
+- Only the first value of a parameter counts: a hidden companion of a checkbox or radio group goes after it.
+- A failed validation marks the field named by VALIDATION.FIELD_NAME (`##__FIELD-ERROR__##`, `aria-invalid`).
 - Request parameters never override buttons (-80..-89) or row links (-50).
 - On POST only the body counts; query-string values are dropped. The no-branch
   redirect carries the form data without the CSRF token, form id and button.
@@ -191,6 +208,7 @@ report row-link -50.
   request parameters, else the values RENDER_PG1 selected, ALWAYS VARCHAR; unknown → NULL.
 - `BindVarServiceImpl` finds binds with a tokenizer: `:x` in literals, comments and `::casts` is not a
   bind. `summit_ide_sql_tokens` (p8-1) must agree with it.
+- Empty inputs submit `''`: use `CAST(NULLIF(:x, '') as DATE)`.
 - An empty pageParams value (`id:`) is an empty string; a blank NUMBER field binds as
   SQL NULL. Create links should still pass `id:0`, see above.
 - `:APP_USER` is reserved in every source, whatever its case: the logged-in user's name as VARCHAR, or NULL.
