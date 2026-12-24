@@ -27,6 +27,12 @@ delete from region_field where id = -21060;
 delete from field where id = -21060;
 delete from source where id in (-21060, -21061);
 
+-- Buttons to the pages of summitdev-20261224-ide-p9-lifecycle.sql, see the end of this file
+delete from field_source where id in (-21050);
+delete from region_field where id in (-21050);
+delete from field where id in (-21050);
+delete from source where id in (-21050);
+
 delete from field_source where id in (-21001, -21002, -21003);
 delete from region_field where id in (-21001, -21002, -21003);
 delete from field where id in (-21001, -21002, -21003);
@@ -92,6 +98,22 @@ values (-21002, 'location.href=''##__CONTEXTPATH__##/run/-20000/-21100?pageParam
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-21002, -21002, -21002, 'Y');
+
+---------------------------------------------------------------------------
+-- Import: the pages are in summitdev-20261224-ide-p9-lifecycle.sql
+---------------------------------------------------------------------------
+
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
+  (-21050, -81, 'Import', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num) values
+  (-21050, -21000, -21050, 20);
+
+insert into source (id, "source") values
+  (-21050, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29200'';');
+
+insert into field_source (id, field_id, source_id, flag_default_value) values
+  (-21050, -21050, -21050, 'Y');
 
 -- 'Create Application' (quick start): a new application from just a name, then straight to the
 -- pages-from-a-table wizard (summitdev-20261224-ide-p7-wizard.sql).

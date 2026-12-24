@@ -1,6 +1,6 @@
 /* Summit IDE (application -20000) - Page 8, part 2: page overview.
  *
- * /run/-20000/-28000?id=<pageId>: everything that makes up one page, with links to the
+ * /run/-20000/-28000?id=<pageId>[&applicationId=<id>]: everything that makes up one page, with links to the
  * forms: page settings (p4), regions (p5), processing (p8-3) and validations (p8-4).
  * The pages report links here. Needs summitdev-20261224-ide-p8-1-functions.sql.
  */
@@ -10,7 +10,6 @@ START TRANSACTION;
 -- Opening a page fails if a parameter of its render processing is missing, so these get
 -- a 0: by convention the id of no row, for which a form is empty. The address is relative
 -- to this page, because a queried value has no access to the context path.
--- A page can be in several applications: p_application_id says which one it was reached through.
 drop function if exists summit_ide_page_overview(text);
 create or replace function summit_ide_page_overview(p_id text, p_application_id text)
 returns table (id bigint, application_id bigint, run_url text, info text)
@@ -18,7 +17,9 @@ language sql stable as $fn$
   select p.id, ap.application_id,
          '../' || ap.application_id || '/' || p.id || coalesce('?' || b.parameters, ''),
          concat_ws(' ', 'Page', ap.page_num, 'of ' || coalesce(a.name, 'application ' || a.application_num) || ', id', p.id::text || '.',
-                   'Run page opens it with ' || replace(b.parameters, '&', ', ') || '.')
+                   'Run page opens it with ' || replace(b.parameters, '&', ', ') || '.',
+                   (select 'Also ' || string_agg('page ' || o.page_num || ' of ' || coalesce(oa.name, 'application ' || oa.application_num), ', ' order by o.id) || '.'
+                      from application_page o join application oa on oa.id = o.application_id where o.page_id = p.id and o.id <> ap.id))
     from page p
     join application_page ap on ap.page_id = p.id
     join application a on a.id = ap.application_id
@@ -28,7 +29,7 @@ language sql stable as $fn$
                          join source s on s.id = pps.source_id, unnest(summit_ide_sql_binds(s.source)) bind
                         where pp.page_id = p.id and pp.processing_type_code = 'RENDER_PG1' and pps.source_type_code <> 'static') b on true
    where p.id::text = p_id
-   order by case when ap.application_id::text = p_application_id then 0 else 1 end, ap.id limit 1
+   order by ap.application_id::text is distinct from p_application_id, ap.id limit 1
 $fn$;
 
 create or replace function summit_ide_excerpt(p_text text) returns text
@@ -121,7 +122,15 @@ insert into source (id, source) values
   (-28011, 'select id, num as "Order", name as "Validation", checks as "Checks", button as "When button", message as "Error message" from summit_ide_validation_list(CAST(:id as BIGINT)) order by num'),
   (-28012, '##__CONTEXTPATH__##/run/-20000/-28200?pageParams=id:'),
   (-28013, 'Checks on the input when a button is pressed. If one fails, its message is shown and no processing runs.'),
-  (-28014, 'location.href=''##__CONTEXTPATH__##/run/-20000/-28200?pageParams=id:0,pageId:'' + document.getElementById(''-28014'').value;');
+  (-28014, 'location.href=''##__CONTEXTPATH__##/run/-20000/-28200?pageParams=id:0,pageId:'' + document.getElementById(''-28014'').value;'),
+  -- Copy and delete: the pages are in summitdev-20261224-ide-p9-lifecycle.sql
+  (-28015, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29400?id='' + document.getElementById(''-28000'').value + ''&applicationId='' + document.getElementById(''-28001'').value;'),
+  (-28016, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29500?id='' + document.getElementById(''-28000'').value + ''&applicationId='' + document.getElementById(''-28001'').value;'),
+  (-28017, 'select 1 from page p where p.id = :id and not summit_ide_has_ide_page(''page'', p.id)'),
+  (-28018, 'select 1 from application_page ap where ap.page_id = :id and ap.application_id = :applicationId and not summit_ide_is_protected(ap.application_id)');
+insert into conditional (id, source_id, source_type_code, conditional_type_code) values
+  (-28000, -28017, 'dml_selcel', 'EXISTS'),
+  (-28001, -28018, 'dml_selcel', 'EXISTS');
 insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code) values
   (-28000, -103, 'Page', 'body1', 'Form', 'static'),
   (-28001, -102, 'Regions', 'body1', 'Report', 'dml_report'),
@@ -154,7 +163,12 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-28014, -60, 'id', 'static', 'NUMBER', null),
   (-28015, -50, 'validations-sprt-link', 'static', 'TEXT', 'static'),
   (-28016, -90, 'help_validations', 'static', 'TEXT', 'static'),
-  (-28017, -81, 'Create validation', 'static', 'SUBMIT', 'static');
+  (-28017, -81, 'Create validation', 'static', 'SUBMIT', 'static'),
+  (-28018, -81, 'Copy page', 'static', 'SUBMIT', 'static'),
+  (-28019, -81, 'Delete page', 'static', 'SUBMIT', 'static');
+insert into field_conditional (id, field_id, conditional_id) values
+  (-28000, -28018, -28000),
+  (-28001, -28019, -28001);
 insert into region_field (id, region_id, field_id, field_num) values
   (-28000, -28000, -28000, 1),
   (-28001, -28000, -28001, 2),
@@ -162,6 +176,8 @@ insert into region_field (id, region_id, field_id, field_num) values
   (-28003, -28000, -28003, 4),
   (-28004, -28000, -28004, 5),
   (-28005, -28000, -28005, 6),
+  (-28018, -28000, -28018, 7),
+  (-28019, -28000, -28019, 8),
   (-28006, -28001, -28006, 1),
   (-28007, -28001, -28007, 2),
   (-28008, -28001, -28008, 3),
@@ -185,7 +201,9 @@ insert into field_source (id, field_id, source_id, flag_default_value) values
   (-28007, -28013, -28010, 'Y'),
   (-28008, -28015, -28012, 'Y'),
   (-28009, -28016, -28013, 'Y'),
-  (-28010, -28017, -28014, 'Y');
+  (-28010, -28017, -28014, 'Y'),
+  (-28011, -28018, -28015, 'Y'),
+  (-28012, -28019, -28016, 'Y');
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-28000, -28000, 'RENDER_PG1', 1, null);
 insert into page_processing_source (id, page_processing_id, source_id, source_type_code) values

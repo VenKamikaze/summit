@@ -103,8 +103,7 @@ public class PageRenderController {
      // parameter map, so the fields keep what the user typed, and the errors
      // render in the notification area.
      try {
-       final String page = renderService.renderPageToString(toId(applicationId), toId(pageId),
-               formData, result.getErrors(), true);
+       final String page = renderService.renderPageAfterFailedSubmit(toId(applicationId), toId(pageId), formData, result);
        return ResponseEntity.ok().contentType(HTML_UTF8).body(devToolbar.addTo(page, toId(applicationId), toId(pageId)));
      }
      catch(RuntimeException e) {
@@ -124,7 +123,9 @@ public class PageRenderController {
      formData.remove(PageRenderingServiceImpl.REQUEST);
      formData.remove(FieldService.FIELD_SUBMITTED_FORM_NAME);
      formData.remove(CSRF_PARAMETER);
-     redirectAttributes.addAllAttributes(formData);
+     // The first value counts, as everywhere: a checkbox also submits its unchecked value, and
+     // Spring would join the two into one.
+     redirectAttributes.addAllAttributes(formData.toSingleValueMap());
      return "redirect:/run/" + applicationId + "/" + pageId;
    }
    // Branch targets are context-relative paths with their parameters already substituted

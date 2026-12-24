@@ -93,6 +93,7 @@ BIND VARIABLE RULES (critical — the wrong choice is a runtime 500)
   CAST(NULLIF(:bind, '') as NUMERIC), or a blank input fails.
 - A page parameter that was not passed is NULL in render processing, but an error in
   POST processing ("create" links pass pageParams=id:0 — id 0 never exists -> blank form).
+- An empty input submits '': use CAST(NULLIF(:x, '') as DATE) etc. for optional values.
 - Field sources and dropdown options get binds from the page's parameters and
   loaded values, always VARCHAR, null if unknown.
 - Fields are only visible as binds to sources in the SAME region.

@@ -33,6 +33,7 @@ public class DropDownOptionItemDto extends KeyValuePairItem
   {
     Map<String, String> replacementVars = super.getCustomReplacementVariables();
     replacementVars.put(FormatEnums.REPLACEMENT_SELECTED_VARIABLE.toString(), getSelected());
+    replacementVars.put(FormatEnums.REPLACEMENT_CHECKED_VARIABLE.toString(), SELECTED_TRUE.equals(getSelected()) ? FieldDto.CHECKED : StringUtils.EMPTY);
     return replacementVars;
   }
 }
