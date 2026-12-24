@@ -110,6 +110,12 @@ public class NavigationServiceImpl implements NavigationService
   }
 
   @Override
+  public String getStartUrl(final long applicationId)
+  {
+    return StringUtils.trimToNull(findFirstUrl(getNavigation(applicationId)));
+  }
+
+  @Override
   public Map<String, String> getShellVariables(final Application application, final PageDto page,
           final MultiValueMap<String, String> parameterMap)
   {

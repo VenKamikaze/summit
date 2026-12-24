@@ -6,6 +6,7 @@ import java.util.Set;
 
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.exception.SubmitNotShownException;
+import org.awiki.kamikaze.summit.service.NavigationService;
 import org.awiki.kamikaze.summit.service.PageRenderingService;
 import org.awiki.kamikaze.summit.service.PageRenderingServiceImpl;
 import org.awiki.kamikaze.summit.service.PageSubmitResult;
@@ -19,11 +20,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.view.RedirectView;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -48,6 +51,25 @@ public class PageRenderController {
   @Autowired
   public void setRenderService(PageRenderingService renderService) {
     this.renderService = renderService;
+  }
+
+  private NavigationService navigationService;
+
+  @Autowired
+  public void setNavigationService(NavigationService navigationService) {
+    this.navigationService = navigationService;
+  }
+
+  /** The start page of an application: the first one in its navigation. */
+  @GetMapping({ "/run/{applicationId}", "/run/{applicationId}/" })
+  public RedirectView start(@PathVariable String applicationId) {
+    final String url = navigationService.getStartUrl(toId(applicationId));
+    if(url == null) {
+      throw new ResourceNotFoundException("Application " + applicationId + " has no page to start with: its navigation is empty, and it has no page that can be opened without parameters.");
+    }
+    final RedirectView redirect = new RedirectView(url); // has the context path already
+    redirect.setExpandUriTemplateVariables(false);
+    return redirect;
   }
 
   /**
