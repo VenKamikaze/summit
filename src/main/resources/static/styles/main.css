@@ -1,96 +1,440 @@
-html, body {
-    margin: 0px;
-    padding: 0px;
-    min-height: 100%;
-    height: 100%;
-    font-family: arial, 'Open Sans', sans-serif;
+/* Page shell: header, navigation, breadcrumb, headings, notifications and buttons. */
+@import url("theme.css");
+
+*, *::before, *::after {
+  box-sizing: border-box;
 }
 
-a:visited {
-  color: #1E90FF;
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
-#header-content-wrapper {
-    min-height: 100%;
-    height: auto !important;
-    height: 100%;
-    margin: 0 auto -50px; /* the bottom margin is the negative value of the footer's height */
-    position: relative
+body {
+  margin: 0;
+  background: var(--summit-background);
+  color: var(--summit-text);
+  font: 1rem/1.5 var(--summit-font);
 }
 
-#footer {
-    height: 50px;
+a {
+  color: var(--summit-accent);
 }
 
-#footer-content {
-    border: 1px solid #005293;
-    background-color:#005293;
-    height: 32px; /* height + top/bottom paddding + top/bottom border must add up to footer height */
-    padding: 8px;
-    color: #fff;
+a:hover {
+  color: var(--summit-accent-hover);
 }
 
-.push-footer {
-    height: 50px;
-    clear: both;
+:focus-visible {
+  outline: 3px solid var(--summit-focus);
+  outline-offset: 2px;
 }
 
-#header {
-    height: 50px;
+.skip-link {
+  position: absolute;
+  z-index: 20;
+  left: 1rem;
+  top: -4rem;
+  padding: 0.5rem 1rem;
+  background: var(--summit-sign);
+  color: var(--summit-sign-text);
 }
 
-#header-content {
-    /* background-color: #005293; */
-    background-color: white;
-    height: 6em; /* height + top/bottom paddding + top/bottom border must add up to footer height */
-    padding: 8px;
-    color: #fff;
+.skip-link:focus {
+  top: 0.5rem;
+  color: var(--summit-sign-text);
 }
 
-#content {
-    height: 100%;
+/* ------------------------------------------------ header and navigation -- */
+
+.summit-header {
+  --summit-focus: var(--summit-sign);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  column-gap: 2rem;
+  padding-inline: max(1.25rem, (100% - var(--summit-content-width)) / 2);
+  background: var(--summit-header);
+  color: var(--summit-header-text);
 }
 
-.entryContent {
-  margin: 3em;
-  margin-left: 4em;
-  width: 40em;
+.summit-brand {
+  padding-block: 0.875rem;
+  color: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
-#main {
-    margin-left: 9em;
+.summit-brand:hover {
+  color: inherit;
+  text-decoration: underline;
 }
 
-.page-header {
-  font-weight: bolder;
-  font-size: 16pt;
-  text-align: center;
+.summit-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.page-header img {
-  width: 22em;
-  height: auto;
+.summit-nav li {
+  position: relative;
+  display: flex;
 }
 
-.page-footer {
-  text-align: center;
-  font-size: 9pt;
-  font-weight: bold;
+.summit-nav a,
+.summit-nav-group {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  background: none;
+  color: var(--summit-header-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
 }
 
-/* Notification area (validation errors / process success messages). */
+.summit-nav a:hover,
+.summit-nav-group:hover {
+  background: rgb(255 255 255 / 0.12);
+  color: var(--summit-header-text);
+}
+
+.summit-nav a:focus-visible,
+.summit-nav-group:focus-visible {
+  outline-offset: -4px;
+}
+
+.summit-nav .active > a,
+.summit-nav .active > .summit-nav-group {
+  border-bottom-color: var(--summit-sign);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------ page body -- */
+
+.main-content {
+  max-width: calc(var(--summit-content-width) + 2.5rem);
+  margin-inline: auto;
+  padding: 1.5rem 1.25rem 4rem;
+}
+
+.main-content:focus {
+  outline: none;
+}
+
+.page-title {
+  margin: 0 0 1.25rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.region-title {
+  margin: 0 0 var(--summit-gap);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.page-title:empty,
+.region-title:empty {
+  display: none;
+}
+
+.region {
+  margin-bottom: 2rem;
+  padding: 1.25rem;
+  border: 1px solid var(--summit-line);
+  border-radius: var(--summit-radius);
+  background: var(--summit-surface);
+}
+
+/* The trail to this page. The last sign is where you are. */
+.summit-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.summit-breadcrumb li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.summit-breadcrumb li:not(:last-child)::after {
+  content: "";
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-inline: 0.5rem 0.75rem;
+  border: solid var(--summit-muted);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+
+.summit-breadcrumb a,
+.summit-breadcrumb span {
+  min-width: 0;
+  padding-block: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.summit-breadcrumb span {
+  padding-inline: 0.75rem 1.5rem;
+  background: var(--summit-sign);
+  clip-path: polygon(0 0, calc(100% - 0.875rem) 0, 100% 50%, calc(100% - 0.875rem) 100%, 0 100%);
+  color: var(--summit-sign-text);
+  font-weight: 700;
+}
+
+/* -------------------------------------------------------- notifications -- */
+
+.summit-error,
+.summit-success {
+  margin-bottom: var(--summit-gap);
+  padding: 0.75rem 1rem;
+  border: 1px solid currentcolor;
+  border-radius: var(--summit-radius);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* In place of a region that failed */
+.region > .summit-error {
+  margin-bottom: 0;
+}
+
+.summit-error pre {
+  margin: 0.5rem 0 0;
+  overflow-x: auto;
+  font-family: var(--summit-font-code);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
 .summit-error {
-  color: #7a1f1f;
-  background-color: #fbeaea;
-  border: 1px solid #d9534f;
-  padding: 0.4em 0.8em;
-  margin: 0.4em 0;
+  background: var(--summit-danger-tint);
+  color: var(--summit-danger);
 }
 
 .summit-success {
-  color: #1f5c1f;
-  background-color: #e8f5e8;
-  border: 1px solid #4cae4c;
-  padding: 0.4em 0.8em;
-  margin: 0.4em 0;
+  background: var(--summit-success-tint);
+  color: var(--summit-success);
+}
+
+/* -------------------------------------------------------------- buttons --
+ * Submit buttons are primary and JavaScript buttons secondary, except that a
+ * button named Create... is primary and one named Delete.../Remove... is destructive.
+ * The summit-button-* classes choose explicitly. */
+
+input[type="submit"],
+input[type="button"],
+input[type="reset"],
+.summit-button {
+  display: inline-block;
+  width: auto;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0.4rem 1.1rem;
+  border: 1px solid var(--summit-accent);
+  border-radius: var(--summit-radius);
+  background: var(--summit-surface);
+  color: var(--summit-accent);
+  font: 600 1rem/1.4 var(--summit-font);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+input[type="submit"]:hover,
+input[type="button"]:hover,
+input[type="reset"]:hover,
+.summit-button:hover {
+  background: var(--summit-hover);
+}
+
+input[type="submit"]:not([name^="Delete" i], [name^="Remove" i], .summit-button-secondary, .summit-button-danger),
+input[type="button"][name^="Create" i]:not(.summit-button-secondary, .summit-button-danger),
+.summit-button-primary {
+  background: var(--summit-accent);
+  color: var(--summit-accent-text);
+}
+
+input[type="submit"]:not([name^="Delete" i], [name^="Remove" i], .summit-button-secondary, .summit-button-danger):hover,
+input[type="button"][name^="Create" i]:not(.summit-button-secondary, .summit-button-danger):hover,
+.summit-button-primary:hover {
+  border-color: var(--summit-accent-hover);
+  background: var(--summit-accent-hover);
+}
+
+input:is([type="submit"], [type="button"]):is([name^="Delete" i], [name^="Remove" i]),
+input.summit-button-danger,
+.summit-button-danger {
+  border-color: var(--summit-danger);
+  color: var(--summit-danger);
+}
+
+input:is([type="submit"], [type="button"]):is([name^="Delete" i], [name^="Remove" i]):hover,
+input.summit-button-danger:hover,
+.summit-button-danger:hover {
+  background: var(--summit-danger);
+  color: var(--summit-surface);
+}
+
+input:disabled,
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* ------------------------------------------------- navigation variants -- */
+
+@media (min-width: 48.01rem) {
+  /* Top bar: child entries open below their parent */
+  body:not(.summit-side-nav) .summit-nav li > ul {
+    display: none;
+    position: absolute;
+    z-index: 10;
+    top: 100%;
+    left: 0;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    height: auto;
+    min-width: 14rem;
+    background: var(--summit-header);
+    border: 1px solid rgb(255 255 255 / 0.25);
+  }
+
+  body:not(.summit-side-nav) .summit-nav li li > ul {
+    top: 0;
+    left: 100%;
+  }
+
+  body:not(.summit-side-nav) .summit-nav li:hover > ul,
+  body:not(.summit-side-nav) .summit-nav li:focus-within > ul {
+    display: flex;
+  }
+
+  /* Page template -105: navigation down the left */
+  .summit-side-nav {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  .summit-side-nav .summit-header {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    padding-inline: 0;
+  }
+
+  .summit-side-nav .summit-brand {
+    padding-inline: 1.25rem;
+  }
+
+  .summit-side-nav .summit-nav ul {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    height: auto;
+  }
+
+  .summit-side-nav .main-content {
+    width: 100%;
+    margin-inline: 0;
+  }
+}
+
+.summit-side-nav .summit-nav li,
+.summit-nav li li {
+  flex-direction: column;
+}
+
+.summit-side-nav .summit-nav a,
+.summit-side-nav .summit-nav-group {
+  padding: 0.6rem 1.25rem 0.6rem 1rem;
+  border-bottom: 0;
+  border-left: 4px solid transparent;
+}
+
+.summit-side-nav .summit-nav a[aria-current="page"],
+.summit-side-nav .summit-nav .active:not(:has(.active)) > a {
+  border-left-color: var(--summit-sign);
+}
+
+.summit-side-nav .summit-nav li li > a {
+  padding-left: 2rem;
+}
+
+@media (max-width: 48rem) {
+  .summit-header {
+    display: block;
+    padding-inline: 1rem;
+  }
+
+  .summit-brand {
+    display: block;
+  }
+
+  .summit-brand:not(:last-child) {
+    padding-bottom: 0.25rem;
+  }
+
+  .summit-nav {
+    margin-left: -0.75rem;
+  }
+
+  .summit-nav li > ul {
+    padding-left: 1rem;
+  }
+
+  .summit-nav li:has(> ul) {
+    flex-basis: 100%;
+    flex-direction: column;
+  }
+
+  .summit-nav a,
+  .summit-nav-group {
+    width: auto;
+    padding: 0.6rem 0.75rem;
+  }
+
+  .summit-side-nav .summit-nav {
+    margin-left: -1rem;
+  }
+
+  .summit-side-nav .summit-nav ul {
+    flex-direction: column;
+    padding-left: 0;
+  }
+
+  .summit-side-nav .summit-nav a,
+  .summit-side-nav .summit-nav-group {
+    padding-left: 0.75rem;
+  }
+
+  .main-content {
+    padding: 1rem 1rem 3rem;
+  }
+
+  .page-title {
+    font-size: 1.5rem;
+  }
+
+  .region {
+    padding: 1rem;
+  }
 }
