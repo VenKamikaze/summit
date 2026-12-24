@@ -11,6 +11,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.awiki.kamikaze.summit.dto.render.ConditionalDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.TemplateDto;
+import org.awiki.kamikaze.summit.service.report.ReportColumn;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,6 +47,10 @@ public class SourceProcessorResultTable implements PageItem<String>
   
   private Long totalCount; // probably different to rows.size() when we having paging enabled.
   
+  private List<ReportColumn> columnInfo; // only for reports
+
+  private Long csvMaxRows; // only for reports
+
   @JsonManagedReference("tablerow")
   private List<Row> rows = new ArrayList<Row>();
 
@@ -69,6 +74,28 @@ public class SourceProcessorResultTable implements PageItem<String>
   public void setPages(Long pages)
   {
     this.pages = pages;
+  }
+
+  /** What can be done with each column, in the order of the cells. */
+  public List<ReportColumn> getColumnInfo()
+  {
+    return columnInfo;
+  }
+
+  public void setColumnInfo(List<ReportColumn> columnInfo)
+  {
+    this.columnInfo = columnInfo;
+  }
+
+  /** How many rows a CSV download of this report has at most. */
+  public Long getCsvMaxRows()
+  {
+    return csvMaxRows;
+  }
+
+  public void setCsvMaxRows(Long csvMaxRows)
+  {
+    this.csvMaxRows = csvMaxRows;
   }
 
   public int getCount()
@@ -135,6 +162,7 @@ public class SourceProcessorResultTable implements PageItem<String>
     private String name;
     private int order;
     private int sqlType;
+    private String typeName; // as the database calls it
     
     @JsonIgnore
     private List<Cell> cellsInColumn = new ArrayList<>();
@@ -148,9 +176,15 @@ public class SourceProcessorResultTable implements PageItem<String>
     
     public Column(String name, int order, int sqlType)
     {
+      this(name, order, sqlType, null);
+    }
+
+    public Column(String name, int order, int sqlType, String typeName)
+    {
       this.name = name;
       this.order = order;
       this.sqlType = sqlType;
+      this.typeName = typeName;
     }
     
     public String getName()
@@ -181,6 +215,11 @@ public class SourceProcessorResultTable implements PageItem<String>
     public void setSqlType(int sqlType)
     {
       this.sqlType = sqlType;
+    }
+
+    public String getTypeName()
+    {
+      return typeName;
     }
 
     public List<Cell> getCellsInColumn()

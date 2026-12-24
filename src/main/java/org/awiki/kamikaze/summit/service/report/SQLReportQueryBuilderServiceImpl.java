@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.apache.commons.lang3.StringUtils;
+import org.awiki.kamikaze.summit.exception.BadRequestException;
 import org.awiki.kamikaze.summit.util.DatabaseTypeEnum;
 import org.awiki.kamikaze.summit.util.DatabaseUtils;
 import org.awiki.kamikaze.summit.util.SQLUtils;
@@ -20,6 +21,10 @@ public class SQLReportQueryBuilderServiceImpl implements SQLReportQueryBuilderSe
 {
   /** TODO REFACTOR A LOT OF THIS OUT INTO {@link SQLUtils} */
 
+  private static final String LIKE_ESCAPE = "!";
+  private static final String LIKE_ESCAPE_CLAUSE = " ESCAPE '" + LIKE_ESCAPE + "'";
+  private static final String ROW_POSITION = "report_row";
+
   private DatabaseUtils databaseUtils;
   
   @Autowired
@@ -30,28 +35,45 @@ public class SQLReportQueryBuilderServiceImpl implements SQLReportQueryBuilderSe
   
   private static final Logger logger = LoggerFactory.getLogger(SQLReportQueryBuilderServiceImpl.class);
 
-  public String buildWrapperCountQuery(final String innerQuery, final String filterType, final String columnToFilter, final Collection<String> columnList, final String searchText) {
-    StringBuilder countQuery = new StringBuilder("SELECT COUNT(1) as TOTALCOUNT").append(buildFrom(innerQuery, columnList));
-    if(StringUtils.isNotEmpty(searchText)) {
-      addPredicate(countQuery, filterType, columnToFilter, columnList);
-    }
-    return countQuery.toString(); // if no search is specified, just run the standard query.
+  @Override
+  public String buildWrapperCountQuery(final String innerQuery, final List<ReportColumn> columns, final ReportQuery query) {
+    final StringBuilder countQuery = new StringBuilder("SELECT COUNT(1) as TOTALCOUNT").append(buildFrom(innerQuery, getNames(columns)));
+    addPredicate(countQuery, columns, query);
+    return countQuery.toString();
   }
-  
-  public String buildWrapperQuery(final String innerQuery, final String filterType, final String columnToFilter, final Collection<String> columnList, final String searchText,
-          long page, long rowsPerPage) {
-    if(StringUtils.isEmpty(searchText) && page <= 0) {
-      return innerQuery; // if no search is specified, and we are not using pagination, just run the standard query.
+
+  @Override
+  public String buildWrapperQuery(final String innerQuery, final List<ReportColumn> columns, final ReportQuery query) {
+    if(! query.isSearch() && ! query.isSorted() && query.page() <= 0) {
+      return innerQuery;
     }
+    final List<String> names = getNames(columns);
     // Always a subquery: the report may have its own LIMIT.
-    StringBuilder fullQuery = new StringBuilder("SELECT ").append(buildSelectList(columnList)).append(buildFrom(innerQuery, columnList));
-    if(StringUtils.isNotEmpty(searchText)) {
-      addPredicate(fullQuery, filterType, columnToFilter, columnList);
+    final StringBuilder fullQuery = new StringBuilder("SELECT ").append(buildSelectList(names))
+            .append(query.isSorted() ? buildNumberedFrom(innerQuery, names) : buildFrom(innerQuery, names));
+    addPredicate(fullQuery, columns, query);
+    if(query.isSorted()) {
+      addOrder(fullQuery, columns, query);
     }
-    if(page > 0) {
-      fullQuery = addPaginationToQuery(fullQuery, StringUtils.join(quoteIdentifiers(columnList), ", "), StringUtils.isNotEmpty(searchText), page, rowsPerPage);
+    if(query.page() > 0) {
+      return addPaginationToQuery(fullQuery, StringUtils.join(quoteIdentifiers(names), ", "), query.isSearch(), query.page(), query.rowsPerPage()).toString();
     }
     return fullQuery.toString();
+  }
+
+  @Override
+  public String buildColumnsQuery(final String innerQuery) {
+    return "SELECT * FROM ( " + SQLUtils.stripStatementEnd(innerQuery) + "\n ) SUBQUERY WHERE 1 = 0";
+  }
+
+  @Override
+  public String getSearchValue(final ReportQuery query) {
+    return FilterTypeEnum.parse(query.filterType()) == FilterTypeEnum.EXACT ? query.searchText()
+            : query.searchText().replaceAll("[" + LIKE_ESCAPE + "%_]", LIKE_ESCAPE + "$0");
+  }
+
+  private static List<String> getNames(final List<ReportColumn> columns) {
+    return columns.stream().map(ReportColumn::name).collect(Collectors.toList());
   }
 
   /**
@@ -84,39 +106,82 @@ public class SQLReportQueryBuilderServiceImpl implements SQLReportQueryBuilderSe
             + (isColumnRenamingSupported() ? "(" + StringUtils.join(buildColumnReferences(columnList), ", ") + ") " : "");
   }
 
-  private void addPredicate(StringBuilder query, final String filterType, final String columnToFilter, final Collection<String> columnList) {
-    final List<String> names = new ArrayList<>(columnList);
-    final List<String> references = buildColumnReferences(columnList);
-    if(StringUtils.isNotBlank(columnToFilter)) {
-      /* A column is specified - query against the column(s) of that name only */
-      references.removeAll(IntStream.range(0, names.size()).filter(i -> ! names.get(i).equals(columnToFilter)).mapToObj(references::get).collect(Collectors.toList()));
-      if(references.isEmpty()) {
-        return;
+  /**
+   * As buildFrom, plus the position of each row in the report's own order. That order decides between
+   * rows with the same value in the sort column, so that pages neither repeat nor skip rows.
+   * Not for Oracle, where such rows are in no particular order.
+   */
+  private String buildNumberedFrom(final String innerQuery, final Collection<String> columnList) {
+    return isColumnRenamingSupported()
+            ? " FROM ( SELECT SUBQUERY.*, ROW_NUMBER() OVER () AS " + ROW_POSITION + buildFrom(innerQuery, columnList) + ") NUMBERED "
+            : buildFrom(innerQuery, columnList);
+  }
+
+  private void addOrder(final StringBuilder query, final List<ReportColumn> columns, final ReportQuery reportQuery) {
+    final int index = getNames(columns).indexOf(reportQuery.sortColumn()); // the first of columns with the same name
+    if(index < 0) {
+      throw new BadRequestException("This report has no column '" + reportQuery.sortColumn() + "' to sort by.");
+    }
+    final ReportColumn column = columns.get(index);
+    if(! column.sortable()) {
+      throw new BadRequestException("This report cannot be sorted by '" + column.name() + "': values of type " + column.typeName() + " have no order.");
+    }
+    final String reference = buildColumnReferences(getNames(columns)).get(index);
+    // Some collations put all capitals before all other letters.
+    final String expression = column.isPlainText() ? "LOWER(" + reference + ")" : reference;
+    final String direction = reportQuery.sortDescending() ? " DESC" : " ASC";
+    query.append("ORDER BY ").append(databaseUtils.getDetectedDBType() == DatabaseTypeEnum.MYSQL
+            ? reference + " IS NULL, " + expression + direction
+            : expression + direction + " NULLS LAST");
+    if(isColumnRenamingSupported()) {
+      query.append(", ").append(ROW_POSITION);
+    }
+  }
+
+  private void addPredicate(final StringBuilder query, final List<ReportColumn> columns, final ReportQuery reportQuery) {
+    if(! reportQuery.isSearch()) {
+      return;
+    }
+    final String columnToFilter = reportQuery.searchColumn();
+    final List<String> references = buildColumnReferences(getNames(columns));
+    final List<String> values = new ArrayList<>();
+    for(int i = 0; i < columns.size(); i++) {
+      /* If a column is specified, query against the column(s) of that name only */
+      if(StringUtils.isBlank(columnToFilter) ? ! columns.get(i).hidden() : columns.get(i).name().equals(columnToFilter)) {
+        values.add(buildSearchableValue(columns.get(i), references.get(i), reportQuery.ignoreCase()));
       }
     }
-    final String predicate = handleFilterType(FilterTypeEnum.parse(filterType), ":searchText");
-    query.append("WHERE ").append(references.stream()
-            .map(column -> "CAST (" + column + " as " + databaseUtils.getVarcharCastType() + ") " + predicate).collect(Collectors.joining(" OR ")));
+    if(values.isEmpty()) {
+      if(StringUtils.isBlank(columnToFilter)) {
+        query.append("WHERE 1 = 0 "); // nothing that is shown can match
+      }
+      return;
+    }
+    final String predicate = handleFilterType(FilterTypeEnum.parse(reportQuery.filterType()), reportQuery.ignoreCase() ? "LOWER(:searchText)" : ":searchText");
+    query.append("WHERE ").append(values.stream().map(value -> value + " " + predicate).collect(Collectors.joining(" OR "))).append(' ');
+  }
+
+  private String buildSearchableValue(final ReportColumn column, final String reference, final boolean ignoreCase) {
+    if(! ignoreCase) {
+      return "CAST (" + reference + " as " + databaseUtils.getVarcharCastType() + ")";
+    }
+    return column.isBoolean() ? "CASE WHEN " + reference + " THEN 'yes' WHEN NOT " + reference + " THEN 'no' END"
+            : "LOWER(CAST (" + reference + " as " + databaseUtils.getVarcharCastType() + "))";
   }
   
-  private String handleFilterType(final FilterTypeEnum filterType, final String parameterName) {
-    String predicate;
+  private String handleFilterType(final FilterTypeEnum filterType, final String parameter) {
     switch(filterType) {
-      case CONTAINS:      
-        predicate = filterType.getSql() + " '%' || " + parameterName + " || '%' ";
-        break;
+      case CONTAINS:
+        return filterType.getSql() + " '%' || " + parameter + " || '%'" + LIKE_ESCAPE_CLAUSE;
         
       case ENDSWITH:
-        predicate = filterType.getSql() + " '%' || " + parameterName;
-        break;
+        return filterType.getSql() + " '%' || " + parameter + LIKE_ESCAPE_CLAUSE;
         
       case STARTSWITH:
-        predicate = filterType.getSql() + " " + parameterName + " || '%' ";
-        break;
+        return filterType.getSql() + " " + parameter + " || '%'" + LIKE_ESCAPE_CLAUSE;
         
       case EXACT:
-        predicate = filterType.getSql() + parameterName;
-        break;
+        return filterType.getSql() + parameter;
       
       default:
       {
@@ -125,7 +190,6 @@ public class SQLReportQueryBuilderServiceImpl implements SQLReportQueryBuilderSe
         throw new RuntimeException(error);
       }
     }
-    return predicate;
   }
   
   /**

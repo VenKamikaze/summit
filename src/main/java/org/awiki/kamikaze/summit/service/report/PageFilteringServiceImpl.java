@@ -2,10 +2,15 @@ package org.awiki.kamikaze.summit.service.report;
 
 import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_REPORT;
 
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -28,10 +33,9 @@ import org.awiki.kamikaze.summit.service.processor.ReportSourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
 import org.awiki.kamikaze.summit.util.component.CycleAvoidingMappingContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MultiValueMap;
@@ -47,6 +51,9 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   // private final ProxyFormatterService sourceFormatters;
   private SQLReportQueryBuilderService reportSQLQueryBuilder;
   private BindVarService bindVarService;
+
+  @Value("${summit.report.csv-max-rows:10000}")
+  private long csvMaxRows;
 
   @Autowired
   public void setAppPageStore(ApplicationPageRepository appPageStore) {
@@ -88,39 +95,16 @@ public class PageFilteringServiceImpl implements PageFilteringService {
     this.bindVarService = bindVarService;
   }
 
-  private static final Logger logger = LoggerFactory.getLogger(PageFilteringServiceImpl.class);
-
   @Override
-  public SourceProcessorResultTable filterPage(long applicationId, long pageId, final String filterType,
-      final String searchText, long page, long rowsPerPage, boolean getTotalCount,
-      final MultiValueMap<String, String> parameterMap) {
-    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), filterType, null,
-          searchText, page, rowsPerPage, getTotalCount, parameterMap);
+  public SourceProcessorResultTable filterPage(long applicationId, long pageId, final ReportQuery query,
+      boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
+    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), query, getTotalCount, parameterMap);
   }
 
   @Override
-  public SourceProcessorResultTable filterPageByColumn(long applicationId, long pageId, final String filterType,
-      final String columnName, final String searchText, long page, long rowsPerPage, boolean getTotalCount,
-      final MultiValueMap<String, String> parameterMap) {
-    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), filterType, columnName,
-          searchText, page, rowsPerPage, getTotalCount, parameterMap);
-  }
-
-  @Override
-  public SourceProcessorResultTable filterRegion(long regionId, final String filterType, final String searchText,
-      long page, long rowsPerPage, boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
-    RegionDto region = getReportRegion(regionId);
-    return filterQueryOnRegion(region, filterType, null, searchText, page,
-        rowsPerPage, getTotalCount, parameterMap);
-  }
-
-  @Override
-  public SourceProcessorResultTable filterRegionByColumn(long regionId, final String filterType,
-      final String columnName, final String searchText, long page, long rowsPerPage, boolean getTotalCount,
-      final MultiValueMap<String, String> parameterMap) {
-    RegionDto region = getReportRegion(regionId);
-    return filterQueryOnRegion(region, filterType, columnName, searchText,
-        page, rowsPerPage, getTotalCount, parameterMap);
+  public SourceProcessorResultTable filterRegion(long regionId, final ReportQuery query,
+      boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
+    return filterQueryOnRegion(getReportRegion(regionId), query, getTotalCount, parameterMap);
   }
 
   private RegionDto getReportRegion(final long regionId) {
@@ -143,25 +127,73 @@ public class PageFilteringServiceImpl implements PageFilteringService {
         .orElseThrow(() -> new ResourceNotFoundException("No report region found on " + applicationId + "/" + pageId + "."));
   }
 
-  /**
-   * Query all columns in a report with the specified searchText.
-   * 
-   * @param regionDto
-   * @param searchText    - the value to search all columns (using an OR for each
-   *                      column)
-   * @param page          - which page we are on
-   * @param rowsPerPage   - number of rows to show per page
-   * @param getTotalCount - only retrieve the total number of records if asked, as
-   *                      this can add another expensive query.
-   * @return {@link SourceProcessorResultTable}
-   */
-  private SourceProcessorResultTable filterQueryOnRegion(final RegionDto regionDto, final String filterType,
-      final String columnName, final String searchText, long page, long rowsPerPage, boolean getTotalCount,
-      final MultiValueMap<String, String> parameterMap) {
+  private SourceProcessorResultTable filterQueryOnRegion(final RegionDto regionDto, final ReportQuery query,
+      final boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
+    return withReport(regionDto, query, parameterMap, report -> {
+      final SourceProcessorResultTable resultTable = report.processor.querySource(null,
+          reportSQLQueryBuilder.buildWrapperQuery(report.source, report.columns, query), report.bindVars);
+      if (getTotalCount) {
+        resultTable.setTotalCount(report.processor.getTotalRecordCount(
+            reportSQLQueryBuilder.buildWrapperCountQuery(report.source, report.columns, query), report.bindVars));
+      }
+      resultTable.setColumnInfo(report.columns);
+      resultTable.setCsvMaxRows(csvMaxRows);
+      resultTable.setTemplateDto(regionDto.getTemplateDto());
+      return resultTable;
+    });
+  }
+
+  @Override
+  public void exportRegion(final long regionId, final ReportQuery query, final MultiValueMap<String, String> parameterMap,
+      final CsvDestination destination) {
+    final RegionDto regionDto = getReportRegion(regionId);
+    withReport(regionDto, query, parameterMap, report -> {
+      // One row more than allowed, to know whether there are more
+      final String sql = reportSQLQueryBuilder.buildWrapperQuery(report.source, report.columns, query.firstRows(csvMaxRows + 1));
+      report.processor.streamSource(sql, report.bindVars, rs -> {
+        try {
+          // Closed by nobody but the servlet container: after a failure that would make a part look like the whole file
+          final Writer out = new OutputStreamWriter(destination.open(regionDto.getName()), StandardCharsets.UTF_8);
+          final ReportCsvWriter csv = new ReportCsvWriter(out, report.columns);
+          csv.writeHeader();
+          final List<String> values = new ArrayList<>(report.columns.size());
+          for (long row = 1; rs.next(); row++) {
+            if (row > csvMaxRows) {
+              csv.writeTruncated(csvMaxRows);
+              break;
+            }
+            values.clear();
+            for (int i = 1; i <= report.columns.size(); i++) {
+              values.add(rs.getString(i));
+            }
+            csv.writeRow(values);
+          }
+          out.flush();
+        }
+        catch (IOException e) {
+          throw new UncheckedIOException(e);
+        }
+        return null;
+      });
+      return null;
+    });
+  }
+
+  /** Everything needed to query the report of a region. */
+  private static class Report {
+    private String source;
+    private List<BindVar> bindVars;
+    private List<ReportColumn> columns;
+    private ReportSourceProcessorService processor;
+  }
+
+  /** Prepares the report of a region, runs the action on it, and tells which region failed if it does. */
+  private <T> T withReport(final RegionDto regionDto, final ReportQuery query, final MultiValueMap<String, String> parameterMap,
+      final Function<Report, T> action) {
     String source = null;
     try {
       source = regionDto.getReportSource();
-      FilterTypeEnum.parse(filterType); // reject an unknown one even if there is nothing to search for
+      FilterTypeEnum.parse(query.filterType()); // reject an unknown one even if there is nothing to search for
 
       final List<String> invalidNumbers = fieldService.findInvalidNumbers(regionDto, parameterMap);
       if (! invalidNumbers.isEmpty()) {
@@ -172,28 +204,17 @@ public class PageFilteringServiceImpl implements PageFilteringService {
       // first, or expect that we pass them in as form data?
       final Set<PageItem<String>> fields = fieldService.processFieldsForRender(regionDto.getRegionFields(),
           MapUtils.EMPTY_SORTED_MAP, parameterMap);
-      List<BindVar> fieldBindings = bindVarService.createBindVarsFromFields(source,
-          fieldService.fieldsToMap(fields));
-
       regionDto.setSubPageItems(fields);
 
-      ReportSourceProcessorService reportService = sourceProcessors
-          .getReportSourceProcessorService(regionDto.getCodeSourceType());
-      final Collection<String> columnList = reportService.getColumnList(regionDto.getId(), fieldBindings);
-      final String filteredQuery = reportSQLQueryBuilder.buildWrapperQuery(source,
-          filterType, columnName, columnList, searchText, page, rowsPerPage);
-      fieldBindings.addAll(buildParametersForWrapperQuery(columnList.size(), searchText));
-
-      SourceProcessorResultTable resultTable = reportService.querySource(null, filteredQuery, fieldBindings);
-
-      if (getTotalCount) {
-        final String countQuery = reportSQLQueryBuilder.buildWrapperCountQuery(source,
-            filterType, columnName, columnList, searchText);
-        resultTable.setTotalCount(reportService.getTotalRecordCount(countQuery, fieldBindings));
+      final Report report = new Report();
+      report.source = source;
+      report.processor = sourceProcessors.getReportSourceProcessorService(regionDto.getCodeSourceType());
+      report.bindVars = bindVarService.createBindVarsFromFields(source, fieldService.fieldsToMap(fields));
+      report.columns = report.processor.getColumnList(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), report.bindVars);
+      if (query.isSearch()) {
+        report.bindVars.add(new BindVar(reportSQLQueryBuilder.getSearchValue(query), java.sql.Types.VARCHAR, "searchText"));
       }
-
-      resultTable.setTemplateDto(regionDto.getTemplateDto());
-      return resultTable;
+      return action.apply(report);
     }
     catch (BadRequestException e) {
       throw e;
@@ -201,20 +222,6 @@ public class PageFilteringServiceImpl implements PageFilteringService {
     catch (RuntimeException e) {
       throw new PageItemException("region", regionDto.getId(), regionDto.getName(), source, e);
     }
-  }
-
-  @SuppressWarnings("serial")
-  private List<BindVar> buildParametersForWrapperQuery(final int numColumns, final String searchText) {
-    if (StringUtils.isNotEmpty(searchText)) {
-      return new ArrayList<BindVar>(numColumns) {
-        {
-          for (int i = 0; i < numColumns; i++) {
-            add(new BindVar(searchText, java.sql.Types.VARCHAR, "searchText"));
-          }
-        }
-      };
-    }
-    return new ArrayList<BindVar>(0);
   }
 
 }

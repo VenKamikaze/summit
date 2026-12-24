@@ -9,6 +9,7 @@ import org.awiki.kamikaze.summit.exception.ErrorDescription;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Error responses of the report filter API. summit-report.js shows message and location in the region.
@@ -48,8 +50,14 @@ public class RestErrorAdvice {
   }
 
   @ExceptionHandler(Exception.class)
-  public ResponseEntity<Map<String, Object>> failed(final Exception e, final HttpServletRequest request) {
+  public ResponseEntity<Map<String, Object>> failed(final Exception e, final HttpServletRequest request, final HttpServletResponse response) throws Exception {
     logger.error("Failed: " + request.getMethod() + " " + request.getRequestURI(), e);
+    if(response.isCommitted()) {
+      throw e; // part of a file is sent: the server drops the connection, so that it is not taken for a complete one
+    }
+    if(response.containsHeader(HttpHeaders.CONTENT_DISPOSITION)) {
+      response.reset(); // the error is no file to download
+    }
     return error(HttpStatus.INTERNAL_SERVER_ERROR, errorDescriber.describe(e, "The report could not be loaded."));
   }
 
