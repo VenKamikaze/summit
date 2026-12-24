@@ -4,5 +4,5 @@ import org.awiki.kamikaze.summit.dto.render.TemplateDto;
 
 public interface TemplateService
 {
-  public TemplateDto getTemplateDtoForType(final String className);
+  public TemplateDto getTemplateDto(final long id);
 }

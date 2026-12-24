@@ -109,6 +109,7 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
       dropdown.setKeyAsSelected(value);
     }
     
+    IteratorUtils.forEach(dropdown.getChildPageItems().iterator(), templateFetcher.forField(dropdown));
     return dropdown;
   }
   
@@ -127,7 +128,6 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
       items.addAll(table.getBody().stream().map(b -> rowToOptionItemMapper.map(b)).collect(Collectors.toList()));
     }
 
-    IteratorUtils.forEach(items.iterator(), templateFetcher);
     return items;
   }
   
