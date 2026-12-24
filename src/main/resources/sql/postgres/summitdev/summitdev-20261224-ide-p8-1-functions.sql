@@ -2,7 +2,7 @@
  * maintain what a page does (processing, validations, conditions) and by the region and
  * field forms (p5, p6): checking SQL, and storing sources and conditions.
  *
- * Only functions, re-runnable. The pages call them from their metadata with text binds.
+ * Only functions, re-runnable; summit_ide_next_id is in summitdev-20261224-ide-p7-wizard.sql. The pages call them from their metadata with text binds.
  * An exception raised here rolls back the submit; the user sees its message.
  */
 
@@ -11,24 +11,6 @@ START TRANSACTION;
 ---------------------------------------------------------------------------
 -- Small helpers
 ---------------------------------------------------------------------------
-
--- Next free id for a metadata table, from its own sequence if it has one and
--- from spare_seq otherwise. Skips ids that were inserted by hand.
-create or replace function summit_ide_next_id(p_table text) returns bigint
-language plpgsql as $fn$
-declare
-  v_seq regclass := coalesce(to_regclass(quote_ident(p_table || '_seq')), 'spare_seq'::regclass);
-  v_id bigint;
-  v_used boolean;
-begin
-  loop
-    v_id := nextval(v_seq);
-    execute format('select exists (select 1 from %I where id = $1)', p_table) into v_used using v_id;
-    exit when not v_used;
-  end loop;
-  return v_id;
-end
-$fn$;
 
 -- A submitted whole number; null if left blank.
 create or replace function summit_ide_whole_number(p_label text, p_value text) returns bigint

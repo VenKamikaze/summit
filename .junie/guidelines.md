@@ -9,7 +9,7 @@ This web application is a reimagining of an Oracle Rapid Application Development
 ### Project Specifications
 - **Java Version**: 17.
 - **Build System**: Maven.
-- **Database**: PostgreSQL (primary), H2 (testing).
+- **Database**: PostgreSQL, for running and for the tests that need a database.
 
 ### Build Instructions
 To build the project and run tests, use:
@@ -26,7 +26,7 @@ mvn clean install
 
 ### Configuring and Running Tests
 - **JUnit 5** and **Spring Boot Test** are used.
-- **H2** provides an in-memory database for testing (configured in `pom.xml`).
+- `SummitApplicationTests` uses the real PostgreSQL database from `application.properties`; create it first with `src/main/resources/sql/postgres/create.bash`.
 
 To run a specific test class:
 ```bash
