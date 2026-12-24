@@ -13,6 +13,7 @@ Summit.Report.ReportInstance = Summit.Report.ReportInstance || {
 
   initialised : false,
   columnIndexForId : null,
+  requestNumber : 0, /* of the latest request sent for this report */
 
   /* Initialise function for Summit.Report.ReportInstance */
   initialise : function(regionId, formId, data, template, viewPath, filterPath) {
@@ -41,16 +42,14 @@ Summit.Report.ReportInstance = Summit.Report.ReportInstance || {
 
   setData: function(data) {
     this.data = data;
-    if(this.data != null) {
-      this.columnIndexForId = Summit.Report.getIdColumnIndex(this.data);
-    }
+    this.columnIndexForId = Summit.Report.getIdColumnIndex(data);
   },
 
   /**
-   * The select function is triggered via the onclick event on each <tr> of your table data
+   * The select function is triggered by a click on a <tr> of your table data (see Summit.Report.linkRowsToViewPage)
    * It should redirect to the appropriate view page for this particular report row.
    */
   select : function(id) {
-    parent.window.location.href = this.viewPath + id;
+    window.location.href = this.viewPath + encodeURIComponent(id);
   }
 }
