@@ -10,12 +10,14 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.apache.commons.lang3.StringUtils;
 import org.awiki.kamikaze.summit.dto.render.DropDownOptionItemDto;
 import org.awiki.kamikaze.summit.dto.render.LabelDto;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
+import org.awiki.kamikaze.summit.dto.render.RegionContentDto;
 import org.awiki.kamikaze.summit.dto.render.RegionDto;
 import org.awiki.kamikaze.summit.dto.render.TemplateDto;
 import org.awiki.kamikaze.summit.exception.ErrorDescriber;
@@ -48,6 +50,7 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
   public static final List<String> RESPONSIBILITIES = new ArrayList<String>(6);
   static {  RESPONSIBILITIES.add(PageDto.class.getCanonicalName());
             RESPONSIBILITIES.add(RegionDto.class.getCanonicalName());
+            RESPONSIBILITIES.add(RegionContentDto.class.getCanonicalName());
             RESPONSIBILITIES.add(LabelDto.class.getCanonicalName());
             RESPONSIBILITIES.add(DropDownOptionItemDto.class.getCanonicalName());
             RESPONSIBILITIES.add(SourceProcessorResultTable.class.getCanonicalName());
@@ -103,8 +106,8 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
   {
     replacementVariableCache.putAll(item.getCustomReplacementVariables());
     
-    // If condition says to not render this item, then return immediately
-    if(item.getConditional() != null) {
+    // If condition says to not render this item, then return immediately. The one of a region was evaluated before its queries ran.
+    if(item.getConditional() != null && ! (item instanceof RegionDto)) {
       if(! conditionalService.evaluate(item.getConditional(), pageFields) ) {
         return builder;
       }
@@ -126,13 +129,22 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
       if(item.hasChildPageItems()) {
       	List<PageItem<String>> items = new ArrayList<>(new ArrayList<>(item.getChildPageItems()));
       	Collections.reverse(items);
+      	final boolean sideBySide = items.stream().anyMatch(i -> i instanceof RegionDto region && region.getWidth() != null);
+      	if(sideBySide) {
+      	  builder.insert(nextInsertAt, "</div>");
+      	}
         for(PageItem<String> innerItem : items ) {
           if(innerItem instanceof RegionDto) {
-            builder.insert(nextInsertAt, formatRegion((RegionDto) innerItem, replacementVariableCache, pageFields));
+            final CharSequence region = formatRegion((RegionDto) innerItem, replacementVariableCache, pageFields);
+            builder.insert(nextInsertAt, sideBySide && region.length() > 0
+                ? "<div class=\"summit-region summit-region-" + Objects.toString(((RegionDto) innerItem).getWidth(), "full") + "\">" + region + "</div>" : region);
             continue;
           }
           FormatterService<PageItem<?>> formatter = formatters.getFormatterService(innerItem.getClass().getCanonicalName());
           formatter.format(builder, innerItem, nextInsertAt, replacementVariableCache, pageFields);
+        }
+        if(sideBySide) {
+          builder.insert(nextInsertAt, "<div class=\"summit-regions\">");
         }
       }
     }
@@ -145,10 +157,14 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
   
   /**
    * Formats a region on its own, so that one that fails can be replaced by an error
-   * message without affecting the rest of the page.
+   * message without affecting the rest of the page. Empty for a region that is not shown.
+   * If its condition failed, only those who may see error details are told.
    */
   private CharSequence formatRegion(final RegionDto region, final Map<String, String> replacementVariableCache, final Collection<PageItem<String>> pageFields) {
     RuntimeException error = region.getRenderError();
+    if(! region.isShown() && error == null) {
+      return StringUtils.EMPTY;
+    }
     if(error == null) {
       try {
         final FormatterService<PageItem<?>> formatter = formatters.getFormatterService(region.getClass().getCanonicalName());
@@ -159,6 +175,9 @@ public class GenericFormatterServiceImpl implements GenericFormatterService
       }
     }
     logger.error("Failed to render region " + region.getId(), error);
+    if(! region.isShown() && ! errorDescriber.isShowDetails()) {
+      return StringUtils.EMPTY;
+    }
     final ErrorDescription description = errorDescriber.describe(error, "This part of the page could not be displayed.");
     final StringBuilder html = new StringBuilder("<div class=\"region\" id=\"regionError-").append(region.getId())
         .append("\"><div class=\"summit-error\"><div>").append(escapeDataForTemplate(description.message())).append("</div>");

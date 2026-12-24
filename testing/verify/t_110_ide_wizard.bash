@@ -230,7 +230,7 @@ R_SOURCE="$(sql "select s.source from region_source rs join source s on s.id = r
 http_get "/run/-20000/-23100?pageParams=id:${R_REGION}"
 assert_http_ok "region form opens the generated report region"
 http_post_form "/run/-20000/-23100" "__SUMMIT_FORM_ID__=form--23100" "id=${R_REGION}" "pageId=1" "name=Customers" "region_num=1" \
-  "template_id=-200" "code_region_position=body1" "code_region_type=Report" "source_type_code=dml_report" \
+  "template_id=-200" "code_region_position=body1" "width=full" "content=" "chart_type=bar" "condition_type=none" "condition_source=" "code_region_type=Report" "source_type_code=dml_report" \
   "source=${R_SOURCE/ as \"Email\"/ as \"Mail\"}" "Update=Update"
 assert_eq "region form saves it" "302" "${RESPONSE_CODE}"
 follow_redirect

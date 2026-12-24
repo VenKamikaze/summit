@@ -1,6 +1,8 @@
 package org.awiki.kamikaze.summit.controller;
 
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -58,10 +60,12 @@ class OneConnectionPerRequestTest
     @AfterEach
     void deleteFixture() {
         jdbc.execute("""
+            delete from region_conditional where region_id between -30063 and -30060;
+            delete from conditional where id = -30060;
             delete from page_region where page_id = -30060;
-            delete from region_source where region_id in (-30060, -30061);
-            delete from source where id in (-30060, -30061);
-            delete from region where id in (-30060, -30061);
+            delete from region_source where region_id between -30063 and -30060;
+            delete from source where id between -30063 and -30060;
+            delete from region where id between -30063 and -30060;
             delete from application_page where page_id = -30060;
             delete from page where id = -30060;
             delete from application where id = -30060 or application_num = -30061;
@@ -111,6 +115,35 @@ class OneConnectionPerRequestTest
                 .andExpect(content().string(containsString("mustacheReportRegion--30061")));
         mvc.perform(get("/api/filter/json/-30060")).andExpect(status().isInternalServerError());
         mvc.perform(get("/api/filter/json/-30061")).andExpect(status().isOk()).andExpect(content().string(containsString("it works")));
+    }
+
+    /** Conditions, texts and charts run their queries after the metadata is loaded, one after the other. */
+    @Test
+    void textsChartsAndConditionsNeedOneConnection() throws Exception {
+        jdbc.execute("""
+            insert into application (id, application_num, name) values (-30060, -30060, 'ZZ Regions');
+            insert into page (id, template_id, name) values (-30060, -100, 'ZZ Regions');
+            insert into application_page (id, application_id, page_id, page_num) values (-30060, -30060, -30060, 1);
+            insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code, content, chart_type) values
+              (-30060, -200, 'ZZ Report', 'body1', 'Report', 'dml_report', null, null), (-30061, -120, 'ZZ Text', 'body1', 'Text', 'dml_selrow', 'it {{verb}}', null),
+              (-30062, -121, 'ZZ Chart', 'body1', 'Chart', 'dml_select', null, 'line'), (-30063, -103, 'ZZ Form', 'body1', 'Form', 'static', null, null);
+            insert into source (id, source) values (-30060, 'select 1 as id, ''reported'' as name'), (-30061, 'select ''works'' as verb'), (-30062, 'select ''charted'' as name, 1 as n'),
+              (-30063, 'select 1 where coalesce(:show, ''yes'') = ''yes''');
+            insert into region_source (id, region_id, source_id) values (-30060, -30060, -30060), (-30061, -30061, -30061), (-30062, -30062, -30062);
+            insert into conditional (id, source_id, source_type_code, conditional_type_code) values (-30060, -30063, 'dml_selrow', 'EXISTS');
+            insert into region_conditional (id, region_id, conditional_id) select id, id, -30060 from generate_series(-30063, -30060) id;
+            insert into page_region (id, page_id, region_id, region_num, width) select id, -30060, id, -id, 'half' from generate_series(-30063, -30060) id;
+            """);
+
+        mvc.perform(get("/run/-30060/-30060")).andExpect(status().isOk()).andExpect(content().string(allOf(containsString("mustacheReportRegion--30060"),
+                containsString("it works"), containsString("charted"), containsString("form--30063"))));
+        mvc.perform(get("/run/-30060/-30060?show=no")).andExpect(status().isOk()).andExpect(content().string(not(containsString("summit-region-half"))));
+        for(final String report : new String[] { "json/-30060", "json/-30060/-30060", "csv/-30060" }) {
+            mvc.perform(get("/api/filter/" + report)).andExpect(status().isOk()).andExpect(content().string(containsString("reported")));
+            mvc.perform(get("/api/filter/" + report + "?show=no")).andExpect(status().isNotFound());
+        }
+        mvc.perform(post("/run/-30060/-30060").cookie(CSRF).param("_csrf", CSRF.getValue()).param("__SUMMIT_FORM_ID__", "form--30063").param("show", "no"))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("this form is not available")));
     }
 
     /** The access settings and the user are looked up for every request, the menu needs those of all pages. */

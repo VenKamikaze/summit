@@ -84,7 +84,8 @@ dml_selrow (row count); types TEXT_TRUE / EXISTS / NOTEXISTS.
 
 BIND VARIABLE RULES (critical — the wrong choice is a runtime 500)
 
-- Report-region sources and FIELD conditional sources get binds from the
+- REGION conditionals get the page parameters, always VARCHAR, missing -> NULL.
+- Report/text/chart region sources and FIELD conditional sources get binds from the
   region's FIELDS, typed by field_type_code (NUMBER -> NUMERIC, else VARCHAR,
   unpopulated -> NULL). Compare numeric columns directly: col = :bind.
 - Page-processing sources and PAGE_PROCESSING/VALIDATION conditionals get binds

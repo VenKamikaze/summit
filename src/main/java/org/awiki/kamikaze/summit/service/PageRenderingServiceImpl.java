@@ -1,6 +1,8 @@
 package org.awiki.kamikaze.summit.service;
 
+import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_CHART;
 import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_REPORT;
+import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_TEXT;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -81,6 +83,8 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private TransactionTemplate transaction;
   private TransactionTemplate metadataTransaction;
   private NavigationService navigationService;
+  private RegionConditionService regionConditionService;
+  private RegionContentService regionContentService;
   private NewPasswordFields newPasswordFields;
   private SQLReportQueryBuilderService reportSQLQueryBuilder;
 
@@ -138,6 +142,16 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   @Autowired
   public void setNewPasswordFields(NewPasswordFields newPasswordFields) {
     this.newPasswordFields = newPasswordFields;
+  }
+
+  @Autowired
+  public void setRegionConditionService(RegionConditionService regionConditionService) {
+    this.regionConditionService = regionConditionService;
+  }
+
+  @Autowired
+  public void setRegionContentService(RegionContentService regionContentService) {
+    this.regionContentService = regionContentService;
   }
 
   @Autowired
@@ -335,7 +349,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
    * blank form), as in its region sources. On a submit a missing bind stays an error, also when a
    * refused one is shown again: the form lacks that field, and a blank form would pass for it.
    */
-  private static MultiValueMap<String, String> withNullForMissing(final MultiValueMap<String, String> parameterMap) {
+  static MultiValueMap<String, String> withNullForMissing(final MultiValueMap<String, String> parameterMap) {
     return new LinkedMultiValueMap<>(parameterMap) {
       @Override
       public boolean containsKey(final Object key) {
@@ -396,13 +410,20 @@ public class PageRenderingServiceImpl implements PageRenderingService {
 
   /**
    * Processes the content of each region. A region that fails is marked with the error,
-   * which is then rendered in its place; the others are not affected.
+   * which is then rendered in its place; the others are not affected. Nothing of a region
+   * runs if its display condition is not met, or fails.
    */
   private void processRegionsForRender(final PageDto pageDto, final Map<String, PageProcessingSourceSelectDto> fieldsToPopulate, final MultiValueMap<String, String> parameterMap)  {
     for(PageRegionDto pageRegionDto : pageDto.getPageRegions() ) {
       RegionDto regionDto = pageRegionDto.getRegionDto();
       regionDto.setTitleRepeatsPage(StringUtils.equalsIgnoreCase(regionDto.getName(), pageDto.getName()));
+      regionDto.setWidth(pageRegionDto.getWidth());
+      regionDto.setShown(false);
       try {
+        if(! regionConditionService.isShown(regionDto, parameterMap)) {
+          continue;
+        }
+        regionDto.setShown(true);
         processRegionForRender(regionDto, fieldsToPopulate, parameterMap);
       }
       catch(RuntimeException e) {
@@ -432,8 +453,14 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         
         regionItems.add(resultTable);
       }
+      else if(REGION_TYPE_TEXT.equals(regionDto.getCodeRegionType()) || REGION_TYPE_CHART.equals(regionDto.getCodeRegionType())) {
+        source = regionDto.getFirstSource();
+        final List<PageItem<String>> withContent = new ArrayList<>(regionItems);
+        withContent.add(0, regionContentService.getContent(regionDto, bindVarService.convertFieldsToBindVars(StringUtils.defaultString(source), regionItems)));
+        regionDto.setSubPageItems(withContent);
+      }
       else {
-        // Forms consist of their fields only. TODO: implement region sources for other region types.
+        // Forms consist of their fields only.
         log.debug("Region " + regionDto.getId() + ": no source processing for region type " + regionDto.getCodeRegionType());
       }
     }
@@ -501,13 +528,8 @@ public class PageRenderingServiceImpl implements PageRenderingService {
    * @return buttonName or empty if not found.
    */
   private String determineSubmittedButton(final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams) {
-    final List<String> formIds = submittedFormParams.get(FieldService.FIELD_SUBMITTED_FORM_NAME);
-    if(formIds != null && formIds.size() == 1) {
-      RegionDto region = getRegionWithFormId(pageDto, formIds.get(0));
-      if(region == null) {
-        log.warn("Submitted form does not match a region on page " + pageDto.getId());
-        return StringUtils.EMPTY;
-      }
+    final RegionDto region = getSubmittedForm(pageDto, submittedFormParams);
+    if(region != null) {
       for(RegionFieldDto rfButton: region.getButtons()) {
         if(submittedFormParams.containsKey(rfButton.getField().getName())) {
           return rfButton.getField().getName();
@@ -517,6 +539,17 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     return StringUtils.EMPTY;
   }
   
+  /**
+   * @return the region of the submitted form. Null unless the submit names exactly one, and that is one of
+   * this page with a form: otherwise it could name another region than the one whose condition is not met.
+   */
+  private RegionDto getSubmittedForm(final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams) {
+    final List<String> formIds = submittedFormParams.get(FieldService.FIELD_SUBMITTED_FORM_NAME);
+    final RegionDto region = formIds != null && formIds.size() == 1 ? getRegionWithFormId(pageDto, formIds.get(0)) : null;
+    return region != null && region.getTemplateDto() != null
+        && StringUtils.contains(region.getTemplateDto().getSource(), FieldService.FIELD_SUBMITTED_FORM_NAME) ? region : null;
+  }
+
   private RegionDto getRegionWithFormId(PageDto pageDto, String formId) {
     for(PageRegionDto pr: pageDto.getPageRegions()) {
       if((FieldService.FORM_ID_PREFIX + pr.getRegionDto().getId()).equals(formId)) {
@@ -542,6 +575,20 @@ public class PageRenderingServiceImpl implements PageRenderingService {
 
     try {
       final PageSubmitResult refused = new PageSubmitResult();
+      final RegionDto form = getSubmittedForm(pageDto, submittedFormParams);
+      // The processings belong to the page, so they would run. Without conditions, the submit has no button, but is accepted.
+      if(form == null && pageDto.getPageRegions().stream().anyMatch(pageRegion -> pageRegion.getRegionDto().getConditional() != null)) {
+        log.warn("Submit of page " + pageDto.getId() + " refused: it does not name exactly one form of the page");
+        refused.addError("Nothing was changed: this form is not available." + (errorDescriber.isShowDetails()
+            ? " A submit must have one " + FieldService.FIELD_SUBMITTED_FORM_NAME + ", which names a form region of this page." : ""), null);
+        return refused;
+      }
+      if(form != null && ! regionConditionService.isShown(form, submittedFormParams)) {
+        refused.addError("Nothing was changed: this form is not available." + (errorDescriber.isShowDetails()
+            ? " The display condition of the region '" + form.getName() + "' is not met by the submitted values. If it uses a page parameter, the form needs a hidden field for that."
+            : ""), null);
+        return refused;
+      }
       findInvalidNumbers(pageDto, submittedFormParams).forEach((fieldName, message) -> refused.addError(message, fieldName));
       if(! refused.hasErrors()) { // the page's own validations may cast these values to numbers
         validationService.validate(pageDto.getValidations(), submittedFormParams)

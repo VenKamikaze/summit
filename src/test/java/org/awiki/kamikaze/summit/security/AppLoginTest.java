@@ -393,6 +393,38 @@ class AppLoginTest
                 containsString("sourced for Ann"), containsString("trail for Ann"), not(containsString("only_for_nobody")))));
     }
 
+    /** On top of the access of the page: only Ann has the role that the condition of the regions asks for. */
+    @ParameterizedTest
+    @ValueSource(strings = { "", "?APP_USER=Ann", "?pageParams=APP_USER:Ann", "?app_user=Ann&App_User=Ann" })
+    void aRegionConditionCanAskForARole(final String query) throws Exception {
+        jdbc.execute("""
+            insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code, content, chart_type) values
+              (-32571, -120, 'ZZ Text', 'body1', 'Text', 'dml_selrow', 'text for {{name}}', null), (-32572, -121, 'ZZ Chart', 'body1', 'Chart', 'dml_select', null, 'bar'),
+              (-32573, -120, 'ZZ Everybody', 'body1', 'Text', 'dml_selrow', 'welcome {{name}}', null);
+            insert into page_region (id, page_id, region_id, region_num) values (-32571, -32500, -32571, 2), (-32572, -32500, -32572, 3), (-32573, -32500, -32573, 4);
+            insert into source (id, source) values (-32571, 'select :APP_USER as name'), (-32572, 'select ''chart for '' || :App_User as name, 1 as n'),
+              (-32573, 'select 1 from application_user_role r join application_user u on u.id = r.user_id where u.application_id = -32500 and u.username = :APP_USER and r.role_name = ''admin''');
+            insert into region_source (id, region_id, source_id) values (-32571, -32571, -32571), (-32572, -32572, -32572), (-32573, -32573, -32571);
+            insert into conditional (id, source_id, source_type_code, conditional_type_code) values (-32571, -32573, 'dml_selrow', 'EXISTS');
+            insert into region_conditional (id, region_id, conditional_id) values (-32570, -32500, -32571), (-32571, -32571, -32571), (-32572, -32572, -32571);
+            """);
+        final Cookie ann = session("Ann");
+        final Cookie bob = session("bob");
+        mvc.perform(get("/run/-32500/-32500" + query).cookie(ann)).andExpect(status().isOk()).andExpect(content().string(allOf(containsString("mustacheReportRegion--32500"),
+                containsString("text for Ann"), containsString("chart for Ann"), containsString("welcome Ann"))));
+        mvc.perform(get("/run/-32500/-32500" + query).cookie(bob)).andExpect(status().isOk()).andExpect(content().string(allOf(not(containsString("mustacheReportRegion--32500")),
+                not(containsString("text for")), not(containsString("chart for")), containsString("welcome bob"))));
+        for(final String report : List.of("json/-32500", "csv/-32500", "json/-32500/-32500")) {
+            final String url = "/api/filter/" + report + query;
+            mvc.perform(get(url).cookie(ann)).andExpect(status().isOk()).andExpect(content().string(containsString("Ann")));
+            mvc.perform(get(url).cookie(bob)).andExpect(status().isNotFound());
+            mvc.perform(get(url)).andExpect(status().isUnauthorized()); // the login comes first
+        }
+
+        jdbc.update("update application_page set access_code = 'ROLE', access_role = 'clerk' where id = -32500");
+        mvc.perform(get("/api/filter/json/-32500" + query).cookie(ann)).andExpect(status().isForbidden()); // also where the condition is met
+    }
+
     // ------------------------------------------------------------- page shell
 
     @Test
