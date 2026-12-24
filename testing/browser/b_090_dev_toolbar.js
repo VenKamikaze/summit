@@ -109,7 +109,7 @@ run('Developer toolbar', {
       t.eq('links', false, await link(page, 'Edit page').isVisible());
       await toggle(page).click();
       await bar(page).locator('summary').click();
-      for (const name of ['Edit page', 'New page', 'ZZ Plain']) {
+      for (const name of ['Edit page', 'New page', 'Page from table', 'ZZ Plain']) {
         const box = await link(page, name).boundingBox();
         t.eq(`${name} is on the screen`, true, box.x >= 0 && box.x + box.width <= 375 && box.y >= 0 && box.y + box.height <= 740);
       }

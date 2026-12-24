@@ -139,9 +139,9 @@ insert into source (id, "source") values
   (-21060, 'A Summit application is a set of pages with reports and forms on the tables of this database. You build it here, by filling in forms, and every change shows as soon as you save it.
 
 To make your first one:
-1. Have a table with a primary key in this database.
-2. Press Create Application, give it a name and choose that table. Summit makes a report and a form for it.
-3. Run it. The bar at the bottom of its pages leads back to where each part is edited.
+1. Press Create Application and give it a name.
+2. Choose a table with a primary key. If you have none, press New Table to describe its columns, or From a Spreadsheet to paste cells or load a CSV file. Summit makes a report and a form for the table.
+3. Run the application. The bar at the bottom of its pages leads back to where each part is edited.
 
 A worked example is in doc/getting-started.md of the Summit source.'),
   (-21061, 'select 1 where exists (select 1 from application where summit_ide_application_kind(id, application_num, name) = '''')');

@@ -16,6 +16,7 @@ if [ "$(sql "${OWN}")" = "0" ]; then
   echo "Without own applications"
   http_get "/run/-20000/-21000"
   assert_contains "the start page says how to start" "${INTRO}"
+  assert_contains "also without a table" "From a Spreadsheet to paste cells"
 else
   echo "SKIPPED: the introduction, because this database has applications"
 fi

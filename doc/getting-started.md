@@ -1,55 +1,67 @@
 # Getting started: a small shop application
 
-This tutorial builds an application with customers and their orders, from nothing to running. It takes about half an hour, and you need to know a little
-SQL. Names in **bold** are buttons, links and labels on the screen.
+This tutorial builds an application with customers and their orders, from nothing to running. It takes about half an hour. The later chapters use a
+little SQL. Names in **bold** are buttons, links and labels on the screen.
 
 You need a running Summit: see [Quick start](../README.md#quick-start). Open http://localhost:8080/, which shows the Summit IDE with the list of
 applications.
 
-<!-- testing/browser/b_091_getting_started.js follows these steps, and takes its input from the sql and js blocks in this file, in order.
+<!-- testing/browser/b_091_getting_started.js follows these steps, and takes its input from the text, csv, sql and js blocks in this file, in order.
      Change the two together. -->
 
-## 1. Create the tables
+## 1. Create the application and its first table
 
-Summit applications work on ordinary tables. Connect to Summit's database with `psql -h localhost -U summit summit` (the password is `summit_dev`,
-unless you changed it), and run:
-
-```sql
-create table shop_customer (
-  id    bigint generated always as identity primary key,
-  name  varchar(100) not null unique,
-  email varchar(200)
-);
-create table shop_order (
-  id          bigint generated always as identity primary key,
-  customer_id bigint not null references shop_customer,
-  ordered_on  date not null default current_date,
-  amount      numeric(10,2) not null,
-  shipped     boolean not null default false
-);
-```
-
-A table needs a primary key of one column to get a form. The rest of the definition matters too: Summit makes required fields, defaults, drop-downs
-and checks from it.
-
-## 2. Create the application
+Summit applications work on ordinary database tables. If you have none yet, the IDE makes them.
 
 1. Click **Create Application**, enter the **Application Name** `Shop`, and click **Create and Choose a Table**.
-2. Choose the **Table** `shop_customer`, enter the **Page Name** `Customers`, and click **Generate**.
-3. Click **Add Another Table**. Choose `shop_order`, enter the page name `Orders`, and click **Generate**.
-4. Click **Run Report**.
+2. There is no table to choose yet: click **New Table**. Enter the **Table Name** `Shop Customer`, and describe its **Columns**, one per line:
 
-This is your application, with a menu, two reports and two forms. Try it:
+   ```text
+   name text(100) required unique
+   email text
+   ```
 
-1. Click **Customers** in the menu, then **Create**. Enter the **Name** `Ada` and click **Save**. Add `Grace` in the same way.
-2. Click **Orders**, then **Create**. Choose the **Customer** `Ada`, enter the **Amount** `25`, and click **Save**.
-3. Add an order for `Grace` with the amount `7`.
+3. Click **Review**. The **Statement** is what Summit is going to run. It has a key `id` as well, which every table needs to get a form.
+4. Click **Create Table**. You are back where you choose a table, and this one is chosen. Enter the **Page Name** `Customers`, and click **Generate**.
+5. Click **Run Report**.
 
-![The order form, with the developer toolbar below it](images/shop-order-form.png)
+This is your application, with a report and a form. Click **Create**, enter the **Name** `Ada` and click **Save**. Then click **Customers** in the menu, and
+add `Grace` in the same way.
 
 The dark bar at the bottom is only there for developers. It leads from the page that you are looking at to where it is edited. Keep the application
 open in its own tab, and open the links of the bar in a new one (Ctrl+click, or Cmd+click on a Mac): then you can edit in one tab, and reload the
 other to see the result.
+
+## 2. Make a table from a spreadsheet
+
+The orders are in a spreadsheet so far.
+
+1. In the bar at the bottom, click **Page from table**, then **From a Spreadsheet**.
+2. Enter the **Table Name** `Shop Order`, and paste this as the **Data**. You can also copy cells in a spreadsheet and paste them, or choose a CSV file.
+
+   ```csv
+   Customer,Ordered On,Amount,Shipped
+   Ada,2026-12-01,25.00,no
+   Grace,2026-12-03,7.50,no
+   ```
+
+3. Click **Continue**. Summit proposes a type for each column. It cannot know that the customers are those of the other table, or what is required, so
+   change the **Columns** to this:
+
+   ```text
+   Customer -> shop_customer required
+   "Ordered On" date required default today
+   Amount number(10,2) required
+   Shipped yes/no required default no
+   ```
+
+   The first line makes each order refer to a row of `shop_customer`, which is looked up by its name. **Types and examples** shows what else is possible.
+4. Click **Review**, then **Create Table**, which also loads the two orders.
+5. Enter the **Page Name** `Orders`, click **Generate**, and then **Run Report**.
+
+Click the order of `Ada`: the form has a drop-down for the customer, a date picker and a checkbox, all made from the types of the columns.
+
+![The order form, with the developer toolbar below it](images/shop-order-form.png)
 
 ## 3. Change a label
 
@@ -97,18 +109,18 @@ This page shows the orders that still have to be shipped, for all customers or o
    ```sql
    select o.id as _id, c.name as "Customer", o.ordered_on as "Ordered On", o.amount as "Amount"
      from shop_order o
-     join shop_customer c on c.id = o.customer_id
+     join shop_customer c on c.id = o.customer
     where not o.shipped
-      and (coalesce(:customer_id, '') = '' or CAST(o.customer_id as VARCHAR) = :customer_id)
+      and (coalesce(:customer, '') = '' or CAST(o.customer as VARCHAR) = :customer)
     order by o.ordered_on, o.id
    ```
 
 `_id` is the key of the row. It is not shown, but needed to open a row, see below.
 
-`:customer_id` is the value of a field of that name in the same region, which does not exist yet. Add it:
+`:customer` is the value of a field of that name in the same region, which does not exist yet. Add it:
 
 1. Click **Fields**, then **Create**.
-2. Enter the **Field Name** `customer_id` and the **Label** `Customer`.
+2. Enter the **Field Name** `customer` and the **Label** `Customer`.
 3. Set **Item Type** to `Input Item - DropDown`.
 4. Enter this **Options or Value Source**, and click **Save**:
 
@@ -118,7 +130,7 @@ This page shows the orders that still have to be shipped, for all customers or o
    select CAST(id as VARCHAR), name from shop_customer
    ```
 
-The empty first option matters. When the page opens, nothing is chosen, so `:customer_id` is null and the report shows all orders. The browser shows the
+The empty first option matters. When the page opens, nothing is chosen, so `:customer` is null and the report shows all orders. The browser shows the
 first option anyway: without the empty one that would be a customer, above the orders of everyone.
 
 The last part is a button that opens the page again with the chosen customer in its address, from where the field gets its value:
@@ -130,7 +142,7 @@ The last part is a button that opens the page again with the chosen customer in 
 4. Enter this **Default Value Source**, which is the script, and click **Save**:
 
    ```js
-   location.href = '?customer_id=' + document.querySelector('[name=customer_id]').value;
+   location.href = '?customer=' + document.querySelector('[name=customer]').value;
    ```
 
 Click the first **Open Orders** in the path at the top, then **Run page**. Choose `Grace` and click **Filter**: only Grace's order is left.
@@ -194,7 +206,7 @@ Restore it into an empty database with `psql -h localhost -U summit -v ON_ERROR_
 To bring only the application to another Summit, for example from your computer to a server:
 
 1. On the page of the application, click **Export**, then **Download**. The file has the pages, but not the tables or their data.
-2. Create the tables in the other database, as in chapter 1.
+2. Create the tables in the other database, as in chapters 1 and 2: the names of the tables and columns have to be the same.
 3. Open the IDE there, click **Import** below the list of applications, then **Load from file**, choose the file, and click **Import**.
 
 ## Next

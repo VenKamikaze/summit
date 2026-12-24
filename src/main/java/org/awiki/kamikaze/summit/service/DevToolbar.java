@@ -110,6 +110,8 @@ public class DevToolbar
     }
     appendItem(html, "-20002?pageParams=applicationId:" + applicationId, "Application", " title=\"The pages of this application\"");
     appendItem(html, "-20102?pageParams=id:0,applicationId:" + applicationId, "New page", "");
+    appendItem(html, "-26000?applicationId=" + applicationId, "Page from table",
+        " title=\"A report and a form for a table. Also creates the table, from a description or a spreadsheet\"");
     return html.append("</ul></div><button type=\"button\" class=\"toggle\" aria-expanded=\"true\" hidden>Edit</button></aside>")
         .append("<script src=\"").append(escape(contextPath())).append("/js/summit-dev-toolbar.js\"></script>").toString();
   }

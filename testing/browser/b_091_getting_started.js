@@ -1,4 +1,4 @@
-// Follows doc/getting-started.md step by step. The SQL and JavaScript come from that file, so what
+// Follows doc/getting-started.md step by step. The columns, data, SQL and JavaScript come from that file, so what
 // is checked is what the reader enters. The checks build on each other: they are the chapters.
 //
 // Creates and drops the tables of the guide. If you followed it yourself in this database, the
@@ -10,7 +10,7 @@ const path = require('path');
 const { run } = require('./lib');
 
 const GUIDE = fs.readFileSync(path.join(__dirname, '../../doc/getting-started.md'), 'utf8');
-const [TABLES, VALIDATION, REPORT, OPTIONS, FILTER, CONDITION, ...REST] = [...GUIDE.matchAll(/^( *)```(?:sql|js)\n([\s\S]*?)^ *```/gm)]
+const [CUSTOMERS, ORDERS, ORDER_COLUMNS, VALIDATION, REPORT, OPTIONS, FILTER, CONDITION, ...REST] = [...GUIDE.matchAll(/^( *)```(?:text|csv|sql|js)\n([\s\S]*?)^ *```/gm)]
   .map(([, indent, code]) => code.split('\n').map((line) => line.replace(indent, '')).join('\n').trim());
 const MARK = 'created by b_091_getting_started.js';
 
@@ -62,7 +62,7 @@ async function screenshot(page, name) {
 
 // The comment outlives a script that was stopped, so that the next run can clean up.
 function remember({ sql }, id) {
-  ids = ids ? `${ids},${id}` : id;
+  if (id) ids = `${ids},${id}`;
   sql(`comment on table shop_customer is '${MARK} ${ids}'`);
 }
 
@@ -78,37 +78,38 @@ function removeAll({ sql }) {
   if (exists && !existing.startsWith(MARK)) {
     throw new Error('this database has a table shop_customer or shop_order that is not from this script');
   }
-  const ids = existing.slice(MARK.length).trim();
-  if (ids) {
-    execFileSync('bash', ['-c', `source ./verify-lib.bash && source ./wizard-lib.bash && sql "update application set name = '${MARK}' where id in (${ids})" && delete_applications "${MARK}"`],
+  const remembered = existing.slice(MARK.length).trim() || ids;
+  if (remembered) {
+    execFileSync('bash', ['-c', `source ./verify-lib.bash && source ./wizard-lib.bash && sql "update application set name = '${MARK}' where id in (${remembered})" && delete_applications "${MARK}"`],
       { cwd: path.join(__dirname, '../verify'), stdio: ['ignore', 'ignore', 'pipe'] });
   }
   sql('drop table if exists shop_order, shop_customer');
 }
 
 run('doc/getting-started.md', {
-  setup: (t) => {
-    if (!CONDITION || REST.length) throw new Error('the guide no longer has the six sql and js blocks that this script expects');
-    t.sql(TABLES);
-    t.sql(`comment on table shop_customer is '${MARK}'`);
+  setup: () => {
+    if (!CONDITION || REST.length) throw new Error('the guide no longer has the eight text, csv, sql and js blocks that this script expects');
   },
   cleanup: removeAll,
   checks: {
-    '2. create the application': async (t) => {
+    '1. create the application and its first table': async (t) => {
       const page = await t.open('/');
       await go(page, button(page, 'Create Application'));
       await enter(page, { 'Application Name': 'Shop' });
       await go(page, button(page, 'Create and Choose a Table'));
-      shop = `/run/${new URL(page.url()).searchParams.get('applicationId')}`;
-      remember(t, shop.slice('/run/'.length));
-      await enter(page, { Table: 'shop_customer', 'Page Name': 'Customers' });
-      await go(page, button(page, 'Generate'));
-      await go(page, button(page, 'Add Another Table'));
-      await enter(page, { Table: 'shop_order', 'Page Name': 'Orders' });
+      const id = new URL(page.url()).searchParams.get('applicationId');
+      ids = id;
+      await go(page, button(page, 'New Table'));
+      await enter(page, { 'Table Name': 'Shop Customer', Columns: CUSTOMERS });
+      await go(page, button(page, 'Review'));
+      t.eq('a key is added', true, (await page.locator('body').innerText()).includes('id bigint generated'));
+      await go(page, button(page, 'Create Table'));
+      remember(t);
+      await enter(page, { 'Page Name': 'Customers' });
       await go(page, button(page, 'Generate'));
       await go(page, button(page, 'Run Report'));
-      t.eq('address', true, t.location(page).startsWith(`${shop}/`));
       shop = t.location(page);
+      t.eq('address', true, shop.startsWith(`/run/${id}/`));
 
       for (const name of ['Ada', 'Grace']) {
         await go(page, menu(page, 'Customers'));
@@ -117,14 +118,26 @@ run('doc/getting-started.md', {
         await go(page, button(page, 'Save'));
         t.eq(`saving ${name}`, 'Record created.', await messages(page));
       }
-      for (const [name, amount] of [['Ada', '25'], ['Grace', '7']]) {
-        await go(page, menu(page, 'Orders'));
-        await go(page, button(page, 'Create'));
-        await enter(page, { Customer: name, Amount: amount });
-        await go(page, button(page, 'Save'));
-        t.eq(`order of ${name}`, 'Record created.', await messages(page));
-      }
-      await page.reload();
+    },
+
+    '2. make a table from a spreadsheet': async (t) => {
+      const page = await t.open(shop);
+      await go(page, link(page, 'Page from table'));
+      await go(page, button(page, 'From a Spreadsheet'));
+      await enter(page, { 'Table Name': 'Shop Order', Data: ORDERS });
+      await go(page, button(page, 'Continue'));
+      t.eq('proposed columns', 'Customer text\n"Ordered On" date\nAmount number\nShipped yes/no', await field(page, 'Columns').inputValue());
+      await enter(page, { Columns: ORDER_COLUMNS });
+      await go(page, button(page, 'Review'));
+      await go(page, button(page, 'Create Table'));
+      t.eq('orders', 'Ada|25.00,Grace|7.50', t.sql("select string_agg(name || '|' || amount, ',' order by o.id) from shop_order o join shop_customer c on c.id = o.customer"));
+      await enter(page, { 'Page Name': 'Orders' });
+      await go(page, button(page, 'Generate'));
+      await go(page, button(page, 'Run Report'));
+      t.eq('in the same application', shop.split('/')[2], t.location(page).split('/')[2]);
+      await go(page, row(page, 'Ada').getByRole('cell').last());
+      t.eq('customer', 'Ada', await field(page, 'Customer').locator('option:checked').innerText());
+      t.eq('item types', 'date checkbox', `${await field(page, 'Ordered On').getAttribute('type')} ${await field(page, 'Shipped').getAttribute('type')}`);
       await screenshot(page, 'shop-order-form');
     },
 
@@ -162,7 +175,7 @@ run('doc/getting-started.md', {
         await go(page, button(page, 'Update'));
         t.eq(`amount ${amount}`, message, await messages(page));
       }
-      t.eq('nothing is saved', '25.00', t.sql("select amount from shop_order o join shop_customer c on c.id = customer_id where name = 'Ada'"));
+      t.eq('nothing is saved', '25.00', t.sql("select amount from shop_order o join shop_customer c on c.id = customer where name = 'Ada'"));
     },
 
     '5. add a report with a query and a filter': async (t) => {
@@ -177,7 +190,7 @@ run('doc/getting-started.md', {
       t.eq('saving the region', 'Region created.', await messages(page));
       await go(page, button(page, 'Fields'));
       await go(page, button(page, 'Create'));
-      await enter(page, { 'Field Name': 'customer_id', Label: 'Customer', 'Item Type': 'Input Item - DropDown', 'Options or Value Source': OPTIONS });
+      await enter(page, { 'Field Name': 'customer', Label: 'Customer', 'Item Type': 'Input Item - DropDown', 'Options or Value Source': OPTIONS });
       await go(page, button(page, 'Save'));
       t.eq('saving the drop-down', 'Field created.', await messages(page));
       await go(page, trail(page, 'Fields'));
