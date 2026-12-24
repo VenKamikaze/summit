@@ -284,9 +284,16 @@ a:hover {
   border-radius: var(--summit-radius);
   font-weight: 600;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 /* In place of a region that failed */
+.field-help {
+  color: var(--summit-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 .region > .summit-error {
   margin-bottom: 0;
 }
