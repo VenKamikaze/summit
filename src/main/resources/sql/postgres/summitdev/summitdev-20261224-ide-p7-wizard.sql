@@ -388,6 +388,8 @@ language plpgsql as $fn$
 declare
   v_page bigint := summit_ide_next_id('page');
 begin
+  -- Makes others that pick a page number wait, so that no two get the same one.
+  perform 1 from application where id = p_application_id for no key update;
   insert into page (id, template_id, name) values (v_page, -100, p_name);
   insert into application_page (id, application_id, page_id, page_num)
   select summit_ide_next_id('application_page'), p_application_id, v_page, greatest(coalesce(max(page_num), 0), 0) + 1
@@ -495,8 +497,9 @@ $fn$;
 -- Generator: the pages
 ---------------------------------------------------------------------------
 
--- Report page. The key is aliased id for row links; foreign keys show the
--- referenced row's display column. Without a form page there are no links.
+-- Report page. The key is aliased _id, which row links use but the report does not show; a key
+-- that people enter themselves is a normal column as well. Foreign keys show the referenced
+-- row's display column. Without a form page there are no links.
 create or replace function summit_ide_generate_report(p_application_id bigint, p_table oid, p_pk smallint,
   p_page_id bigint, p_form_page_id bigint, p_name text)
 returns void language plpgsql as $fn$
@@ -514,9 +517,9 @@ declare
 begin
   for c in select * from summit_ide_form_columns(p_table::regclass, p_pk) loop
     if c.attnum = p_pk then
-      v_columns := format('t.%s as id', c.col) || case when v_columns = '' then '' else ', ' || v_columns end;
+      v_columns := format('t.%s as _id', c.col) || case when v_columns = '' then '' else ', ' || v_columns end;
       v_order := 't.' || c.col;
-      continue when c.ref_table is null;
+      continue when c.ref_table is null and (not c.on_form or summit_ide_key_sequence(p_table, p_pk) is not null);
     elsif c.kind = 'password' then
       continue;
     elsif p_pk is null and v_order is null and c.orderable then
@@ -530,9 +533,7 @@ begin
     elsif c.base_type = 'bool' then
       v_expr := format('case when %1$s then ''Yes'' when not %1$s then ''No'' end', v_expr);
     elsif c.base_type in ('timestamp', 'timestamptz') then
-      v_expr := format('CAST(date_trunc(''second'', %s) as VARCHAR)', v_expr);
-    elsif c.kind = 'textarea' then
-      v_expr := format('left(CAST(%s as VARCHAR), 100)', v_expr);
+      v_expr := format('date_trunc(''second'', %s)', v_expr);
     end if;
     -- Postgres cuts names off at 63 bytes, which must not take the number with it.
     -- A label can be any text. In an alias, quotes end it or mislead the bind scraper, and :x looks like a bind.
@@ -1024,7 +1025,7 @@ insert into page_region (id, page_id, region_id, region_num)
 values (-26100, -26100, -26100, 1);
 
 insert into source (id, "source") values
-  (-26100, 'select p.id, p.name as "Page Name", ap.page_num as "Page Number", a.name as "Application" from application_page ap join page p on p.id = ap.page_id join application a on a.id = ap.application_id where ap.application_id = :applicationId and p.id in (:report_page, :form_page) order by ap.page_num'),
+  (-26100, 'select p.id as _id, p.name as "Page Name", ap.page_num as "Page Number", a.name as "Application" from application_page ap join page p on p.id = ap.page_id join application a on a.id = ap.application_id where ap.application_id = :applicationId and p.id in (:report_page, :form_page) order by ap.page_num, ap.id'),
   (-26101, '##__CONTEXTPATH__##/run/-20000/-20102?pageParams=id:'),
   (-26105, 'location.href=''##__CONTEXTPATH__##/run/'' + document.getElementById(''-26102'').value + ''/'' + document.getElementById(''-26103'').value;'),
   (-26106, 'location.href=''##__CONTEXTPATH__##/run/'' + document.getElementById(''-26102'').value + ''/'' + document.getElementById(''-26104'').value + ''?id='';'),

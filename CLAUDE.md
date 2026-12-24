@@ -99,8 +99,11 @@ report row-link -50.
   duplicates) — the latter so post-submit redirects render.
 - Report regions render their table CLIENT-side: the page embeds JS that calls
   `GET/POST /api/filter/json/{regionId}` (`PageRestController`) and mustache-renders
-  the JSON into `#mustacheReportRegion-<regionId>`. Filtering/pagination are built
-  on JSQLParser query rewriting (`service/report/`).
+  the JSON into `#mustacheReportRegion-<regionId>`. Search, sort and pages are a query
+  around the report's own (`SQLReportQueryBuilderServiceImpl`); the JSON has `columnInfo`
+  (type, sortable, hidden) next to header and body. `GET /api/filter/csv/{regionId}` streams
+  the same rows as a file. The search form sends `_ignoreCase=true`; without it the API
+  compares as is. State is kept in `history.state`. See section 4 of the authoring guide.
 - `POST /run/{applicationId}/{pageId}` → `processPageOnSubmit` (returns a
   `PageSubmitResult`): the submitted button name (validated against the
   region's buttons via `__SUMMIT_FORM_ID__`) becomes the reserved `:REQUEST`
@@ -137,6 +140,17 @@ report row-link -50.
   PL/pgSQL `RAISE EXCEPTION` is shown as is, so functions can use it to talk to the user.
 - Rendering maps only the page itself: the mappers do not follow references to the application, or to other
   pages/regions sharing a region, field or source (`PageDto.applicationPages` etc. are empty).
+
+## Copy, export, import, delete (since 2026-12-24)
+
+PL/pgSQL functions in `summitdev-20261224-ide-p9-lifecycle.sql` (IDE pages -29000..-29600,
+usage in the authoring guide §7.1). All work on the model in `summit_ide_metadata_tables()`:
+which table belongs to which, and what its `*_id` columns mean. **Describe every new metadata
+table or reference column there**, or copies and exports miss it (`t_140` checks). A copy is an
+export plus an import, so both have the same coverage. Every delete in the IDE goes through
+`summit_ide_run_delete`: a page, region or field that is used in several places is only taken out of the one
+it was opened from, so links to these forms pass `applicationId`, `pageId` or `regionId`. Tables that are not exported on purpose
+(codes, sessions, `summit_sql_file`) are listed in `t_140`.
 
 ## Processor / formatter dispatch
 
@@ -209,8 +223,8 @@ report row-link -50.
   with "No service found for sourceType=null".
 - CODE_FIELD_TYPE has no BUTTON — buttons use field_type_code 'SUBMIT'; button
   behaviour comes from the template id range -80..-89 (FieldService.BUTTONS_PREDICATE).
-- Report row-linking: the report source's first column must be aliased plain
-  lowercase `id`; a template -50 field renders `region-<regionId>-sprt-link`
+- Report row-linking: a column of the report source must be aliased plain lowercase
+  `_id` (not shown, `ReportColumn.HIDDEN_KEY`) or `id` (shown); a template -50 field renders `region-<regionId>-sprt-link`
   whose value is the URL prefix the JS appends the row id to.
 - Report region fields must render OUTSIDE `#mustacheReportRegion-<id>` (the JS
   replaces that div's contents). Templates -200/-102 render `##__DATA__##` into a

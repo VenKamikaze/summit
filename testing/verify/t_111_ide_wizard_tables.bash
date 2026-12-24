@@ -114,7 +114,7 @@ http_get "${REPORT}"
 assert_contains "Create leaves a typed key blank" "location.href='${FORM}?id=';"
 http_get_region_json "${R_REGION}"
 assert_json "report shows readable, unique headings and the computed column" '[.header.cells[].value] | join(",")' \
-  "id,Id,Name,Source,Order,Select,Save,Request,Page Params,Csrf,Line Total,2nd Note,A B,A B 2,Mood,Discount,Tags,Codes,Code,At Time,Created At,Doubled"
+  "_id,Item No,Id,Name,Source,Order,Select,Save,Request,Page Params,Csrf,Line Total,2nd Note,A B,A B 2,Mood,Discount,Tags,Codes,Code,At Time,Created At,Doubled"
 
 echo "Text key with a self reference"
 generate_pages "${APP_ID}" zz_wiz_country both
