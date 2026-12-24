@@ -70,4 +70,12 @@ class ErrorDescriberTest {
         assertEquals("Pick a table first.", describer(false).describeFailedSubmit(e));
         assertEquals("Pick a table first.", describer(true).describeFailedSubmit(e));
     }
+
+    @Test
+    void raisedMessageKeepsItsLines() {
+        final Exception e = new UncategorizedSQLException("PreparedStatementCallback", "select f()",
+                new SQLException("ERROR: Line 1: no type.\nLine 3: no name.\n  Where: PL/pgSQL function f() line 3 at RAISE", "P0001"));
+
+        assertEquals("Line 1: no type.\nLine 3: no name.", describer(false).describeFailedSubmit(e));
+    }
 }

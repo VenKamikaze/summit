@@ -318,6 +318,11 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* A message can list several problems, one per line */
+.notification > div {
+  white-space: pre-line;
+}
+
 /* In place of a region that failed */
 .region > .summit-error {
   margin-bottom: 0;
