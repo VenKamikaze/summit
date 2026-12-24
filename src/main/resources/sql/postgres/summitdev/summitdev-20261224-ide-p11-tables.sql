@@ -1349,7 +1349,7 @@ insert into source (id, "source") values
   (-31200, '##__CONTEXTPATH__##/run/-20000/-31300?table='),
   (-31201, 'location.href=''##__CONTEXTPATH__##/run/-20000/-31000'';'),
   (-31202, 'location.href=''##__CONTEXTPATH__##/run/-20000/-31100'';'),
-  (-31210, 'select table_oid as id, table_name as "Table", kind as "Kind", column_count as "Columns", row_count as "Rows", key_column as "Key" from summit_ide_table_list() x order by table_name');
+  (-31210, 'select table_oid as _id, table_name as "Table", kind as "Kind", column_count as "Columns", row_count as "Rows", key_column as "Key" from summit_ide_table_list() x order by table_name, table_oid');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 select id, id, id, 'Y' from field where id between -31202 and -31200;

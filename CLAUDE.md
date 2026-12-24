@@ -150,7 +150,7 @@ table or reference column there**, or copies and exports miss it (`t_140` checks
 export plus an import, so both have the same coverage. Every delete in the IDE goes through
 `summit_ide_run_delete`: a page, region or field that is used in several places is only taken out of the one
 it was opened from, so links to these forms pass `applicationId`, `pageId` or `regionId`. Tables that are not exported on purpose
-(codes, sessions, `summit_sql_file`) are listed in `t_140`.
+(codes, sessions, `summit_sql_file`, drafts of tables) are listed in `t_140`.
 
 ## Processor / formatter dispatch
 
