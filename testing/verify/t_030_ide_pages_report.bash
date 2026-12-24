@@ -23,14 +23,14 @@ assert_contains "hidden applicationId field populated from pageParams" \
 assert_contains "Create button passes id:0 + applicationId in pageParams format" \
   "location.href='/run/-20000/-20102?pageParams=id:0,applicationId:' + document.getElementById('-20002').value;"
 assert_contains "row link targets the page overview" \
-  'id="region--20000-sprt-link" value="/run/-20000/-28000?pageParams=id:"'
+  'id="region--20000-sprt-link" value="-28000?pageParams=applicationId:-20000,id:"'
 assert_contains "fields render outside the JS-owned report div" \
   'id="regionFields--20000"'
 
 echo "Report API returns the IDE app pages"
 http_get_region_json "-20000" "applicationId:-20000"
 assert_http_ok "GET region JSON"
-assert_json "first column is 'id'" '.header.cells[0].value' "id"
+assert_json "first column is '_id'" '.header.cells[0].value' "_id"
 assert_json "row count matches application_page for app -20000" '.body | length' \
   "$(sql 'select count(*) from application_page where application_id = -20000')"
 

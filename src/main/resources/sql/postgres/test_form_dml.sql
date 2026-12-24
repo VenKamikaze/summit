@@ -232,7 +232,7 @@ insert into page_region (id, page_id, region_id, region_num) values
 
 -- Report
 insert into source (id, "source") values
-  (-30200, 'select id, title as "Title", due_date as "Due", price as "Price", case when is_active = ''Y'' then ''Yes'' else ''No'' end as "Active" from demo_item order by id'),
+  (-30200, 'select id as _id, title as "Title", due_date as "Due", price as "Price", case when is_active = ''Y'' then ''Yes'' else ''No'' end as "Active" from demo_item order by id'),
   (-30201, '##__CONTEXTPATH__##/run/-10000/-30210?pageParams=id:'),
   (-30202, 'location.href=''##__CONTEXTPATH__##/run/-10000/-30210?pageParams=id:0'';');
 insert into region_source (id, region_id, source_id) values (-30200, -30200, -30200);
