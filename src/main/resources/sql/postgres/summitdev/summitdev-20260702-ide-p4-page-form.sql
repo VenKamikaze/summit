@@ -5,9 +5,9 @@
  * /run/-20000/-20102?pageParams=id:0,applicationId:<appId>  -> blank form, Save
  * /run/-20000/-20102?pageParams=id:<pageId>                 -> populated form, Update
  *
- * Reached from the Pages-in-Application report (page -20002): row click passes
- * the page id (edit mode; the applicationId is derived from the page id by the
- * render query), the Create button passes id:0 plus the applicationId.
+ * Reached from the page overview (-28000) with the page id (edit mode; the applicationId
+ * is derived from the page id by the render query), and from the Create button of the
+ * Pages-in-Application report (-20002) with id:0 plus the applicationId.
  *
  * This page owns the PAGE/APPLICATION_PAGE rows for -20102 (moved out of
  * summitdev-20241102.sql) - load that file first, then this one.
@@ -29,20 +29,20 @@
 
 START TRANSACTION;
 
-delete from field_conditional where id in (-22000, -22001, -22002, -22003);
+delete from field_conditional where id in (-22000, -22001, -22002, -22003, -22009);
 delete from page_processing_conditional where id in (-22000, -22001, -22002, -22003, -22004);
 delete from validation_conditional where id in (-22000);
 delete from validation where id in (-22000);
-delete from conditional where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008);
+delete from conditional where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009);
 delete from page_processing_source_select where id in (-22000, -22001, -22002, -22003, -22004, -22005);
 delete from page_processing_source where id in (-22000, -22001, -22002, -22003, -22004, -22005);
 delete from page_processing where id in (-22000, -22001, -22002, -22003, -22004, -22005);
 delete from field_label where id in (-22000, -22001, -22002);
 delete from label where id in (-22000, -22001, -22002);
-delete from field_source where id in (-22001, -22007);
-delete from region_field where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008);
-delete from field where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008);
-delete from source where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009, -22010, -22011, -22012, -22013, -22014);
+delete from field_source where id in (-22001, -22007, -22009);
+delete from region_field where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009);
+delete from field where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009);
+delete from source where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009, -22010, -22011, -22012, -22013, -22014, -22015, -22016, -22017);
 delete from page_region where id = -22000;
 delete from region where id = -22000;
 delete from application_page where id = -20102;
@@ -73,7 +73,7 @@ values (-22000, -20102, -22000, 1);
 ---------------------------------------------------------------------------
 
 insert into source (id, "source")
-values (-22000, 'select p.id, ap.application_id, p.name, ap.page_num, p.template_id from page p join application_page ap on ap.page_id = p.id where CAST(p.id as VARCHAR) = :id');
+values (-22000, 'select * from summit_ide_page(:id, :applicationId)');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num)
 values (-22000, -20102, 'RENDER_PG1', 1);
@@ -131,7 +131,7 @@ insert into field_label (id, field_id, label_id) values
 -- Dropdown options: page-level templates from the TEMPLATE table.
 -- Exactly two columns (key, display value), processed with dml_select.
 insert into source (id, "source")
-values (-22001, 'select id, description from template where class_name = ''org.awiki.kamikaze.summit.dto.render.PageDto'' order by id desc');
+values (-22001, 'select id, description from template where class_name = ''org.awiki.kamikaze.summit.dto.render.PageDto'' or CAST(id as VARCHAR) = :template_id order by id desc');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-22001, -22004, -22001, 'N');
@@ -151,8 +151,7 @@ values (-22007, -22007, -22007, 'Y');
 ---------------------------------------------------------------------------
 
 insert into source (id, "source") values
-  (-22002, 'with new_page as (insert into page (id, template_id, name) select nextval(''page_seq''), CAST(:template_id as NUMERIC), :name returning id), new_ap as (insert into application_page (id, application_id, page_id, page_num) select nextval(''application_page_seq''), CAST(:applicationId as NUMERIC), id, CAST(:page_num as NUMERIC) from new_page returning id) select id from new_page'),
-  (-22003, 'with upd as (update page set template_id = CAST(:template_id as NUMERIC), name = :name where CAST(id as VARCHAR) = :id returning id) update application_page set page_num = CAST(:page_num as NUMERIC) where page_id in (select id from upd)');
+  (-22002, 'select summit_ide_save_page(:id, :applicationId, :name, :page_num, :template_id)');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-22001, -20102, 'POST1', 1, 'Page created.'),
@@ -160,7 +159,7 @@ insert into page_processing (id, page_id, processing_type_code, processing_num, 
 
 insert into page_processing_source (id, page_processing_id, source_id, source_type_code) values
   (-22001, -22001, -22002, 'dml_selcel'),
-  (-22002, -22002, -22003, 'dml_modify');
+  (-22002, -22002, -22002, 'dml_selcel');
 
 insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name)
 values (-22005, -22001, 0, 'id');
@@ -184,14 +183,14 @@ insert into page_processing_conditional (id, page_processing_id, conditional_id)
 ---------------------------------------------------------------------------
 
 insert into source (id, "source") values
-  (-22010, 'with del_ap as (delete from application_page where CAST(page_id as VARCHAR) = :id returning id) delete from page where CAST(id as VARCHAR) = :id'),
+  (-22010, 'select summit_ide_delete_page(:id, :applicationId)'),
   (-22011, 'select ''true'' where :REQUEST = ''Delete''');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message)
 values (-22004, -20102, 'POST1', 3, 'Page deleted.');
 
 insert into page_processing_source (id, page_processing_id, source_id, source_type_code)
-values (-22004, -22004, -22010, 'dml_modify');
+values (-22004, -22004, -22010, 'dml_selcel');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-22005, -22011, 'dml_selcel', 'TEXT_TRUE');
@@ -216,8 +215,8 @@ insert into validation_conditional (id, validation_id, conditional_id)
 values (-22000, -22000, -22007);
 
 ---------------------------------------------------------------------------
--- Branches: after a Save, land on the NEW page's edit page (the POST1
--- write-back replaced :id with the generated id); after an Update or Delete,
+-- Branches: after a Save or Update, land on the page overview (-28000, p8;
+-- the POST1 write-back replaced :id with the generated id); after a Delete,
 -- land back on the Pages-in-Application report. The :name variables in the
 -- static URL templates substitute from the (post-write-back) submitted form.
 ---------------------------------------------------------------------------
@@ -227,9 +226,10 @@ select 'BRANCH1', 'Page Branch After Page POST Processing', 3
 where not exists (select 1 from code_processing_type where code = 'BRANCH1');
 
 insert into source (id, "source") values
-  (-22008, 'select ''true'' where :REQUEST in (''Update'', ''Delete'')'),
+  (-22008, 'select ''true'' where :REQUEST = ''Delete'''),
   (-22009, '/run/-20000/-20002?applicationId=:applicationId'),
-  (-22014, '/run/-20000/-20102?id=:id');
+  (-22014, '/run/-20000/-28000?id=:id'),
+  (-22015, 'select ''true'' where :REQUEST in (''Save'', ''Update'')');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num) values
   (-22005, -20102, 'BRANCH1', 4),
@@ -239,9 +239,8 @@ insert into page_processing_source (id, page_processing_id, source_id, source_ty
   (-22005, -22005, -22014, 'static'),
   (-22003, -22003, -22009, 'static');
 
--- The Save branch reuses the :REQUEST = 'Save' conditional source (-22004).
 insert into conditional (id, source_id, source_type_code, conditional_type_code) values
-  (-22008, -22004, 'dml_selcel', 'TEXT_TRUE'),
+  (-22008, -22015, 'dml_selcel', 'TEXT_TRUE'),
   (-22004, -22008, 'dml_selcel', 'TEXT_TRUE');
 
 insert into page_processing_conditional (id, page_processing_id, conditional_id) values
@@ -274,5 +273,25 @@ insert into field_conditional (id, field_id, conditional_id) values
   (-22001, -22006, -22003),  -- Update  : shown when the page exists
   (-22002, -22007, -22003),  -- Regions : shown when the page exists
   (-22003, -22008, -22006);  -- Delete  : shown when the page exists with no regions/processings/validations
+
+-- Instead of Delete: why it is not offered.
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-22009, -90, 'help_delete', 'dml_selcel', 'TEXT', null);
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-22009, -22000, -22009, 30);
+
+insert into source (id, "source") values
+  (-22016, 'select ''To delete this page, first delete its '' || string_agg(what || '' ('' || n || '')'', '', '' order by what) || ''.'' from (select ''regions'' as what, count(*) as n from page_region where CAST(page_id as VARCHAR) = :id union all select ''processing'', count(*) from page_processing where CAST(page_id as VARCHAR) = :id union all select ''validations'', count(*) from validation where CAST(page_id as VARCHAR) = :id) parts where n > 0'),
+  (-22017, 'select 1 from page p where p.id = :id and (exists (select 1 from page_region pr where pr.page_id = p.id) or exists (select 1 from page_processing pp where pp.page_id = p.id) or exists (select 1 from validation v where v.page_id = p.id))');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-22009, -22009, -22016, 'N');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-22009, -22017, 'dml_selcel', 'EXISTS');
+
+insert into field_conditional (id, field_id, conditional_id)
+values (-22009, -22009, -22009);
 
 COMMIT;

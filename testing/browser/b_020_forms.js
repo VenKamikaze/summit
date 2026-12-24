@@ -5,7 +5,7 @@ const { run } = require('./lib');
 const APP_FORM = '/run/-20000/-21100';
 const REGION_FORM = '/run/-20000/-23100';
 const PAGES_REPORT = -20000;
-const REGIONS_REPORT = -23000;
+const REGIONS_REPORT = -28001;
 const NAME = 'ZZ Browser Form';
 const NUM = 999120;
 
@@ -58,12 +58,16 @@ run('Forms in the browser', {
       t.eq('rows left', '0', t.sql(`select count(*) from application where application_num = ${NUM + 1}`));
     },
 
-    'the report shows its rows after Update leads back to it': async (t) => {
+    'a page is renamed by way of the report and its overview': async (t) => {
       const page = await t.open(`/run/-20000/-20002?pageParams=applicationId:${appId(t)}`);
       await t.rows(page, PAGES_REPORT, `${NAME} Page 1`).click();
+      await page.waitForURL(/\/-28000\?/);
+      await page.locator('[name="Page settings"]').click();
       await page.waitForURL(/\/-20102\?/);
       await page.locator('form [name="name"]').fill(`${NAME} Page 1b`);
       await t.submit(page, 'Update');
+      await page.waitForURL(/\/-28000\?/);
+      await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Pages' }).click();
       await t.rows(page, PAGES_REPORT, `${NAME} Page 1b`).waitFor();
       t.eq('rows of this application only', 2, await t.rows(page, PAGES_REPORT).count());
       t.sql(`update page set name = '${NAME} Page 1' where name = '${NAME} Page 1b'`);
@@ -101,7 +105,7 @@ run('Forms in the browser', {
     'a refused form keeps what was typed': async (t) => {
       const page = await t.open(`${REGION_FORM}?pageParams=id:0,pageId:${pageId(t, 2)}`);
       await page.locator('form [name="name"]').fill('');
-      // The number is required as well, so nothing can be saved here.
+      // Not valid SQL, so nothing can be saved here.
       await page.locator('form [name="source"]').fill(`select '${NAME}'\n&lt;`);
       await t.submit(page, 'Save');
       t.eq('text area after the refusal', `select '${NAME}'\n&lt;`, await t.value(page, 'source'));
