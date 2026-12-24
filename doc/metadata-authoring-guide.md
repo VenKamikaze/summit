@@ -96,6 +96,9 @@ Consequences:
 - Every bind in a `RENDER_PG1` source must be present in the parameter map or
   the page fails ("No value supplied for the SQL parameter"). Hence the create
   convention: links to a blank form pass `pageParams=id:0` (id 0 never exists).
+  For the same reason every such bind should also be a field (hidden if need be) of the
+  page's form: when a submit is refused, the page is rendered again from the submitted
+  form only, without the parameters of the URL.
   An empty value (`id:`) arrives as `''`, which binds as SQL NULL for a NUMBER field.
 - The bind scraper is a naive `:word` regex that **skips a bind if a later
   quoted literal starts with a non-word character**: `NULLIF(:x, '')` hides
