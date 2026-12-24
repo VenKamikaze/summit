@@ -416,7 +416,7 @@ insert into conditional (id, source_id, source_type_code, conditional_type_code)
 -- Delete only shows when the region exists AND has no fields: deletes are
 -- bottom-up (no cascade to fields) for now.
 insert into source (id, "source")
-values (-23116, 'select 1 from region r where r.id = :id and not exists (select 1 from region_field rf where rf.region_id = r.id)');
+values (-23116, 'select 1 from region r where r.id = :id and not exists (select 1 from region_field rf where rf.region_id = r.id) and summit_ide_delete_warning(''region'', r.id, summit_ide_to_id(CAST(:pageId as VARCHAR))) is null');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-23106, -23116, 'dml_selcel', 'EXISTS');
@@ -445,7 +445,7 @@ insert into field_source (id, field_id, source_id, flag_default_value) values
 
 -- Takes the place of Delete when there are fields. Regions of the IDE cannot be deleted.
 insert into source (id, "source")
-values (-23151, 'select 1 from region r where r.id = :id and exists (select 1 from region_field rf where rf.region_id = r.id) and not exists (select 1 from page_region pr join application_page ap on ap.page_id = pr.page_id where pr.region_id = r.id and ap.application_id in (-20000, -1))');
+values (-23151, 'select 1 from region r where r.id = :id and (exists (select 1 from region_field rf where rf.region_id = r.id) or summit_ide_delete_warning(''region'', r.id, summit_ide_to_id(CAST(:pageId as VARCHAR))) is not null) and not exists (select 1 from page_region pr join application_page ap on ap.page_id = pr.page_id where pr.region_id = r.id and ap.application_id in (-20000, -1))');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-23150, -23151, 'dml_selcel', 'EXISTS');
@@ -461,8 +461,8 @@ insert into region_field (id, region_id, field_id, field_num)
 values (-23194, -23100, -23194, 30);
 
 insert into source (id, "source") values
-  (-23195, 'select ''To delete this region, first delete its fields and buttons ('' || count(*) || ''). Or choose Delete with contents.'' from region_field where CAST(region_id as VARCHAR) = :id'),
-  (-23196, 'select 1 from region r where r.id = :id and exists (select 1 from region_field rf where rf.region_id = r.id) and not exists (select 1 from page_region pr join application_page ap on ap.page_id = pr.page_id where pr.region_id = r.id and ap.application_id in (-20000, -1))');
+  (-23195, 'select case when count(*) > 0 then ''To delete this region, first delete its fields and buttons ('' || count(*) || ''). Or choose Delete with contents.'' else ''Without this region here, more people can open other pages. Choose Delete with contents to see which.'' end from region_field where CAST(region_id as VARCHAR) = :id'),
+  (-23196, 'select 1 from region r where r.id = :id and (exists (select 1 from region_field rf where rf.region_id = r.id) or summit_ide_delete_warning(''region'', r.id, summit_ide_to_id(CAST(:pageId as VARCHAR))) is not null) and not exists (select 1 from page_region pr join application_page ap on ap.page_id = pr.page_id where pr.region_id = r.id and ap.application_id in (-20000, -1))');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-23194, -23194, -23195, 'N');

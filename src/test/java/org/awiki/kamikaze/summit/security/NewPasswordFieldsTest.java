@@ -13,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -71,6 +73,27 @@ class NewPasswordFieldsTest
     void sqlGetsTheHashAndTheUrlNothing() throws Exception {
         save("top secret", "x").andExpect(status().isFound()).andExpect(header().string("Location", "/run/-32500/-32500?other=x"));
         assertTrue(stored().startsWith("{bcrypt}"), stored());
+        assertTrue(passwordEncoder.matches("top secret", stored()));
+    }
+
+    /** Of the kind that is hashed and of the kind that is not; a URL or a query as the target; typed or selected by the processing. */
+    @ParameterizedTest
+    @CsvSource({ "static, /x?a=:secret&b=:plain&c=:other", "dml_selcel, 'select concat(''/x?a='', :secret, ''&b='', :plain, ''&c='', :other)'" })
+    void branchesDoNotGetAPassword(final String type, final String target) throws Exception {
+        jdbc.execute("""
+            insert into field (id, template_id, name, source_type_code, field_type_code) values (-32593, -71, 'plain', 'static', 'TEXT');
+            insert into region_field (id, region_id, field_id, field_num) values (-32593, -32500, -32593, 4);
+            insert into source (id, source) values (-32592, 'select name from application where id = -32500');
+            insert into page_processing (id, page_id, processing_type_code, processing_num) values (-32592, -32500, 'POST1', 2), (-32591, -32500, 'BRANCH1', 3);
+            insert into page_processing_source (id, page_processing_id, source_id, source_type_code) values (-32592, -32592, -32592, 'dml_selcel');
+            insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name) values (-32592, -32592, 0, 'secret');
+            """);
+        jdbc.update("insert into source (id, source) values (-32591, ?)", target);
+        jdbc.update("insert into page_processing_source (id, page_processing_id, source_id, source_type_code) values (-32591, -32591, -32591, ?)", type);
+
+        mvc.perform(post("/run/-32500/-32500").cookie(CSRF).param("_csrf", CSRF.getValue()).param("__SUMMIT_FORM_ID__", "form--32500")
+                .param("Save", "Save").param("secret", "top secret").param("plain", "in plain text").param("other", "x"))
+                .andExpect(status().isFound()).andExpect(header().string("Location", "/x?a=&b=&c=x"));
         assertTrue(passwordEncoder.matches("top secret", stored()));
     }
 
