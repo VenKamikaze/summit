@@ -56,14 +56,14 @@ select setval('application_page_seq', greatest((select coalesce(max(id), 1) from
 -- Page (template -100 = Summit Standard Page Style 1). Keeps the stub's id
 -- -20102 because the pages report's links already target it.
 insert into page (id, template_id, "name")
-values (-20102, -100, 'Page - Create / Edit');
+values (-20102, -100, 'Page settings');
 
 insert into application_page (id, application_id, page_id, page_num)
 values (-20102, -20000, -20102, 4);
 
 -- Form region (template -103 = Summit - Internal Edit - Form Region)
 insert into region (id, template_id, "name", code_region_position, code_region_type, source_type_code)
-values (-22000, -103, 'Page Form', 'body1', 'Form', 'static');
+values (-22000, -103, 'Page settings', 'body1', 'Form', 'static');
 
 insert into page_region (id, page_id, region_id, region_num)
 values (-22000, -20102, -22000, 1);

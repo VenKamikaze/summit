@@ -14,6 +14,51 @@ Summit.Page = Summit.Page || {
   initialise : function(contextPath, apiPath) {
     this.contextPath = contextPath;
     this.apiPath = apiPath;
+    this.initialiseNavigation($(".summit-nav"));
+  },
+
+  /* Entries with children, and on small screens the navigation as a whole, open and close with a
+   * button. In the top bar the children drop down: one list at a time, closed by Escape or by going elsewhere. */
+  initialiseNavigation : function(nav) {
+    var setOpen = function(items, open) {
+      items.toggleClass("open", open).children("button[aria-expanded]").attr("aria-expanded", String(open));
+    };
+    var dropDowns = function() {
+      return nav.find("li.open").filter(function() { return $(this).children("ul").css("position") === "absolute"; });
+    };
+    /* Show where the current page is, except in a drop-down */
+    var reset = function() {
+      setOpen(nav, false);
+      nav.find("li:has(> ul)").each(function() {
+        setOpen($(this), $(this).hasClass("active") && $(this).children("ul").css("position") !== "absolute");
+      });
+    };
+    reset();
+    window.matchMedia("(max-width: 48rem)").addEventListener("change", reset);
+
+    nav.on("click", "button[aria-expanded]", function() {
+      var item = $(this).parent();
+      setOpen(item, !item.hasClass("open"));
+      var list = item.children("ul").removeClass("align-end");
+      if(dropDowns().is(item) && list[0].getBoundingClientRect().right > document.documentElement.clientWidth) {
+        list.addClass("align-end");
+      }
+    });
+    $(document).on("click focusin", function(event) {
+      setOpen(dropDowns().filter(function() { return !this.contains(event.target); }), false);
+    });
+    $(document).on("keydown", function(event) {
+      if(event.key !== "Escape") {
+        return;
+      }
+      var open = dropDowns();
+      if(open.length === 0) {
+        open = nav.filter(".open");
+      }
+      var hadFocus = open.filter(function() { return this.contains(document.activeElement); });
+      setOpen(open, false);
+      hadFocus.children("button[aria-expanded]").trigger("focus");
+    });
   },
 
   /* Thanks to Sameer Kazi on Stackoverflow: https://stackoverflow.com/questions/19491336/get-url-parameter-jquery-or-how-to-get-query-string-values-in-js */

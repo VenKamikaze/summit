@@ -14,6 +14,7 @@ tables:
 
 ```
 APPLICATION
+  ├─ NAVIGATION_ENTRY (navigation_num, parent_id, label, page_id or url)
   └─ APPLICATION_PAGE (page_num)
        └─ PAGE (template_id)
             ├─ PAGE_REGION (region_num)
@@ -28,6 +29,7 @@ APPLICATION
             │    ├─ PAGE_PROCESSING_SOURCE ─ SOURCE (source_type_code)
             │    ├─ PAGE_PROCESSING_SOURCE_SELECT (field_index → field_name)
             │    └─ PAGE_PROCESSING_CONDITIONAL ─ CONDITIONAL (gate)
+            ├─ PAGE_BREADCRUMB (parent_page_id, source: label + parameters of the parent page)
             └─ VALIDATION (validation_num, validation_type_code, field_name, error_message)
                  └─ VALIDATION_CONDITIONAL ─ CONDITIONAL (gate)
 ```
@@ -56,7 +58,8 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 
 | id    | template                                   |
 |-------|--------------------------------------------|
-| -100  | standard page                              |
+| -100  | standard page, navigation across the top   |
+| -105  | standard page, navigation down the left    |
 | -200  | report region (interactive, AJAX table)    |
 | -103  | form region                                |
 | -50   | report row-link field                      |
@@ -93,12 +96,13 @@ Consequences:
 - In page-processing SQL, compare numeric columns as
   `CAST(col as VARCHAR) = :bind` and cast numeric DML values as
   `CAST(:bind as NUMERIC)`. In field-bound SQL, compare directly: `col = :id`.
-- Every bind in a `RENDER_PG1` source must be present in the parameter map or
-  the page fails ("No value supplied for the SQL parameter"). Hence the create
-  convention: links to a blank form pass `pageParams=id:0` (id 0 never exists).
-  For the same reason every such bind should also be a field (hidden if need be) of the
-  page's form: when a submit is refused, the page is rendered again from the submitted
-  form only, without the parameters of the URL.
+- In a `RENDER_PG1` source a parameter that was not passed is NULL, so a form opened
+  without its id is blank. In processing on submit it is an error ("No value supplied
+  for the SQL parameter"): the form lacks that field. Links to a blank form still pass
+  `pageParams=id:0` (id 0 never exists), to say that it creates a row.
+  Every such bind should also be a field (hidden if need be) of the page's form: when a
+  submit is refused, the page is rendered again from the submitted form only, without
+  the parameters of the URL.
   An empty value (`id:`) arrives as `''`, which binds as SQL NULL for a NUMBER field.
 - The bind scraper is a naive `:word` regex that **skips a bind if a later
   quoted literal starts with a non-word character**: `NULLIF(:x, '')` hides
@@ -391,6 +395,62 @@ starts with a word character.
 - Child pages derive parent ids by joining up from the row id rather than
   passing extra params (keeps render sources single-bind, §5.2).
 
+### 6.1 Navigation
+
+Page templates -100 and -105 show the application's navigation. Without any
+setup it lists the application's pages that can be opened without parameters, in
+`page_num` order: pages without RENDER_PG1 processing whose region queries have
+no binds. If there are more than eight, the first seven are shown and
+the rest go in a "More" group. To choose the entries yourself, insert `NAVIGATION_ENTRY`
+rows; one row
+replaces the whole default list.
+
+```sql
+insert into navigation_entry (id, application_id, parent_id, navigation_num, label, page_id, url) values
+  (-25060, -25000, null,   10, 'Widgets',   -25001, null),              -- a page of this application
+  (-25061, -25000, null,   20, 'Reports',   null,   null),              -- a heading for its children
+  (-25062, -25000, -25061, 10, 'Late ones', null,   '/run/-25000/-25002?status=late'); -- relative to the context path
+```
+
+An entry is shown without a link if its page is not in the application, or its URL is
+not relative, http(s) or mailto. The entry of the current page is highlighted. On a page without an entry it is the
+closest page above it in the breadcrumb.
+
+### 6.2 Breadcrumb
+
+A `PAGE_BREADCRUMB` row names the page above and has a query that returns one row:
+this page's own label, then the parameters the page above needs (column name =
+parameter name, quoted if it has capitals). The renderer runs the page above's
+query with those parameters, and so on up to a page without a row or a parent.
+
+```sql
+-- Widget form (id:<id>, or id:0,shopId:<id> to create) below the widgets report (shopId:<id>)
+insert into page_breadcrumb (id, page_id, parent_page_id, source) values (-25060, -25020, -25001,
+  'select coalesce(w.name, ''New widget''), coalesce(CAST(w.shop_id as VARCHAR), :shopId) as "shopId" from (select 1) one left join widget w on CAST(w.id as VARCHAR) = :id');
+```
+
+- Binds are the page's parameters, always VARCHAR. One that was not passed is null, not
+  an error. The bind scraper is not involved, so `''` after a bind is fine here.
+- Return a row in create mode too (the `(select 1) one left join` above).
+- A page above cannot be opened if one of its parameters is null (or there is no row).
+  The trail then leaves it out and goes on with the one above that.
+- An error in the query is logged, and the page renders with the trail found so far.
+
+Deleting a page also deletes its navigation entries and breadcrumb. A file that deletes
+and re-inserts its page in one transaction keeps them, so these rows can live in any
+file. Deleting an application does delete its navigation: put the entries in the file that
+owns the application if that file deletes it.
+
+### 6.3 Look and feel
+
+The styles are plain CSS in `static/styles`. Colours, fonts and spacing are custom
+properties in `theme.css`; its header shows how an application overrides them from its
+own page template. Submit buttons (-80) look primary and JavaScript buttons (-81)
+secondary, but a button named Create... is primary and Delete... or Remove...
+destructive. In a template of your own, the classes `summit-button-primary`,
+`-secondary` and `-danger` choose explicitly. A textarea is monospace if its field
+name contains source, sql, html or script.
+
 ## 7. Loading and verifying
 
 1. Load the file: `PGPASSWORD=summit_dev psql -h localhost -U summit -d summit -v ON_ERROR_STOP=1 -q -f <file.sql>` — no app restart needed for metadata-only changes.
@@ -415,7 +475,7 @@ When something is wrong, the page says so (unless `summit.show-error-details` is
 
 - [ ] Binds: field-typed vs parameter-map-VARCHAR — CAST accordingly (§2).
 - [ ] No `''` (or other non-word-leading) quoted literal after any bind.
-- [ ] Every RENDER_PG1 bind present in the parameter map; create links pass `id:0`.
+- [ ] Create links pass `id:0`; every bind of a POST1 source has a field in the form.
 - [ ] `flag_default_value='Y'` ⇒ `default_source_type_code` set.
 - [ ] Buttons: field_type `SUBMIT`, template in -80..-89; form has a button named for each `:REQUEST` it handles.
 - [ ] Delete buttons use template -83, which asks first. A static field source replaces the question

@@ -35,7 +35,7 @@ assert_contains "Page Name label renders" '>Page Name</label>'
 assert_contains "Page Number label renders" '>Page Number</label>'
 assert_contains "Page Template label renders" '>Page Template</label>'
 assert_contains "template dropdown sourced from TEMPLATE table" \
-  '<select name="template_id" id="-22004"><option  value="-100">Summit Standard Page Style 1</option></select>'
+  '<select name="template_id" id="-22004"><option  value="-100">Summit Standard Page Style 1</option><option  value="-105">Summit Standard Page - Side Navigation</option></select>'
 
 echo "Edit mode for an existing page (the IDE applications list -21000)"
 http_get "${PAGE}?pageParams=id:-21000"
