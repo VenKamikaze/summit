@@ -138,6 +138,17 @@ report row-link -50.
 - Rendering maps only the page itself: the mappers do not follow references to the application, or to other
   pages/regions sharing a region, field or source (`PageDto.applicationPages` etc. are empty).
 
+## Copy, export, import, delete (since 2026-12-24)
+
+PL/pgSQL functions in `summitdev-20261224-ide-p9-lifecycle.sql` (IDE pages -29000..-29600,
+usage in the authoring guide §7.1). All work on the model in `summit_ide_metadata_tables()`:
+which table belongs to which, and what its `*_id` columns mean. **Describe every new metadata
+table or reference column there**, or copies and exports miss it (`t_140` checks). A copy is an
+export plus an import, so both have the same coverage. Every delete in the IDE goes through
+`summit_ide_run_delete`: a page, region or field that is used in several places is only taken out of the one
+it was opened from, so links to these forms pass `applicationId`, `pageId` or `regionId`. Tables that are not exported on purpose
+(codes, sessions, `summit_sql_file`) are listed in `t_140`.
+
 ## Processor / formatter dispatch
 
 - SOURCE_TYPE_CODE → processor (`ProxySourceProcessorServiceImpl`, keyed by
