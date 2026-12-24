@@ -81,7 +81,7 @@ assert_contains "position pre-selected" 'selected="selected" value="body1"'
 assert_contains "type pre-selected" 'selected="selected" value="Report"'
 assert_contains "source type pre-selected" 'selected="selected" value="dml_report"'
 assert_contains "region SQL shown in the textarea" \
-  $'\n''select id, application_num as &quot;Application Number&quot;, name as &quot;Application Name&quot; from application order by name</textarea>'
+  $'\n'"$(sql "select replace(source, '\"', '&quot;') from source where id = -21000")</textarea>"
 assert_contains "Update button shown" 'name="Update"'
 assert_contains "Fields button navigates to fields report with this region id" \
   "location.href='/run/-20000/-24000?pageParams=regionId:' + document.getElementById('-23100').value;"

@@ -66,7 +66,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
 values (-21001, -50, 'applications-sprt-link', 'static', 'TEXT', 'static');
 
 insert into region_field (id, region_id, field_id, field_num)
-values (-21001, -21000, -21001, 0);
+values (-21001, -21000, -21001, 1);
 
 insert into source (id, "source")
 values (-21001, '##__CONTEXTPATH__##/run/-20000/-21100?pageParams=id:');
@@ -83,7 +83,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
 values (-21002, -81, 'New with Details', 'static', 'SUBMIT', 'static');
 
 insert into region_field (id, region_id, field_id, field_num)
-values (-21002, -21000, -21002, 3);
+values (-21002, -21000, -21002, 4);
 
 -- id:0 puts the form in "create" mode: the id never exists, and the form page's
 -- render processing requires an :id parameter to be present.
@@ -99,7 +99,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
 values (-21003, -81, 'Create Application', 'static', 'SUBMIT', 'static');
 
 insert into region_field (id, region_id, field_id, field_num)
-values (-21003, -21000, -21003, 2);
+values (-21003, -21000, -21003, 3);
 
 insert into source (id, "source")
 values (-21003, 'location.href=''##__CONTEXTPATH__##/run/-20000/-26200'';');
@@ -112,7 +112,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
 values (-21060, -90, 'introduction', 'static', 'TEXT', 'static');
 
 insert into region_field (id, region_id, field_id, field_num)
-values (-21060, -21000, -21060, 1);
+values (-21060, -21000, -21060, 2);
 
 insert into source (id, "source") values
   (-21060, 'A Summit application is a set of pages with reports and forms on the tables of this database. You build it here, by filling in forms, and every change shows as soon as you save it.
