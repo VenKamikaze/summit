@@ -172,11 +172,44 @@ PIDS=()
 for i in 1 2 3 4; do
   sql "begin; select summit_ide_copy_page(-37003, -37000, -37000, null, 'ZZ Parallel'), pg_sleep(0.3); commit" > /dev/null &
   PIDS+=($!)
+  sql "begin; select summit_ide_add_page(-37000, 'ZZ Parallel'), pg_sleep(0.3); commit" > /dev/null &
+  PIDS+=($!)
 done
 wait "${PIDS[@]}"
-assert_sql "each gets a page number of its own" "4|4" \
+assert_sql "each gets a page number of its own, also in the wizard" "8|8" \
   "select count(*), count(distinct ap.page_num) from application_page ap join page p on p.id = ap.page_id where ap.application_id = -37000 and p.name = 'ZZ Parallel'"
 sql "select summit_ide_delete_page(p.id, -37000, 'zz parallel') from page p where p.name = 'ZZ Parallel'" > /dev/null
+
+sql "begin; select id from application where id = -37000 for no key update; select pg_sleep(2); commit" > /dev/null &
+HOLDER=$!
+sleep 0.5
+submit "/run/-20000/-20102?pageParams=id:0,applicationId:-37000" -22000 "id=0" "applicationId=-37000" "name=ZZ Waited" "page_num=70" "template_id=-100" "Save=Save"
+sleep 0.2
+kill -0 "${HOLDER}" 2> /dev/null; assert_eq "the page form waits for others that pick a number" "1" "$?"
+wait "${HOLDER}"
+WAITED="$(id_of -37000 page "ZZ Waited")"
+assert_eq "and then saves" "${SUMMIT_URL}/run/-20000/-20102?id=${WAITED}" "${REDIRECT_URL}"
+http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
+sql "select summit_ide_delete_page(${WAITED}, -37000, '70')" > /dev/null
+
+echo "The IDE offers no copies of itself, which would be open to everyone"
+sql "insert into page (id, template_id, name) values (-37090, -100, 'ZZ With IDE region');
+     insert into application_page (id, application_id, page_id, page_num) values (-37090, -37050, -37090, 90);
+     insert into page_region (id, page_id, region_id, region_num) values (-37090, -37090, -21000, 1)" > /dev/null
+for page in "-21100?id=-20000" "-21100?id=-1" "-21100?id=-37050" "-20102?id=-21000" "-20102?id=-37090" \
+            "-29000?id=-20000" "-29000?id=-37050" "-29400?id=-21000" "-29400?id=-37090"; do
+  http_get "/run/-20000/${page}"
+  assert_http_ok "GET ${page}"
+  assert_not_contains "no Copy" 'name="Copy"'
+done
+submit_refused "/run/-20000/-29000?id=-20000" -29000 "id=-20000" "application_num=37053" "name=ZZ IDE" "Copy=Copy"
+assert_contains "refused if asked for anyway" 'This application has pages of the Summit IDE.'
+assert_sql "and not made" "0" "select count(*) from application where application_num = 37053"
+submit_refused "/run/-20000/-29400?id=-37090" -29400 "id=-37090" "applicationId=-37050" "to_application=-37000" "page_num=" "name=ZZ x" "Copy=Copy"
+assert_contains "a page too" 'This page belongs to the Summit IDE.'
+sql "delete from page_region where id = -37090; delete from application_page where id = -37090; delete from page where id = -37090" > /dev/null
+http_get "/run/-20000/-21100?id=-37050"
+assert_contains "without the region there is a Copy again" 'name="Copy"'
 
 echo "Not into Summit's own applications"
 http_get "/run/-20000/-29400?id=-37001&applicationId=-37000"
@@ -208,7 +241,7 @@ assert_sql "an application with automatic navigation gets no entry, which would 
   "select count(*) from navigation_entry where page_id = summit_ide_copy_page(-37001, -37000, 1, null, 'ZZ Items 2')"
 sql "select summit_ide_delete_page(p.id, 1, 'ZZ Items 2') from page p where p.name = 'ZZ Items 2'" > /dev/null
 
-echo "The IDE itself can be copied, and the copy works"
+echo "From psql the IDE itself can be copied, and the copy works"
 IDE="$(sql "select summit_ide_copy_application(-20000, '37090', 'ZZ IDE')")"
 assert_eq "same contents" "$(export_without_title -20000)" "$(export_without_title "${IDE}")"
 http_get "/run/${IDE}/$(id_of "${IDE}" page "Application settings")?id=-37050"

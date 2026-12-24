@@ -1072,6 +1072,21 @@ language sql immutable as $fn$
   select p_application_id in (-20000, -1)
 $fn$;
 
+-- Does an application or page have something that only those who may use the IDE can open
+-- (IdeAccess.java: the same applications, and pages that share a region with them)? A copy
+-- has other ids, so it would be open to everyone. The IDE offers none; from psql it works.
+create or replace function summit_ide_has_ide_page(p_kind text, p_id bigint) returns boolean
+language sql stable as $fn$
+  with ide_page as (select page_id from application_page where application_id in (-20000, -10000, -1)),
+       copied as (select page_id from application_page where p_kind = 'application' and application_id = p_id
+                  union all select p_id where p_kind = 'page')
+  select (p_kind = 'application' and p_id in (-20000, -10000, -1))
+      or exists (select 1 from copied where page_id in (select page_id from ide_page))
+      or exists (select 1 from copied c join page_region pr on pr.page_id = c.page_id
+                   join page_region shared on shared.region_id = pr.region_id
+                  where shared.page_id in (select page_id from ide_page))
+$fn$;
+
 create or replace function summit_ide_check_confirmation(p_what text, p_name text, p_num bigint, p_confirm text) returns void
 language plpgsql as $fn$
 declare
@@ -1493,22 +1508,32 @@ insert into validation (id, page_id, name, validation_num, validation_type_code,
   (-29500, -29500, 'confirm not null', 1, 'NOT_NULL', 'confirm', 'Enter the number or name of the page to confirm.'),
   (-29600, -29600, 'confirm not null', 1, 'NOT_NULL', 'confirm', 'Enter the number or name of the region to confirm.');
 
--- Buttons are only there if there is something to copy, export or delete.
+insert into source (id, source) values
+  (-29010, 'select 1 where summit_ide_has_ide_page(''application'', summit_ide_to_id(:id))'),
+  (-29410, 'select 1 where summit_ide_has_ide_page(''page'', summit_ide_to_id(:id))');
+insert into validation (id, page_id, name, validation_num, validation_type_code, error_message, source_id, source_type_code) values
+  (-29010, -29000, 'not the IDE', 1, 'NOTEXISTS', 'This application has pages of the Summit IDE. A copy would be open to everyone, whatever summit.ide.access says.', -29010, 'dml_selcel'),
+  (-29410, -29400, 'not the IDE', 1, 'NOTEXISTS', 'This page belongs to the Summit IDE. A copy would be open to everyone, whatever summit.ide.access says.', -29410, 'dml_selcel');
+
+-- Buttons are only there if there is something to copy, export or delete. That hides them
+-- but does not refuse a submit: the functions and validations do.
 insert into source (id, source) values
   (-29050, 'select 1 from application where id = :id'),
+  (-29051, 'select 1 from application a where a.id = :id and not summit_ide_has_ide_page(''application'', a.id)'),
   (-29350, 'select 1 from application where id = :id and not summit_ide_is_protected(id)'),
   (-29450, 'select 1 from application_page where page_id = :id and application_id = :applicationId'),
+  (-29451, 'select 1 from application_page ap where ap.page_id = :id and ap.application_id = :applicationId and not summit_ide_has_ide_page(''page'', ap.page_id)'),
   (-29550, 'select 1 from application_page where page_id = :id and application_id = :applicationId and not summit_ide_is_protected(application_id)'),
   (-29650, 'select 1 from page_region pr where pr.region_id = :id and pr.page_id = :pageId and not exists (select 1 from application_page ap where ap.page_id = pr.page_id and summit_ide_is_protected(ap.application_id))');
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
-select id, id, 'dml_selcel', 'EXISTS' from source where id in (-29050, -29350, -29450, -29550, -29650);
+select id, id, 'dml_selcel', 'EXISTS' from source where id in (-29050, -29051, -29350, -29450, -29451, -29550, -29650);
 insert into field_conditional (id, field_id, conditional_id) values
-  (-29004, -29004, -29050),
+  (-29004, -29004, -29051),
   (-29105, -29105, -29050),
   (-29106, -29106, -29050),
   (-29313, -29313, -29350),
   (-29314, -29314, -29050),
-  (-29406, -29406, -29450),
+  (-29406, -29406, -29451),
   (-29514, -29514, -29550),
   (-29515, -29515, -29450),
   (-29614, -29614, -29650);

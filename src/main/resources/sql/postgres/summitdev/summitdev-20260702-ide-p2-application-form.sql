@@ -26,11 +26,11 @@ START TRANSACTION;
 
 -- Buttons to the pages of summitdev-20261224-ide-p9-lifecycle.sql, see the end of this file
 delete from field_conditional where id in (-21150, -21151, -21152);
-delete from conditional where id in (-21150, -21151, -21152);
+delete from conditional where id in (-21150, -21151, -21152, -21154);
 delete from field_source where id in (-21150, -21151, -21152);
 delete from region_field where id in (-21150, -21151, -21152);
 delete from field where id in (-21150, -21151, -21152);
-delete from source where id in (-21150, -21151, -21152, -21153);
+delete from source where id in (-21150, -21151, -21152, -21153, -21154);
 
 delete from field_conditional where id in (-21100, -21101, -21102, -21103, -21104);
 delete from page_processing_conditional where id in (-21100, -21101, -21102, -21103, -21104);
@@ -311,8 +311,15 @@ values (-21153, 'select 1 from application a where a.id = :id and a.id not in (-
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-21152, -21153, 'dml_selcel', 'EXISTS');
 
+-- A copy of the IDE would be outside its access control (summit.ide.access).
+insert into source (id, "source")
+values (-21154, 'select 1 from application a where a.id = :id and not summit_ide_has_ide_page(''application'', a.id)');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-21154, -21154, 'dml_selcel', 'EXISTS');
+
 insert into field_conditional (id, field_id, conditional_id) values
-  (-21150, -21150, -21103),
+  (-21150, -21150, -21154),
   (-21151, -21151, -21103),
   (-21152, -21152, -21152);
 

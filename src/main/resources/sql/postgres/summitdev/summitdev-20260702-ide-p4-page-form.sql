@@ -31,11 +31,11 @@ START TRANSACTION;
 
 -- Buttons to the pages of summitdev-20261224-ide-p9-lifecycle.sql, see the end of this file
 delete from field_conditional where id in (-22050, -22051);
-delete from conditional where id in (-22050, -22051);
+delete from conditional where id in (-22050, -22051, -22053);
 delete from field_source where id in (-22050, -22051);
 delete from region_field where id in (-22050, -22051);
 delete from field where id in (-22050, -22051);
-delete from source where id in (-22050, -22051, -22052);
+delete from source where id in (-22050, -22051, -22052, -22053);
 
 delete from field_conditional where id in (-22000, -22001, -22002, -22003);
 delete from page_processing_conditional where id in (-22000, -22001, -22002, -22003, -22004);
@@ -156,11 +156,12 @@ values (-22007, -22007, -22007, 'Y');
 -- POST: Save = INSERT into PAGE + APPLICATION_PAGE (one CTE), Update = both.
 -- The Save CTE is run as dml_selcel so the generated page id is selected
 -- back; the source_select row writes it into :id for the Save branch.
+-- Both lock the application row, as everything that picks a page number does.
 ---------------------------------------------------------------------------
 
 insert into source (id, "source") values
-  (-22002, 'with new_page as (insert into page (id, template_id, name) select nextval(''page_seq''), CAST(:template_id as NUMERIC), :name returning id), new_ap as (insert into application_page (id, application_id, page_id, page_num) select nextval(''application_page_seq''), CAST(:applicationId as NUMERIC), id, CAST(:page_num as NUMERIC) from new_page returning id) select id from new_page'),
-  (-22003, 'with upd as (update page set template_id = CAST(:template_id as NUMERIC), name = :name where CAST(id as VARCHAR) = :id returning id) update application_page set page_num = CAST(:page_num as NUMERIC) where page_id in (select id from upd) and CAST(application_id as VARCHAR) = :applicationId');
+  (-22002, 'with app as (select id from application where CAST(id as VARCHAR) = :applicationId for no key update), new_page as (insert into page (id, template_id, name) select nextval(''page_seq''), CAST(:template_id as NUMERIC), :name returning id), new_ap as (insert into application_page (id, application_id, page_id, page_num) select nextval(''application_page_seq''), (select id from app), id, CAST(:page_num as NUMERIC) from new_page returning id) select id from new_page'),
+  (-22003, 'with app as (select id from application where CAST(id as VARCHAR) = :applicationId for no key update), upd as (update page set template_id = CAST(:template_id as NUMERIC), name = :name where CAST(id as VARCHAR) = :id returning id) update application_page set page_num = CAST(:page_num as NUMERIC) where page_id in (select id from upd) and application_id = (select id from app)');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-22001, -20102, 'POST1', 1, 'Page created.'),
@@ -311,8 +312,15 @@ values (-22052, 'select 1 from page p where p.id = :id and (exists (select 1 fro
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-22051, -22052, 'dml_selcel', 'EXISTS');
 
+-- A copy of an IDE page would be outside its access control (summit.ide.access).
+insert into source (id, "source")
+values (-22053, 'select 1 from page p where p.id = :id and not summit_ide_has_ide_page(''page'', p.id)');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-22053, -22053, 'dml_selcel', 'EXISTS');
+
 insert into field_conditional (id, field_id, conditional_id) values
-  (-22050, -22050, -22003),
+  (-22050, -22050, -22053),
   (-22051, -22051, -22051);
 
 COMMIT;

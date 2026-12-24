@@ -527,6 +527,8 @@ EOF
   `/filter/json/<region>` or `/filter/json/<app>/<page>`, and the field and region ids in
   `getElementById('...')` and in the selectors of `$()`, `jQuery()` and `querySelector()`.
   Ids in any other form (computed URLs, URLs with a host, ids as SQL values) stay as they are.
+- `summit.ide.access` protects the IDE by the ids of its applications, so a copy or import of the IDE
+  is open to everyone. The IDE has no Copy button for its own pages; the psql functions do copy them.
 - Templates of your own are included in an export, and created on import unless an equal one
   exists. Copies use the same templates. Deleting never deletes templates. An import never
   adds below a standard template (-1..-1999), and refuses templates that nothing in it uses.

@@ -358,6 +358,8 @@ language plpgsql as $fn$
 declare
   v_page bigint := summit_ide_next_id('page');
 begin
+  -- Makes others that pick a page number wait, so that no two get the same one.
+  perform 1 from application where id = p_application_id for no key update;
   insert into page (id, template_id, name) values (v_page, -100, p_name);
   insert into application_page (id, application_id, page_id, page_num)
   select summit_ide_next_id('application_page'), p_application_id, v_page, greatest(coalesce(max(page_num), 0), 0) + 1
