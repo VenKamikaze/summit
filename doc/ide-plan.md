@@ -102,13 +102,13 @@ and database state, and handle the CSRF cookie/token dance for POSTs.
 
 7. **Pages from a table + quick start** — DONE (2026-12-24):
    `summitdev/summitdev-20261224-ide-p7-wizard.sql` (wizard -26000, result page
-   -26100, quick start -26200), verified by `t_110_ide_wizard.bash` and
-   `t_111_ide_wizard_tables.bash`. Generates a working report and/or form for a
+   -26100, quick start -26200), verified by `t_110_ide_wizard.bash`,
+   `t_111_ide_wizard_tables.bash` and `t_112_ide_wizard_browser.bash`. Generates a working report and/or form for a
    database table; the decisions are listed in the shortcut section of
    `doc/metadata-authoring-guide.md`. Limitations: check constraints and exclusion
    constraints are not turned into validations; bytea and tsvector columns are left
-   out; tables or columns with a single quote in their name are not offered;
-   removing generated pages is still bottom-up.
+   out (a table that requires one can only have a report); tables or columns with a single quote in their name are not offered;
+   deleting generated pages takes the IDE's "delete page with contents".
 
 Page 6 reached (2026-07-02) — **stop and reassess** before adding
 conditions/validations/processing maintenance, per the note below. The full

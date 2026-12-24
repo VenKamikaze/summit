@@ -7,36 +7,58 @@
  * The first half of this file is the generator: PL/pgSQL functions that write
  * the same metadata rows as doc/metadata-authoring-guide.md describes. The
  * generated pages have no link back to the wizard: afterwards they are ordinary
- * pages, edited with the other IDE forms. The only function they depend on is
- * summit_valid_input (type checks in their validations).
+ * pages, edited with the other IDE forms. The only functions they depend on are
+ * summit_clean_input, summit_valid_input and summit_unchanged.
  *
  * The second half is the three pages. ID block: -26000..-26299. Re-runnable.
- * Load summitdev-20241102.sql (application -20000) first.
+ * Load summitdev-20241102.sql (application -20000) first. Needs template -83 and the
+ * navigation tables (ddl-runtime-templates-20261224.sql, ddl-theme-navigation-20261224.sql).
  */
 
 START TRANSACTION;
 
 ---------------------------------------------------------------------------
--- Runtime helper for generated validations
+-- Runtime helpers for generated pages, and just as useful in hand-written ones
 ---------------------------------------------------------------------------
 
--- Can this submitted value be stored as the given type? Blank counts as valid:
--- whether a value is required is a separate (NOT_NULL) validation. The type
+-- The submitted value as the given type prints it, or null if it is blank or not
+-- a valid value: CAST(summit_clean_input('date', :x) as date) never fails. The type
 -- comes first so that a quoted literal never follows the bind (scraper rule).
-create or replace function summit_valid_input(p_type text, p_value text) returns text
+create or replace function summit_clean_input(p_type text, p_value text) returns text
 language plpgsql stable as $fn$
+declare
+  v_result text;
 begin
   if p_value is null or length(trim(p_value)) = 0 then
-    return 'true';
+    return null;
   end if;
   perform p_type::regtype; -- rejects anything that is not a type name, before it goes into dynamic SQL
   begin
-    execute format('select cast(%L as %s)', p_value, p_type);
-    return 'true';
-  exception when data_exception or integrity_constraint_violation then
-    return 'false';
+    execute format('select cast(cast(%L as %s) as text)', p_value, p_type) into v_result;
+    return v_result;
+  -- class 42 includes undefined_table: what a regclass column says about an unknown name
+  exception when data_exception or integrity_constraint_violation or syntax_error_or_access_rule_violation or invalid_schema_name then
+    return null;
   end;
 end
+$fn$;
+
+-- Can this submitted value be stored as the given type? Blank counts as valid:
+-- whether a value is required is a separate (NOT_NULL) validation.
+create or replace function summit_valid_input(p_type text, p_value text) returns text
+language sql stable as $fn$
+  select case when coalesce(length(trim(p_value)), 0) = 0 or summit_clean_input(p_type, p_value) is not null
+              then 'true' else 'false' end
+$fn$;
+
+-- Did the form submit the value it was showing? Then an update has to keep the stored
+-- one, because a browser does not return text exactly: it changes line breaks, and a
+-- single-line input (p_single_line) drops them. Blank values matter as well: a form
+-- cannot tell '' from null.
+create or replace function summit_unchanged(p_stored text, p_submitted text, p_single_line boolean default false) returns boolean
+language sql immutable as $fn$
+  select coalesce(case when p_single_line then translate(p_stored, E'\r\n', '') = translate(p_submitted, E'\r\n', '')
+                       else regexp_replace(p_stored, E'\r\n?', E'\n', 'g') = regexp_replace(p_submitted, E'\r\n?', E'\n', 'g') end, false)
 $fn$;
 
 ---------------------------------------------------------------------------
@@ -50,12 +72,19 @@ drop function if exists summit_ide_tables();
 -- table_key is quoted and, when needed, schema-qualified: valid SQL as it is.
 -- Names containing a single quote are left out, because the bind scraper is
 -- misled by quotes in the generated SQL.
+--   pk_attnum       the primary key column, null if there is none or it has several columns
+--   missing_column  a required column that a form cannot show, so that it cannot create rows
 create function summit_ide_tables()
-returns table (table_key text, table_oid oid, table_name text, pk_attnum smallint)
+returns table (table_key text, table_oid oid, table_name text, pk_attnum smallint, missing_column text)
 language sql stable as $fn$
   select c.oid::regclass::text, c.oid, c.relname::text,
          (select i.indkey[0] from pg_index i
-           where i.indrelid = c.oid and i.indisprimary and i.indnkeyatts = 1)
+           where i.indrelid = c.oid and i.indisprimary and i.indnkeyatts = 1),
+         (select a.attname::text from pg_attribute a join pg_type t on t.oid = a.atttypid
+           where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attnotnull and a.attidentity = ''
+             and (not a.atthasdef or exists (select 1 from pg_index i where i.indrelid = c.oid and i.indisprimary and i.indkey[0] = a.attnum))
+             and coalesce(nullif(t.typbasetype, 0), t.oid) in ('bytea'::regtype, 'tsvector'::regtype, 'tsquery'::regtype)
+           order by a.attnum limit 1)
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
    where c.relkind in ('r', 'p', 'v', 'm', 'f')
@@ -103,14 +132,20 @@ $fn$;
 
 -- One row per column that belongs on a page, in column order.
 --   kind         text | textarea | integer | dropdown | other (text input, type-checked)
+--   base_type    the type's name in pg_type; of a domain, the type it is based on
+--   cast_type    what a submitted value is cast to
+--   compare_type for comparing the column with a submitted value, see summit_ide_equals
 --   is_text      plain text: stored as submitted, without a cast or type check
+--   free_text    may hold line breaks or blanks, so an update has to check summit_unchanged
+--   orderable    can be used in order by
 --   on_form      false for columns the database fills in itself
 --   default_sql  expression for the value a new row starts with, or null
 --   options_sql  option source for a dropdown
 --   ref_*        the referenced table of a foreign key, for joins and checks
 create function summit_ide_form_columns(p_table regclass, p_pk smallint)
 returns table (attnum smallint, col text, field_name text, label text, notes text, kind text, on_form boolean,
-               type_name text, is_text boolean, required boolean, keeps_blank boolean, max_length int, default_sql text, options_sql text,
+               type_name text, base_type text, cast_type text, compare_type text, is_text boolean, free_text boolean, orderable boolean,
+               required boolean, keeps_blank boolean, max_length int, exact_length int, default_sql text, options_sql text,
                ref_table text, ref_key text, ref_display text)
 language plpgsql stable as $fn$
 declare
@@ -125,6 +160,7 @@ declare
 begin
   for c in
     select a.attnum, a.attname::text as attname, format_type(a.atttypid, a.atttypmod) as full_type,
+           format_type(a.atttypid, null) as plain_type, t.typtype = 'd' as is_domain,
            b.oid as base_oid, b.typname::text as typname, b.typcategory, b.typtype,
            case when t.typtype = 'd' then t.typtypmod else a.atttypmod end as typmod,
            a.attnotnull or t.typnotnull as is_required, a.attidentity <> '' as is_identity, a.attgenerated <> '' as is_computed,
@@ -149,14 +185,25 @@ begin
     attnum := c.attnum;
     col := quote_ident(c.attname);
     type_name := c.full_type;
-    is_text := c.full_type = 'text' or c.full_type like 'character%';
+    base_type := c.typname;
+    is_text := c.typname in ('text', 'varchar', 'bpchar') and not c.is_domain;
+    -- An explicit cast to varchar(10)[] shortens the elements; without the length the database refuses them.
+    cast_type := case when c.typcategory = 'A' then c.plain_type else c.full_type end;
+    compare_type := format_type(c.base_oid, c.typmod);
+    -- A quoted type name would hide the binds before it (scraper rule).
+    if is_text or c.typtype in ('e', 'c') or compare_type like '"%' then compare_type := null; end if;
+    orderable := c.typtype = 'e' or c.typname = 'varchar' or exists (
+      select 1 from pg_opclass o join pg_am m on m.oid = o.opcmethod
+       where m.amname = 'btree' and o.opcdefault and o.opcintype = c.base_oid);
     label := summit_ide_label(case when c.confrelid is null then c.attname
                                    else coalesce(nullif(regexp_replace(c.attname, '(_id|Id|ID)$', ''), ''), c.attname) end);
     notes := coalesce(c.description, 'Column ' || c.attname);
     required := c.is_required;
     keeps_blank := false;
     v_blank := case when required then '- Select -' else '- None -' end;
-    max_length := case when c.typname in ('varchar', 'bpchar') and c.typmod > 4 then c.typmod - 4 end;
+    max_length := case when c.typname in ('varchar', 'bpchar') and c.typmod > 4 then c.typmod - 4
+                       when c.typname = 'varbit' and c.typmod > 0 then c.typmod end;
+    exact_length := case when c.typname = 'bit' and c.typmod > 0 then c.typmod end;
     default_sql := null; options_sql := null; ref_table := null; ref_key := null; ref_display := null;
 
     -- Field names are also bind names, so only word characters survive.
@@ -198,7 +245,7 @@ begin
       kind := 'dropdown';
     elsif c.typname in ('int2', 'int4', 'int8') then
       kind := 'integer';
-    elsif c.typname in ('json', 'jsonb', 'xml') then
+    elsif c.typname in ('json', 'jsonb', 'xml') or c.typcategory in ('A', 'C') then
       kind := 'textarea';
     elsif c.typcategory = 'S' then
       kind := case when max_length > 255 then 'textarea'
@@ -206,13 +253,14 @@ begin
                    when lower(c.attname) ~ '(name|title|label|code|e?mail|phone|mobile|url|website|status|type|category|city|state|country|postcode|zip|sku|ref|reference|number|color|colour|user|by|key)$' then 'text'
                    else 'textarea' end;
       if kind = 'text' then
-        -- A single-line input would drop the line breaks of existing values.
+        -- Existing values with line breaks are easier to read, and possible to edit, in a textarea.
         execute format('select exists (select 1 from (select %s as v from %s limit 1000) x where v ~ E''[\n\r]'')', col, p_table) into v_flag;
         if v_flag then kind := 'textarea'; end if;
       end if;
     else
       kind := 'other';
     end if;
+    free_text := kind <> 'dropdown' and c.typcategory in ('S', 'A', 'C', 'U') and c.typname <> 'uuid';
 
     if on_form and c.default_expr is not null then
       if required and c.typcategory = 'S' and c.default_expr ~ '^''''(::[a-z ]+)?$' then
@@ -242,6 +290,33 @@ language sql stable as $fn$
    where c.oid = p_table
      and not exists (select 1 from pg_constraint k where k.conrelid = c.oid and k.contype = 'f' and k.conkey = array[p_pk])
    order by x.n limit 1
+$fn$;
+
+-- SQL that compares a column with a submitted value: by value, so that 1.5 finds 1.50,
+-- unless p_type is null. False or null, never an error, for input that is no valid value.
+create or replace function summit_ide_equals(p_column text, p_field text, p_type text) returns text
+language sql immutable as $fn$
+  select case when p_type is null then format('CAST(%s as VARCHAR) = :%s', p_column, p_field)
+              else format('%1$s = CAST(summit_clean_input(%3$L, :%2$s) as %3$s)', p_column, p_field, p_type) end
+$fn$;
+
+-- SQL that is true if rows elsewhere keep the row p from being deleted (p_changed is
+-- null) or from getting another value in column p_changed. Null if nothing ever does.
+create or replace function summit_ide_references(p_table oid, p_pk smallint, p_changed smallint default null) returns text
+language sql stable as $fn$
+  select string_agg(format('exists (select 1 from %s c where %s%s)', k.conrelid::regclass,
+           (select string_agg(format('c.%I = p.%I', ca.attname, pa.attname), ' and ')
+              from unnest(k.conkey, k.confkey) x(child, parent)
+              join pg_attribute ca on ca.attrelid = k.conrelid and ca.attnum = x.child
+              join pg_attribute pa on pa.attrelid = k.confrelid and pa.attnum = x.parent),
+           -- a row that refers to itself can be deleted
+           case when k.conrelid = p_table and p_changed is null
+                then (select format(' and c.%1$I <> p.%1$I', a.attname) from pg_attribute a where a.attrelid = p_table and a.attnum = p_pk) end),
+           ' or ' order by k.oid)
+    from pg_constraint k
+   where k.confrelid = p_table and k.contype = 'f' and k.conparentid = 0 and has_table_privilege(k.conrelid, 'SELECT')
+     and case when p_changed is null then k.confdeltype else k.confupdtype end in ('a', 'r')
+     and (p_changed is null or p_changed = any (k.confkey))
 $fn$;
 
 ---------------------------------------------------------------------------
@@ -390,15 +465,16 @@ $fn$;
 -- Report page. The key is aliased id for row links; foreign keys show the
 -- referenced row's display column. Without a form page there are no links.
 create or replace function summit_ide_generate_report(p_application_id bigint, p_table oid, p_pk smallint,
-  p_page_id bigint, p_form_page_id bigint, p_name text, p_new_id text)
+  p_page_id bigint, p_form_page_id bigint, p_name text)
 returns void language plpgsql as $fn$
 declare
   c record;
   v_columns text := '';
   v_joins text := '';
-  v_order text := '1';
+  v_order text;
   v_headings text[] := '{}';
   v_heading text;
+  v_base text;
   v_expr text;
   v_n int := 0;
   v_region bigint;
@@ -408,42 +484,51 @@ begin
       v_columns := format('t.%s as id', c.col) || case when v_columns = '' then '' else ', ' || v_columns end;
       v_order := 't.' || c.col;
       continue when c.ref_table is null;
+    elsif p_pk is null and v_order is null and c.orderable then
+      v_order := 't.' || c.col;
     end if;
     v_expr := 't.' || c.col;
     if c.ref_table is not null then
       v_n := v_n + 1;
       v_joins := v_joins || format(' left join %1$s r%2$s on r%2$s.%3$s = t.%4$s', c.ref_table, v_n, c.ref_key, c.col);
       v_expr := format('coalesce(CAST(r%1$s.%2$s as VARCHAR), CAST(t.%3$s as VARCHAR))', v_n, c.ref_display, c.col);
-    elsif c.type_name = 'boolean' then
+    elsif c.base_type = 'bool' then
       v_expr := format('case when %1$s then ''Yes'' when not %1$s then ''No'' end', v_expr);
-    elsif c.type_name like 'timestamp%' then
+    elsif c.base_type in ('timestamp', 'timestamptz') then
       v_expr := format('CAST(date_trunc(''second'', %s) as VARCHAR)', v_expr);
     elsif c.kind = 'textarea' then
       v_expr := format('left(CAST(%s as VARCHAR), 100)', v_expr);
     end if;
-    v_heading := c.label;
-    while v_heading = any (v_headings) loop v_heading := v_heading || ' 2'; end loop;
+    -- Postgres cuts names off at 63 bytes, which must not take the number with it.
+    v_base := c.label;
+    while octet_length(v_base) > 55 loop v_base := left(v_base, -1); end loop;
+    v_heading := v_base;
+    for i in 2..1000 loop
+      exit when v_heading <> all (v_headings);
+      v_heading := v_base || ' ' || i;
+    end loop;
     v_headings := v_headings || v_heading;
     v_columns := v_columns || case when v_columns = '' then '' else ', ' end || v_expr || ' as ' || format('"%s"', v_heading);
   end loop;
 
   v_region := summit_ide_add_region(p_page_id, p_name, -200, 'Report', 'dml_report',
-    format('select %s from %s t%s order by %s', v_columns, p_table::regclass, v_joins, v_order));
+    format('select %s from %s t%s', v_columns, p_table::regclass, v_joins) || coalesce(' order by ' || v_order, ''));
   if p_form_page_id is not null then
     -- ?id= rather than pageParams=id:, where a comma would end the value (text keys).
     perform summit_ide_add_field(v_region, 'form-sprt-link', -50, 'TEXT',
       format('##__CONTEXTPATH__##/run/%s/%s?id=', p_application_id, p_form_page_id));
     perform summit_ide_add_field(v_region, 'Create', -81, 'SUBMIT',
-      format('location.href=''##__CONTEXTPATH__##/run/%s/%s?id=%s'';', p_application_id, p_form_page_id, p_new_id));
+      format('location.href=''##__CONTEXTPATH__##/run/%s/%s?id='';', p_application_id, p_form_page_id));
   end if;
 end
 $fn$;
 
 -- Form page. The hidden field id always holds the key the row was loaded with,
 -- whatever the key column is called. A key the database cannot generate gets a
--- visible field of its own, which also makes it possible to change it.
+-- visible field of its own, which also makes it possible to change it. A blank id
+-- means a new row: no key prints as an empty string, whereas 0 can be a key.
 create or replace function summit_ide_generate_form(p_application_id bigint, p_table oid, p_pk smallint,
-  p_page_id bigint, p_report_page_id bigint, p_name text, p_new_id text)
+  p_page_id bigint, p_report_page_id bigint, p_name text)
 returns void language plpgsql as $fn$
 declare
   c record;
@@ -454,6 +539,11 @@ declare
   v_pk_sequence text;
   v_key_match text;
   v_value text;
+  v_shown text;
+  v_unchanged text;
+  v_references text;
+  v_message text;
+  v_required bigint;
   v_select text;
   v_fields text[] := array['id'];
   v_defaults text := '';
@@ -461,11 +551,11 @@ declare
   v_columns text := '';
   v_values text := '';
   v_sets text := '';
-  v_children text := '';
   v_region bigint;
   v_field bigint;
   v_save bigint;
   v_change bigint;
+  v_update bigint;
   v_exists_source bigint;
   v_exists bigint;
   v_not_exists bigint;
@@ -482,6 +572,7 @@ begin
 
   v_save := summit_ide_add_conditional(summit_ide_add_source('select ''true'' where :REQUEST = ''Save'''), 'TEXT_TRUE');
   v_change := summit_ide_add_conditional(summit_ide_add_source('select ''true'' where :REQUEST in (''Save'', ''Update'')'), 'TEXT_TRUE');
+  v_update := summit_ide_add_conditional(summit_ide_add_source('select ''true'' where :REQUEST = ''Update'''), 'TEXT_TRUE');
 
   v_pk_sequence := summit_ide_key_sequence(p_table, p_pk);
 
@@ -506,55 +597,80 @@ begin
       null, c.options_sql);
     perform summit_ide_add_label(v_field, c.label, c.required, c.notes);
 
-    v_select := v_select || ', ' || case when c.type_name = 'text' or c.type_name like 'character varying%' then c.col
-      else format('CAST(%s as VARCHAR)', c.col) end;
+    v_shown := case when c.is_text and c.base_type <> 'bpchar' then c.col else format('CAST(%s as VARCHAR)', c.col) end;
+    v_select := v_select || ', ' || v_shown;
     v_fields := v_fields || c.field_name;
     if c.default_sql is not null then
       v_defaults := v_defaults || case when v_defaults = '' then '' else ', ' end || c.default_sql;
       v_default_fields := v_default_fields || c.field_name;
     end if;
 
-    -- A blank value is stored as null. length() rather than NULLIF(:x, ''): scraper rule.
-    v_value := case
-      when c.is_text then ':' || c.field_name
-      else format('CAST(:%s as %s)', c.field_name, c.type_name) end;
-    if not c.required and not c.keeps_blank then
-      v_value := format('case when length(trim(:%s)) > 0 then %s end', c.field_name, v_value);
-    end if;
     v_columns := v_columns || case when v_columns = '' then '' else ', ' end || c.col;
-    v_values := v_values || case when v_values = '' then '' else ', ' end || v_value;
-    v_sets := v_sets || case when v_sets = '' then '' else ', ' end || c.col || ' = ' || v_value;
+    v_values := v_values || case when v_values = '' then '' else ', ' end;
+    v_sets := v_sets || case when v_sets = '' then '' else ', ' end || c.col || ' = ';
+    v_value := case when c.is_text then ':' || c.field_name else format('CAST(:%s as %s)', c.field_name, c.cast_type) end;
+    v_unchanged := case when c.free_text
+      then format('summit_unchanged(%s, :%s%s)', v_shown, c.field_name, case when c.kind = 'textarea' then '' else ', true' end) end;
+    if c.required or c.keeps_blank then
+      v_values := v_values || v_value;
+      v_sets := v_sets || case when c.free_text then format('case when %s then %s else %s end', v_unchanged, c.col, v_value) else v_value end;
+    else
+      -- A blank value is stored as null. length() rather than NULLIF(:x, ''): scraper rule.
+      v_values := v_values || format('case when length(trim(:%s)) > 0 then %s end', c.field_name, v_value);
+      v_sets := v_sets || format('case%s when length(trim(:%s)) > 0 then %s end',
+        case when c.free_text then format(' when %s then %s', v_unchanged, c.col) end, c.field_name, v_value);
+    end if;
 
     if c.required then
+      -- A blank that was already there is no reason to refuse changes to other fields.
+      v_required := case when c.free_text
+        then summit_ide_add_conditional(summit_ide_add_source(
+               format('select ''true'' where :REQUEST in (''Save'', ''Update'') and not exists (select 1 from %s where %s and %s)',
+                 v_table, v_key_match, v_unchanged)), 'TEXT_TRUE')
+        else v_change end;
       perform summit_ide_add_validation(p_page_id, 'NOT_NULL', c.field_name || ' not null', c.field_name,
-        c.label || ' is required.', null, v_change);
+        c.label || ' is required.', null, v_required);
     end if;
     if c.max_length is not null and c.kind <> 'dropdown' then
       perform summit_ide_add_validation(p_page_id, 'TEXT_TRUE', c.field_name || ' length', c.field_name,
         format('%s can be at most %s characters.', c.label, c.max_length),
         format('select ''true'' where length(:%s) <= %s', c.field_name, c.max_length), v_change);
+    elsif c.exact_length is not null then
+      perform summit_ide_add_validation(p_page_id, 'TEXT_TRUE', c.field_name || ' length', c.field_name,
+        format('%s must be exactly %s characters.', c.label, c.exact_length),
+        format('select ''true'' where length(:%s) in (0, %s)', c.field_name, c.exact_length), v_change);
     end if;
     if not c.is_text and c.kind <> 'dropdown' then
       perform summit_ide_add_validation(p_page_id, 'TEXT_TRUE', c.field_name || ' format', c.field_name,
         format('%s is not a valid %s.', c.label, case
           when c.kind = 'integer' then 'whole number'
-          when c.type_name ~ '^(numeric|real|double)' then 'number'
-          when c.type_name = 'date' then 'date (YYYY-MM-DD)'
-          when c.type_name like 'timestamp%' then 'date and time (YYYY-MM-DD HH:MM:SS)'
+          when c.base_type in ('numeric', 'float4', 'float8') then 'number'
+          when c.base_type = 'date' then 'date (YYYY-MM-DD)'
+          when c.base_type in ('timestamp', 'timestamptz') then 'date and time (YYYY-MM-DD HH:MM:SS)'
           else c.type_name || ' value' end),
         format('select summit_valid_input(%L, :%s)', c.type_name, c.field_name), v_change);
     end if;
     if c.ref_table is not null and c.kind <> 'dropdown' then
       perform summit_ide_add_validation(p_page_id, 'TEXT_TRUE', c.field_name || ' exists', c.field_name,
         c.label || ' does not exist.',
-        format('select ''true'' where length(trim(:%1$s)) = 0 or exists (select 1 from %2$s where CAST(%3$s as VARCHAR) = :%1$s)',
-          c.field_name, c.ref_table, c.ref_key), v_change);
+        -- An invalid value passes: that is reported by the type check already.
+        format('select ''true'' where %s or exists (select 1 from %s where %s)',
+          case when c.compare_type is null then format('length(trim(:%s)) = 0', c.field_name)
+               else format('summit_clean_input(%L, :%s) is null', c.compare_type, c.field_name) end,
+          c.ref_table, summit_ide_equals(c.ref_key, c.field_name, c.compare_type)), v_change);
+    end if;
+    v_references := summit_ide_references(p_table, p_pk, c.attnum);
+    if v_references is not null then
+      perform summit_ide_add_validation(p_page_id, 'NOTEXISTS', c.field_name || ' referenced', c.field_name,
+        c.label || ' cannot be changed, because other records refer to it.',
+        format('select 1 from %s p where CAST(p.%s as VARCHAR) = :id and not (%s) and (%s)', v_table, v_pk,
+          summit_ide_equals('p.' || c.col, c.field_name, c.compare_type), v_references), v_update);
     end if;
   end loop;
 
   -- Unique keys whose columns are all on the form.
   for u in
-    select string_agg(format('CAST(%s as VARCHAR) = :%s', f.col, f.field_name), ' and ' order by f.attnum) as matches,
+    select string_agg(summit_ide_equals(f.col, f.field_name, f.compare_type), ' and ' order by f.attnum) as matches,
            string_agg(f.label, ' and ' order by f.attnum) as labels, min(f.field_name) as field_name
       from pg_index i
       join lateral unnest(i.indkey[0:i.indnkeyatts - 1]) k(attnum) on true
@@ -568,16 +684,10 @@ begin
       format('select 1 from %s where %s and CAST(%s as VARCHAR) <> :id', v_table, u.matches, v_pk), v_change);
   end loop;
 
-  -- Delete is only offered while no other table refers to the row, unless the database cascades.
-  select coalesce(string_agg(format(' and not exists (select 1 from %s c where %s)', k.conrelid::regclass,
-           (select string_agg(format('c.%I = p.%I', ca.attname, pa.attname), ' and ')
-              from unnest(k.conkey, k.confkey) x(child, parent)
-              join pg_attribute ca on ca.attrelid = k.conrelid and ca.attnum = x.child
-              join pg_attribute pa on pa.attrelid = k.confrelid and pa.attnum = x.parent)), '' order by k.oid), '')
-    into v_children
-    from pg_constraint k
-   where k.confrelid = p_table and k.contype = 'f' and k.confdeltype in ('a', 'r') and k.conparentid = 0
-     and has_table_privilege(k.conrelid, 'SELECT');
+  if v_sets <> '' then
+    perform summit_ide_add_validation(p_page_id, 'EXISTS', 'record exists', 'id',
+      'This record no longer exists. Save creates it again.', format('select 1 from %s where %s', v_table, v_key_match), v_update);
+  end if;
 
   v_exists_source := summit_ide_add_source(format('select 1 from %s where %s', v_table, v_key_match));
   v_exists := summit_ide_add_conditional(v_exists_source, 'EXISTS');
@@ -587,11 +697,12 @@ begin
   if v_sets <> '' then
     perform summit_ide_add_field(v_region, 'Update', -80, 'SUBMIT', null, null, v_exists);
   end if;
-  -- -83 asks for confirmation first; databases without it get a plain submit button.
-  perform summit_ide_add_field(v_region, 'Delete', coalesce((select id from template where id = -83), -80), 'SUBMIT', null, null,
-    case when v_children = '' then v_exists
+  -- Delete is only offered while no other table refers to the row, unless the database cascades.
+  v_references := summit_ide_references(p_table, p_pk);
+  perform summit_ide_add_field(v_region, 'Delete', -83, 'SUBMIT', null, null,
+    case when v_references is null then v_exists
          else summit_ide_add_conditional(summit_ide_add_source(
-                format('select 1 from %s p where CAST(p.%s as VARCHAR) = :id%s', v_table, v_pk, v_children)), 'EXISTS') end);
+                format('select 1 from %s p where CAST(p.%s as VARCHAR) = :id and not (%s)', v_table, v_pk, v_references)), 'EXISTS') end);
   if p_report_page_id is not null then
     perform summit_ide_add_field(v_region, 'Cancel', -81, 'SUBMIT',
       format('location.href=''##__CONTEXTPATH__##%s'';', v_report_url));
@@ -611,8 +722,7 @@ begin
     'dml_selcel', v_save, 'Record created.', array['id']);
   if v_sets <> '' then
     perform summit_ide_add_processing(p_page_id, 'POST1',
-      format('update %s set %s where %s', v_table, v_sets, v_key_match), 'dml_modify',
-      summit_ide_add_conditional(summit_ide_add_source('select ''true'' where :REQUEST = ''Update'''), 'TEXT_TRUE'), 'Record updated.');
+      format('update %s set %s where %s', v_table, v_sets, v_key_match), 'dml_modify', v_update, 'Record updated.');
   end if;
   perform summit_ide_add_processing(p_page_id, 'POST1',
     format('delete from %s where %s', v_table, v_key_match), 'dml_modify',
@@ -625,13 +735,22 @@ begin
   else
     -- No report to return to: an update stays on the row, a delete leaves an empty form.
     perform summit_ide_add_processing(p_page_id, 'BRANCH1', v_edit_url || ':' || v_pk_field, 'static', v_change);
-    perform summit_ide_add_processing(p_page_id, 'BRANCH1', v_edit_url || p_new_id, 'static',
+    perform summit_ide_add_processing(p_page_id, 'BRANCH1', v_edit_url, 'static',
       summit_ide_add_conditional(summit_ide_add_source('select ''true'' where :REQUEST = ''Delete'''), 'TEXT_TRUE'));
   end if;
 
-  -- Nothing to validate, no branch that uses it: do not leave an orphan behind.
+  if p_report_page_id is not null then
+    insert into page_breadcrumb (id, page_id, parent_page_id, source)
+    select summit_ide_next_id('page_breadcrumb'), p_page_id, p_report_page_id,
+           format('select case when t.%1$s is not null then left(coalesce(NULLIF(trim(CAST(t.%2$s as VARCHAR)), ''''), CAST(t.%1$s as VARCHAR)), 60)'
+             || ' when coalesce(:id, '''') = '''' then ''New record'' else ''Record not found'' end'
+             || ' from (select 1) one left join %3$s t on CAST(t.%1$s as VARCHAR) = :id',
+             v_pk, quote_ident(summit_ide_display_column(p_table, p_pk)), v_table);
+  end if;
+
+  -- Conditions that no validation, processing or field turned out to need.
   with unused as (
-    delete from conditional cond where cond.id = v_change
+    delete from conditional cond where cond.id in (v_change, v_update)
        and not exists (select 1 from validation_conditional x where x.conditional_id = cond.id)
        and not exists (select 1 from page_processing_conditional x where x.conditional_id = cond.id)
     returning source_id)
@@ -648,7 +767,6 @@ declare
   v_name text;
   v_report bigint;
   v_form bigint;
-  v_new_id text;
 begin
   select * into t from summit_ide_tables() x where x.table_key = p_table;
   if not found then
@@ -657,6 +775,8 @@ begin
     raise exception 'Unknown choice of pages: %', p_create;
   elsif p_create <> 'report' and t.pk_attnum is null then
     raise exception 'Table % has no single-column primary key, so it can only have a report page', p_table;
+  elsif p_create <> 'report' and t.missing_column is not null then
+    raise exception 'A form cannot fill the required column % of table %, so it can only have a report page', t.missing_column, p_table;
   end if;
 
   v_name := left(coalesce(nullif(trim(p_page_name), ''), summit_ide_label(t.table_name)), 180);
@@ -665,14 +785,14 @@ begin
   end if;
   if p_create <> 'report' then
     v_form := summit_ide_add_page(p_application_id, case when p_create = 'form' then v_name else v_name || ' - Create / Edit' end);
-    -- Create mode needs a key that no row has: 0 for generated keys, but a key
-    -- that people type in could well be 0, so leave that blank.
-    select case when f.on_form and summit_ide_key_sequence(t.table_oid, t.pk_attnum) is null then '' else '0' end into v_new_id
-      from summit_ide_form_columns(t.table_oid::regclass, t.pk_attnum) f where f.attnum = t.pk_attnum;
-    perform summit_ide_generate_form(p_application_id, t.table_oid, t.pk_attnum, v_form, v_report, v_name, v_new_id);
+    perform summit_ide_generate_form(p_application_id, t.table_oid, t.pk_attnum, v_form, v_report, v_name);
   end if;
   if v_report is not null then
-    perform summit_ide_generate_report(p_application_id, t.table_oid, t.pk_attnum, v_report, v_form, v_name, v_new_id);
+    perform summit_ide_generate_report(p_application_id, t.table_oid, t.pk_attnum, v_report, v_form, v_name);
+    -- An application without navigation entries lists the page by itself.
+    insert into navigation_entry (id, application_id, navigation_num, label, page_id)
+    select summit_ide_next_id('navigation_entry'), p_application_id, max(navigation_num) + 10, v_name, v_report
+      from navigation_entry where application_id = p_application_id and parent_id is null having count(*) > 0;
   end if;
   return format('applicationId=%s&report_page=%s&form_page=%s', p_application_id, coalesce(v_report, 0), coalesce(v_form, 0));
 end
@@ -701,6 +821,7 @@ delete from page_region where id between -26299 and -26000;
 delete from region where id between -26299 and -26000;
 delete from application_page where id between -26299 and -26000;
 delete from page where id between -26299 and -26000;
+delete from page_breadcrumb where id between -26299 and -26000;
 
 insert into page (id, template_id, "name") values
   (-26000, -100, 'Create Pages from a Table'),
@@ -711,6 +832,12 @@ insert into application_page (id, application_id, page_id, page_num) values
   (-26000, -20000, -26000, 9),
   (-26100, -20000, -26100, 10),
   (-26200, -20000, -26200, 11);
+
+-- Without an existing application the trail leaves out its pages report.
+insert into page_breadcrumb (id, page_id, parent_page_id, source) values
+  (-26000, -26000, -20002, 'select ''Create from table'', (select CAST(x.id as VARCHAR) from application x where CAST(x.id as VARCHAR) = :applicationId) as "applicationId"'),
+  (-26100, -26100, -20002, 'select ''Pages created'', (select CAST(x.id as VARCHAR) from application x where CAST(x.id as VARCHAR) = :applicationId) as "applicationId"'),
+  (-26200, -26200, -21000, 'select ''New application''');
 
 ---------------------------------------------------------------------------
 -- Page -26000: choose a table and what to generate for it
@@ -754,7 +881,7 @@ insert into field_label (id, field_id, label_id) values
 
 insert into source (id, "source") values
   (-26001, 'select k, v from (select 0 as n, '''' as k, ''- Select -'' as v union all select 1, CAST(id as VARCHAR), concat(application_num, '' - '', name) from application where id not in (-1, -20000)) o order by n, v'),
-  (-26002, 'select k, v from (select 0 as n, '''' as k, ''- Select -'' as v union all select 1, table_key, concat(table_key, case when pk_attnum is null then '' (no single-column primary key: report only)'' end) from summit_ide_tables()) o order by n, v'),
+  (-26002, 'select k, v from (select 0 as n, '''' as k, ''- Select -'' as v union all select 1, table_key, concat(table_key, case when pk_attnum is null then '' (no single-column primary key: report only)'' when missing_column is not null then concat('' (a form cannot fill column '', missing_column, '': report only)'') end) from summit_ide_tables()) o order by n, v'),
   (-26004, 'select k, v from (values (1, ''both'', ''Report and form''), (2, ''report'', ''Report only''), (3, ''form'', ''Form only'')) o(n, k, v) order by n'),
   (-26006, 'var app = document.getElementById(''-26001'').value; location.href = app ? ''##__CONTEXTPATH__##/run/-20000/-20002?applicationId='' + app : ''##__CONTEXTPATH__##/run/-20000/-21000'';');
 
@@ -776,6 +903,7 @@ insert into source (id, "source") values
   (-26011, 'select ''true'' where length(:applicationId) = 0 or exists (select 1 from application where CAST(id as VARCHAR) = :applicationId and id not in (-1, -20000))'),
   (-26012, 'select ''true'' where length(:table_name) = 0 or exists (select 1 from summit_ide_tables() where table_key = :table_name)'),
   (-26013, 'select ''true'' where :create_what = ''report'' or not exists (select 1 from summit_ide_tables() where table_key = :table_name and pk_attnum is null)'),
+  (-26016, 'select ''true'' where :create_what = ''report'' or not exists (select 1 from summit_ide_tables() where table_key = :table_name and pk_attnum is not null and missing_column is not null)'),
   (-26014, 'select ''true'' where :create_what in (''both'', ''report'', ''form'')'),
   (-26015, 'select ''true'' where length(:page_name) <= 180');
 
@@ -785,8 +913,9 @@ insert into validation (id, page_id, "name", validation_num, validation_type_cod
   (-26002, -26000, 'table not null',       3, 'NOT_NULL',  'table_name',    'Choose a table.', null, null),
   (-26003, -26000, 'table exists',         4, 'TEXT_TRUE', 'table_name',    'This table does not exist, or pages cannot be generated for it.', -26012, 'dml_selcel'),
   (-26004, -26000, 'form needs a key',     5, 'TEXT_TRUE', 'create_what',   'This table has no single-column primary key, so a form cannot tell its rows apart. Choose "Report only".', -26013, 'dml_selcel'),
-  (-26005, -26000, 'known choice',         6, 'TEXT_TRUE', 'create_what',   'Choose what to create.', -26014, 'dml_selcel'),
-  (-26006, -26000, 'page name length',     7, 'TEXT_TRUE', 'page_name',     'Page Name can be at most 180 characters.', -26015, 'dml_selcel');
+  (-26007, -26000, 'form can fill columns', 6, 'TEXT_TRUE', 'create_what', 'This table has a required column that a form cannot show (binary or text search data), so a form could not add rows. Choose "Report only".', -26016, 'dml_selcel'),
+  (-26005, -26000, 'known choice',         7, 'TEXT_TRUE', 'create_what',   'Choose what to create.', -26014, 'dml_selcel'),
+  (-26006, -26000, 'page name length',     8, 'TEXT_TRUE', 'page_name',     'Page Name can be at most 180 characters.', -26015, 'dml_selcel');
 
 insert into validation_conditional (id, validation_id, conditional_id) values
   (-26000, -26000, -26010),
@@ -795,7 +924,8 @@ insert into validation_conditional (id, validation_id, conditional_id) values
   (-26003, -26003, -26010),
   (-26004, -26004, -26010),
   (-26005, -26005, -26010),
-  (-26006, -26006, -26010);
+  (-26006, -26006, -26010),
+  (-26007, -26007, -26010);
 
 -- The function returns the parameters of the result page; the branch adds the path.
 insert into source (id, "source") values

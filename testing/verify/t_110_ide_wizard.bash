@@ -27,7 +27,7 @@ sql "create table zz_wiz_customer (id serial primary key, name varchar(60) not n
 
 echo "Entry points"
 http_get "/run/-20000/-21000"
-assert_contains "applications list has a Quick Start button" "location.href='/run/-20000/-26200';"
+assert_contains "applications list has a Create Application button" "location.href='/run/-20000/-26200';"
 http_get "/run/-20000/-20002?applicationId=-10000"
 assert_contains "pages report has a Create from Table button" \
   "location.href='/run/-20000/-26000?applicationId=' + document.getElementById('-20002').value;"
@@ -94,10 +94,10 @@ echo "Generated report"
 http_get "${REPORT}"
 assert_http_ok "GET report"
 assert_contains "rows link to the form" "id=\"region-${R_REGION}-sprt-link\" value=\"${FORM}?id=\""
-assert_contains "Create button opens an empty form" "location.href='${FORM}?id=0';"
+assert_contains "Create button opens an empty form" "location.href='${FORM}?id=';"
 
 echo "Generated form, create mode"
-http_get "${FORM}?id=0"
+http_get "${FORM}?id="
 assert_http_ok "GET empty form"
 assert_contains "Save shown" 'name="Save"'
 assert_not_contains "Update hidden" 'name="Update"'
@@ -115,20 +115,20 @@ it's :name" "active=${8-true}" "credit=$5" "born=$6" "seen=$7" "$1=$1"
 }
 
 echo "Validation failures"
-post_customer Save 0 "" "a@x" "12.345.6" "2026-02-30" "yesterday-ish" ""
+post_customer Save "" "" "a@x" "12.345.6" "2026-02-30" "yesterday-ish" ""
 assert_eq "re-rendered in place" "200" "${RESPONSE_CODE}"
 for message in "Name is required." "Active is required." "Credit is not a valid number." \
   "Born is not a valid date (YYYY-MM-DD)." "Seen is not a valid date and time (YYYY-MM-DD HH:MM:SS)."; do
   assert_contains "${message}" "<div class=\"summit-error\">${message}</div>"
 done
 assert_contains "submitted value kept" 'value="2026-02-30"'
-post_customer Save 0 "$(printf 'n%.0s' {1..61})" "" "1234567.89" "" ""
+post_customer Save "" "$(printf 'n%.0s' {1..61})" "" "1234567.89" "" ""
 assert_contains "length checked" '<div class="summit-error">Name can be at most 60 characters.</div>'
 assert_contains "number range checked" '<div class="summit-error">Credit is not a valid number.</div>'
 assert_sql "nothing was stored" "0" "select count(*) from zz_wiz_customer"
 
 echo "Create"
-post_customer Save 0 "Ann O'Neil <b>" "ann@example.com" "12.50" "2001-02-03" "2026-01-02 03:04:05.123456"
+post_customer Save "" "Ann O'Neil <b>" "ann@example.com" "12.50" "2001-02-03" "2026-01-02 03:04:05.123456"
 assert_eq "Save redirects" "302" "${RESPONSE_CODE}"
 ID="$(sql "select id from zz_wiz_customer")"
 assert_sql "row stored with every value" "Ann O'Neil <b>|ann@example.com|t|t|12.50|2001-02-03|2026-01-02 03:04:05.123456" \
@@ -147,7 +147,7 @@ assert_json "report: row values" '[.body[0].cells[] | .value] | [.[0], .[1], .[4
   "${ID}|Ann O'Neil <b>|Yes|12.50|2001-02-03|2026-01-02 03:04:05"
 
 echo "Unique key"
-post_customer Save 0 "Bob" "ann@example.com" "" "" ""
+post_customer Save "" "Bob" "ann@example.com" "" "" ""
 assert_contains "duplicate refused with a message" '<div class="summit-error">A record with this Email already exists.</div>'
 
 echo "Edit, and clear nullable values"
@@ -163,10 +163,10 @@ generate_pages "${APP_ID}" zz_wiz_order both
 O_FORM="/run/${APP_ID}/${FORM_ID}"; O_REGION="$(region_of "${FORM_ID}")"; O_REPORT_REGION="$(region_of "${REPORT_ID}")"
 assert_sql "page name defaults to the table name, page numbers continue" "Zz Wiz Order|3" \
   "select p.name, ap.page_num from page p join application_page ap on ap.page_id = p.id where p.id = ${REPORT_ID}"
-http_get "${O_FORM}?id=0&customer_id=${ID}"
+http_get "${O_FORM}?id=&customer_id=${ID}"
 assert_contains "options show the name; a page parameter preselects" \
   "<option  value=\"\">- Select -</option><option selected=\"selected\" value=\"${ID}\">Ann</option>"
-http_post_form "${O_FORM}" "__SUMMIT_FORM_ID__=form-${O_REGION}" "id=0" "customer_id=${ID}" "qty=3" "Save=Save"
+http_post_form "${O_FORM}" "__SUMMIT_FORM_ID__=form-${O_REGION}" "id=" "customer_id=${ID}" "qty=3" "Save=Save"
 follow_redirect
 assert_sql "order stored" "${ID}|3" "select customer_id, qty from zz_wiz_order"
 http_get_region_json "${O_REPORT_REGION}"
@@ -199,16 +199,16 @@ echo "Form only"
 generate_pages "${APP_ID}" zz_wiz_customer form
 assert_not_contains "no Run Report button without a report" 'name="Run Report"'
 FORM="/run/${APP_ID}/${FORM_ID}"; F_REGION="$(region_of "${FORM_ID}")"
-http_get "${FORM}?id=0"
+http_get "${FORM}?id="
 assert_not_contains "no Cancel button without a report" 'name="Cancel"'
-post_customer Save 0 "Cy" "" "" "" ""
+post_customer Save "" "Cy" "" "" "" ""
 ID="$(sql "select id from zz_wiz_customer")"
 http_get "${FORM}?id=${ID}"
 http_post_form "${FORM}" "__SUMMIT_FORM_ID__=form-${F_REGION}" "id=${ID}" "name=Cyd" "email=" "notes=" "active=true" "credit=" "born=" "seen=" "Update=Update"
 assert_eq "Update stays on the record" "${SUMMIT_URL}${FORM}?id=${ID}" "${REDIRECT_URL}"
 follow_redirect
 http_post_form "${FORM}" "__SUMMIT_FORM_ID__=form-${F_REGION}" "id=${ID}" "name=Cyd" "email=" "notes=" "active=true" "credit=" "born=" "seen=" "Delete=Delete"
-assert_eq "Delete leaves an empty form" "${SUMMIT_URL}${FORM}?id=0" "${REDIRECT_URL}"
+assert_eq "Delete leaves an empty form" "${SUMMIT_URL}${FORM}?id=" "${REDIRECT_URL}"
 follow_redirect
 assert_http_ok "GET the empty form"
 

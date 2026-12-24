@@ -45,6 +45,7 @@ delete_applications() {
       delete from source where id = any (v_sources);
       delete from application_page where page_id = any (v_pages);
       delete from page where id = any (v_pages);
+      delete from navigation_entry where application_id in (select id from application where name like '$1%');
       delete from application where name like '$1%';
     end
     \$\$" > /dev/null
@@ -72,5 +73,5 @@ region_of() { sql "select region_id from page_region where page_id = $1"; }
 
 # Number of metadata rows, to check that nothing is left behind.
 metadata_rows() {
-  sql "select $(sql "select string_agg(format('(select count(*) from %I)', t), ' + ') from unnest(array['application','application_page','page','page_region','region','region_source','region_field','field','field_source','field_label','field_conditional','label','source','conditional','page_processing','page_processing_source','page_processing_source_select','page_processing_conditional','validation','validation_conditional']) t")"
+  sql "select $(sql "select string_agg(format('(select count(*) from %I)', t), ' + ') from unnest(array['application','application_page','page','page_region','region','region_source','region_field','field','field_source','field_label','field_conditional','label','source','conditional','page_processing','page_processing_source','page_processing_source_select','page_processing_conditional','validation','validation_conditional','navigation_entry','page_breadcrumb']) t")"
 }

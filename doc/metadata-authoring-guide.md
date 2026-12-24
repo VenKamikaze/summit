@@ -115,7 +115,7 @@ Consequences:
 ## Shortcut: generate the pages from a table
 
 For a report and form on one table, do not start from the skeletons below. In the
-IDE: Applications > **Quick Start** (new application) or **Create from Table** on an
+IDE: Applications > **Create Application** or **Create from Table** on an
 application or its pages report (page -26000). From SQL:
 
 ```sql
@@ -131,10 +131,17 @@ ordinary metadata: adjust it with the IDE forms. What it decides for you:
 - Field names are the column names, with non-word characters replaced by `_` and a
   `_value` suffix where they collide with `id`, a button or a reserved parameter.
 - A blank value is stored as NULL. Not-null columns get a NOT_NULL validation, typed
-  columns a `summit_valid_input('<type>', :field)` one, and unique keys a NOTEXISTS one.
+  columns a `summit_valid_input('<type>', :field)` one, and unique keys a NOTEXISTS one
+  that compares values, not text (`summit_clean_input`).
+- Update keeps a text column if `summit_unchanged(col, :field)`: forms cannot tell `''`
+  from NULL, and a single-line input drops line breaks. Do the same in your own forms.
+- A blank `id` means a new row. 0 can be a key, so do not use it for this.
 - New rows start with the column defaults, from a second RENDER_PG1 processing.
 - Foreign keys become dropdowns, or a typed key if the other table has over 1000 rows.
-- Without a single-column primary key only a report is possible.
+- The form's breadcrumb is the report followed by the record's name. The report joins the
+  application's navigation if that has entries of its own.
+- Without a single-column primary key only a report is possible, nor with a required
+  column that a form cannot show (bytea, tsvector).
 
 ## 3. Skeleton: application and page
 
