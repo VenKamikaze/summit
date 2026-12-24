@@ -221,7 +221,7 @@ assert_eq "nothing was saved" "ZZ Label|LEFT_OPT|none|NOTEXISTS|select 1 from re
 post_field "source_type_code=dml_select" "source=select 1"
 assert_contains "only a drop-down can have a list of rows" 'Only a drop-down can have a query for several rows'
 post_field "template_id=-63"
-assert_contains "drop-down type and template go together" 'A drop-down needs both'
+assert_contains "drop-down type and template go together" 'A drop-down or a radio group needs both'
 post_field "template_id=-63" "field_type_code=DROPDOWN" \
   "source=select code, description from code_field_type where :zzparam is null or code = :zzparam"
 assert_eq "options stored; the rest is removed" "LEFT_OPT|select code, description from code_field_type where :zzparam is null or code = :zzparam|none|none" "$(field_state)"
@@ -230,7 +230,7 @@ assert_sql "nothing is left of the removed parts" "0|0|1" \
 http_get "/run/-20000/${HOST_PAGE}"
 assert_contains "drop-down shows its options" 'value="TEXT">Text Field</option>'
 http_get "/run/-20000/${HOST_PAGE}?zzparam=NUMBER"
-assert_contains "options depend on a parameter" 'value="NUMBER">Whole Number Field</option>'
+assert_contains "options depend on a parameter" 'value="NUMBER">Number</option>'
 assert_not_contains "options depend on a parameter (others gone)" 'value="TEXT">Text Field</option>'
 post_field "source_type_code=dml_selcel" "source=select '<b>' || :zzparam"
 http_get "/run/-20000/${HOST_PAGE}?zzparam=x"

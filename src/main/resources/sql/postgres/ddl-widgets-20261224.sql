@@ -9,6 +9,10 @@
  * Replaces the source of -61 to -64 and -1000: move your own changes to them to a template
  * with an id of your own first.
  *
+ * A static default value of an input is now plain text, it was markup before. The query at the end
+ * lists the ones to check: write "A & B" where it says "A &amp; B" now. Those of buttons, row
+ * links and help texts are still markup.
+ *
  * Re-runnable. ddl.sql and setup-backend.sql have the same content for fresh databases.
  */
 
@@ -40,5 +44,21 @@ insert into template (id, parent_id, description, class_name, source) values
 on conflict (id) do update set parent_id = excluded.parent_id, description = excluded.description, class_name = excluded.class_name, source = excluded.source;
 
 update code_field_type set description = 'Drop-Down or Radio Group' where code = 'DROPDOWN';
+update code_field_type set description = 'Number' where code = 'NUMBER';
 
 commit;
+
+-- Default values that were written as markup. Any rows are for you to correct, see above.
+select ap.application_id, ap.page_id, f.id as field_id, f.name, s.id as source_id, s.source as default_value
+  from field f
+  join field_source fs on fs.field_id = f.id and fs.flag_default_value = 'Y'
+  join source s on s.id = fs.source_id
+  join template t on t.id = f.template_id
+  left join region_field rf on rf.field_id = f.id
+  left join page_region pr on pr.region_id = rf.region_id
+  left join application_page ap on ap.page_id = pr.page_id
+ where f.default_source_type_code = 'static'
+   and f.template_id not between -89 and -80 and f.template_id <> -50
+   and t.source ~ '(value="##__DATA__##"|##__DATA__##</textarea>)'
+   and s.source ~* '&(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);'
+ order by 1, 2, 3;

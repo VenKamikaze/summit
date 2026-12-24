@@ -420,10 +420,10 @@ declare
   v_new bigint;
 begin
   if (p_type = 'DROPDOWN') <> exists (select 1 from template where id = v_template and class_name like '%.DropDownFieldDto') then
-    raise exception 'A drop-down needs both the drop-down Field Type and the drop-down Field Template.';
+    raise exception 'A drop-down or a radio group needs both: the Data Type for it, and one of them as Item Type.';
   end if;
   if (p_type = 'SUBMIT') <> (v_template between -89 and -80) then
-    raise exception 'A button needs both the button Field Type and a button Field Template.';
+    raise exception 'A button needs both: the Data Type for it, and a button as Item Type.';
   end if;
   -- The only types that render: a drop-down needs a list of rows, everything else one value.
   if p_type = 'DROPDOWN' then
@@ -447,9 +447,6 @@ begin
     raise exception 'A default value is static text or a query for a single value.';
   elsif v_check and v_default_type <> 'static' then
     perform summit_ide_assert_sql('Default Value Source', p_default, v_default_type);
-  end if;
-  if p_type = 'DROPDOWN' and v_default_type is not null then
-    raise exception 'A default value is not supported for a drop-down: its first option is selected unless the page sets a value.';
   end if;
 
   if p_condition_type = 'none' and trim(coalesce(p_condition_sql, '')) <> '' then

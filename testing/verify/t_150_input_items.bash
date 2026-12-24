@@ -19,8 +19,8 @@ restore_demo() {
 cleanup() {
   restore_demo
   sql "delete from demo_item where title like 'ZZ Verify%'" > /dev/null
-  sql "delete from region_field where field_id in (select id from field where name like 'zzverifyitem%')" > /dev/null
-  sql "delete from field where name like 'zzverifyitem%'" > /dev/null
+  sql "select summit_ide_delete_field(id::text) from field where name like 'zzverifyitem%'" > /dev/null
+  sql "delete from page_region where region_id = -30999; delete from region_field where region_id = -30999; delete from region where id = -30999" > /dev/null
 }
 cleanup
 trap 'cleanup; rm -f "${_COOKIE_JAR}"' EXIT
@@ -93,6 +93,16 @@ sql "update demo_item set starts_at = '2027-01-15 09:30:45' where id = ${ID}" > 
 http_get "${FORM}?id=${ID}"
 assert_contains "seconds: still a date and time input, that takes them" 'type="datetime-local" step="any" name="starts_at" id="-30216" value="2027-01-15T09:30:45"'
 
+echo "Values in the notation of another column type, and values a browser would refuse"
+sql "update source set source = 'select ''true'', ''Yes'' union all select ''false'', ''No''' where id = -30279; update demo_item set category = 't', priority = null, email = ' a@example.com', website = 'www.example.com', is_active = '1' where id = ${ID}" > /dev/null
+http_get "${FORM}?id=${ID}"
+assert_contains "boolean selects its option" '<option selected="selected" value="true">'
+assert_not_contains "and adds none" 'value="t"'
+assert_contains "email with a space: text input" 'type="text" name="email" id="-30221" value=" a@example.com"'
+assert_contains "URL without a scheme: text input" 'type="text" name="website" id="-30222" value="www.example.com"'
+assert_contains "1 in a text column is not the checked value Y" '<input type="hidden" name="is_active" value="1" />'
+restore_demo
+
 echo "A null in a drop-down without a blank option does not select the first one"
 sql "update source set source = 'select ''tools'', ''Tools''' where id = -30279; update demo_item set category = null where id = ${ID}" > /dev/null
 http_get "${FORM}?id=${ID}"
@@ -116,6 +126,26 @@ assert_not_contains "unchecked checkbox stays unchecked" 'id="-30217" value="Y" 
 assert_contains "submitted radio button" 'checked="checked" value="1" /> High'
 assert_contains "submitted option" '<option selected="selected" value="tools">'
 assert_not_contains "password is not shown" 'secret'
+assert_contains "but asked for again" 'Enter the password again.</div>'
+assert_not_contains "that is not a reason for refusing" '<div class="summit-error">Enter'
+assert_contains "the errors are an alert" '<div role="alert"><div class="summit-error">'
+POST_WITH=http_post_form_body post Update "${ID}" "title="
+assert_not_contains "a blank password is not asked for" 'Enter the password again.'
+sql "alter table demo_item add constraint zz_verify check (notes <> 'refused')" > /dev/null
+POST_WITH=http_post_form_body post Update "${ID}" "notes=refused" "access_code=secret"
+sql "alter table demo_item drop constraint zz_verify" > /dev/null
+assert_contains "asked for again when the processing fails" 'Enter the password again.</div>'
+
+echo "The same fields in a second region of the page"
+sql "insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code) values (-30999, -103, 'ZZ second', 'body1', 'Form', 'static'); insert into page_region (id, page_id, region_id, region_num) values (-30999, -30210, -30999, 9); insert into region_field (id, region_id, field_id, field_num) values (-30999, -30999, -30211, 1), (-30998, -30999, -30220, 2)" > /dev/null
+http_get "${FORM}?id=${ID}"
+assert_contains "the first keeps its ID" 'name="title" id="-30211"'
+assert_contains "the second has another, also for its label and help" '<label class="label_mandatory" for="-30999_-30211" id="label--30999_-30211">Text</label><input type="text" name="title" id="-30999_-30211"'
+assert_eq "no field, label or help has the ID of another" "" "$(grep -o ' id="[^"]*"' <<< "${RESPONSE_BODY}" | grep -v 'id="form-' | sort | uniq -d)"
+POST_WITH=http_post_form_body post Update "${ID}" "title="
+assert_contains "only the submitted one has the error" 'id="-30211-error"'
+assert_not_contains "and the other has not" 'id="-30999_-30211-error"'
+sql "delete from page_region where id = -30999" > /dev/null
 
 echo "A value of the wrong type marks its field"
 POST_WITH=http_post_form_body post Update "${ID}" "price=twelve"
@@ -162,5 +192,43 @@ http_post_form "${IDE_FORM}" "__SUMMIT_FORM_ID__=form--24100" "id=${FIELD}" "reg
   "help_text=" "placeholder=here" "max_length=7" "checked_value=" "unchecked_value=" "Update=Update"
 assert_sql "Update changes them" "true|here|7|true" \
   "select (help_text is null) || '|' || placeholder || '|' || max_length || '|' || (checked_value is null) from field where id = ${FIELD:-0}"
+
+echo "Drop-downs and radio groups made in the IDE"
+item() { # <button> <item type> <data type> <name=value>...
+  local -A v=([id]="${FIELD}" [regionId]=-30210 [name]=zzverifyitem [field_num]=20 [template_id]="$2" [field_type_code]="$3" [source_type_code]=static
+    [source]="" [default_source_type_code]=none [default_source]="" [label]="" [label_type_code]=LEFT_OPT [condition_type]=none [condition_source]=""
+    [help_text]="" [placeholder]="" [max_length]="" [checked_value]="" [unchecked_value]="")
+  local kv button="$1" args=(); shift 3
+  for kv in "$@"; do v["${kv%%=*}"]="${kv#*=}"; done
+  for kv in "${!v[@]}"; do args+=("${kv}=${v[$kv]}"); done
+  http_post_form_body "${IDE_FORM}" "__SUMMIT_FORM_ID__=form--24100" "${args[@]}" "${button}=${button}"
+}
+OPTIONS="source=select 1, 'One' union all select 2, 'Two' order by 1"
+item Update -63 DROPDOWN "${OPTIONS}" "default_source=2"
+http_get "${FORM}?pageParams=id:0"
+assert_contains "drop-down with a static default" '<option  value="1">One</option><option selected="selected" value="2">Two</option>'
+http_get "${FORM}?id=0&zzverifyitem=1.00"
+assert_contains "decimal selects its option" '<option selected="selected" value="1">One</option><option  value="2">Two</option></select>'
+item Update -68 DROPDOWN "${OPTIONS}" "default_source_type_code=dml_selcel" "default_source=select 1"
+http_get "${FORM}?pageParams=id:0"
+assert_contains "radio group with a queried default" 'name="zzverifyitem" checked="checked" value="1" /> One'
+
+echo "The IDE refuses what cannot work"
+item Update -63 DROPDOWN
+assert_contains "drop-down without options" 'Options or Value Source is required.'
+item Update -63 DROPDOWN "source=select 1"
+assert_contains "options without a text to show" 'two columns'
+for t in -65 -66 -71 -72 -73; do
+  item Update ${t} NUMBER
+  assert_contains "item type ${t} as a number" 'needs the Data Type &quot;Text Field&quot;'
+done
+item Update -67 NUMBER
+assert_contains "checkbox with Y and N as a number" 'needs numbers as Checked Value'
+item Update -67 TEXT "checked_value=N"
+assert_contains "checkbox with one value" 'must differ'
+item Update -61 TEXT "max_length=0"
+assert_contains "maximum length" 'Maximum Length must be from 1'
+item Update -67 NUMBER "checked_value=1" "unchecked_value=0"
+assert_sql "a checkbox with numbers is fine" "NUMBER|1" "select field_type_code, checked_value from field where id = ${FIELD:-0}"
 
 verify_summary

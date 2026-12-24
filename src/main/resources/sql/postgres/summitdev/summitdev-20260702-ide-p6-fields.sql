@@ -23,6 +23,28 @@
 
 START TRANSACTION;
 
+-- The number of columns of a query, null if that is unknown because it has an error. The query is
+-- not run: it is the text of a view that is only created, and rolled back.
+create or replace function summit_ide_column_count(p_sql text) returns bigint
+language plpgsql as $fn$
+declare
+  v_query text;
+  v_count bigint;
+begin
+  select regexp_replace(string_agg(case when token ~ '^:\w' then 'NULL' else token end, '' order by n), '[\s;]+$', '')
+    into v_query from summit_ide_sql_tokens(p_sql);
+  begin
+    execute format(E'create temporary view summit_ide_check as select q.* from (\n%s\n) q(a, b)', v_query);
+    select count(*) into v_count from pg_attribute where attrelid = 'pg_temp.summit_ide_check'::regclass and attnum > 0;
+    raise exception using errcode = 'SMT01'; -- drop the view again
+  exception
+    when sqlstate 'SMT01' then return v_count;
+    when invalid_column_reference then return 1; -- it has less than a and b
+    when others then return null;
+  end;
+end
+$fn$;
+
 -- Stores the settings of the input of a field that was just saved. Returns its id.
 create or replace function summit_ide_save_field_input(p_id text, p_help text, p_placeholder text, p_max_length text,
   p_checked text, p_unchecked text)
@@ -31,7 +53,20 @@ declare
   v_max_length bigint := summit_ide_whole_number('Maximum Length', p_max_length);
   v_checked text := nullif(p_checked, '');
   v_unchecked text := nullif(p_unchecked, '');
+  v_type text;
+  v_item text;
+  v_input text;
 begin
+  select f.field_type_code, t.description, substring(t.source from 'type="([a-z-]+)"') into v_type, v_item, v_input
+    from field f join template t on t.id = f.template_id where f.id::text = p_id;
+  if v_type = 'NUMBER' and v_input in ('date', 'datetime-local', 'email', 'url', 'password') then
+    raise exception 'The Item Type "%" needs the Data Type "Text Field", because its value is not a number.', v_item;
+  elsif v_type = 'DROPDOWN' and exists (select 1 from summit_ide_field(p_id) f where summit_ide_column_count(f.source) <> 2) then
+    raise exception 'Options or Value Source: The query needs two columns, the value to store and the text to show.';
+  elsif v_type = 'NUMBER' and v_input = 'checkbox'
+      and not (coalesce(v_checked, 'Y') ~ '^-?\d+(\.\d+)?$' and coalesce(v_unchecked, 'N') ~ '^-?\d+(\.\d+)?$') then
+    raise exception 'A checkbox with the Data Type Number needs numbers as Checked Value and Unchecked Value, such as 1 and 0. Or choose the Data Type "Text Field".';
+  end if;
   if v_max_length not between 1 and 1000000 then
     raise exception 'Maximum Length must be from 1 to 1000000.';
   end if;
@@ -193,18 +228,18 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-24181, -63, 'label_type_code',          'dml_select', 'DROPDOWN', null, 'A mandatory label only marks the field: add a validation to the page to require a value.', null),
   (-24103, -62, 'field_num',                'static',     'NUMBER',   null, null, null),
 
-  (-24104, -63, 'template_id',              'dml_select', 'DROPDOWN', null, 'What the user sees: a text input, a date, a drop-down, a button and so on.', null),
-  (-24105, -63, 'field_type_code',          'dml_select', 'DROPDOWN', null, 'Text for most items, also for a date or a checkbox. Number if the value is compared with a number column in a report query or a field condition; other values are then refused. A drop-down, a radio group and a button have a data type of their own.', null),
+  (-24104, -63, 'template_id',              'dml_select', 'DROPDOWN', null, 'What the user sees. Input Item - Number takes whole numbers, Decimal Number any. A value that the user should see but not change is Display Only.', null),
+  (-24105, -63, 'field_type_code',          'dml_select', 'DROPDOWN', null, 'Text for most items, also for a date or a checkbox. Number only for a number: the user cannot submit anything else, and report queries and field conditions can compare it with a number column. A drop-down, a radio group and a button have a data type of their own.', null),
   (-30100, -61, 'help_text',                'static',     'TEXT',     null, 'Shown below the input, like this text.', 4000),
   (-30101, -61, 'placeholder',              'static',     'TEXT',     null, 'An example, shown while the input is empty.', 200),
   (-30102, -62, 'max_length',               'static',     'NUMBER',   null, 'Of a text. The browser stops typing here; to be sure, add a validation as well.', null),
   (-30103, -61, 'checked_value',            'static',     'TEXT',     null, 'What a checkbox submits if it is checked. Leave both blank for Y and N, which also work for a boolean column.', 200),
-  (-30104, -61, 'unchecked_value',          'static',     'TEXT',     null, null, 200),
+  (-30104, -61, 'unchecked_value',          'static',     'TEXT',     null, 'Also saved for a value that was never set (null), as soon as the form is saved. If that is a difference, use a radio group.', 200),
 
-  (-24106, -63, 'source_type_code',         'dml_select', 'DROPDOWN', null, null, null),
+  (-24106, -63, 'source_type_code',         'dml_select', 'DROPDOWN', null, 'Of the source below. For a drop-down or a radio group it is always the query of several rows.', null),
   (-24182, -64, 'source',                   'static',     'TEXT',     null, 'For a drop-down or a radio group: a query with two columns, the value to store and the text to show, for example: select id, name from country order by name. For another item: leave it blank, unless a query or text should always decide the value. Queries can use :name for a parameter or field of the page.', null),
-  (-24107, -63, 'default_source_type_code', 'dml_select', 'DROPDOWN', null, null, null),
-  (-24108, -64, 'default_source',           'static',     'TEXT',     null, 'The value if nothing else sets one. Also the script of a JavaScript button, the address a report row opens (item type Link table rows to URL, without the id at the end), the text of a Help text, and the question of a button with confirmation.', null),
+  (-24107, -63, 'default_source_type_code', 'dml_select', 'DROPDOWN', null, 'A default value is for new rows. A value that the page loads replaces it, even if that is blank.', null),
+  (-24108, -64, 'default_source',           'static',     'TEXT',     null, 'For example N, or select current_date. For a drop-down, a radio group or a checkbox: the value to store, not the text to show. Also the script of a JavaScript button, the address a report row opens (item type Link table rows to URL, without the id at the end), the text of a Help text, and the question of a button with confirmation.', null),
 
   (-24183, -63, 'condition_type',           'dml_select', 'DROPDOWN', null, null, null),
   (-24184, -64, 'condition_source',         'static',     'TEXT',     null, 'For example, show a Delete button only for an existing row: select 1 from customer where id = :id. Here a field with the data type Number is a number, so it needs no CAST.', null),
