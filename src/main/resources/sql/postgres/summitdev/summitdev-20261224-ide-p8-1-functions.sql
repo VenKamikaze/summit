@@ -509,24 +509,32 @@ begin
 end
 $fn$;
 
+drop function if exists summit_ide_region(text, text);
 create or replace function summit_ide_region(p_id text, p_page_id text)
 returns table (id bigint, page_id bigint, name text, region_num bigint, template_id bigint, code_region_position text, code_region_type text,
-  source_type_code text, source text)
+  source_type_code text, source text, width text, content text, chart_type text, condition_type text, condition_source text)
 language sql stable as $fn$
-  select r.id, pr.page_id, r.name, pr.region_num, r.template_id, r.code_region_position, r.code_region_type, r.source_type_code, s.source
+  select r.id, pr.page_id, r.name, pr.region_num, r.template_id, r.code_region_position, r.code_region_type, r.source_type_code, s.source,
+         coalesce(pr.width, 'full'), r.content, coalesce(r.chart_type, 'bar'), coalesce(c.conditional_type_code, 'none'), cs.source
     from region r
     join page_region pr on pr.region_id = r.id
     left join lateral (select x.source from region_source rs join source x on x.id = rs.source_id where rs.region_id = r.id order by rs.id limit 1) s on true
+    left join lateral (select conditional_id from region_conditional where region_id = r.id order by id limit 1) rc on true
+    left join conditional c on c.id = rc.conditional_id
+    left join source cs on cs.id = c.source_id
    where r.id::text = p_id
    order by pr.page_id::text is distinct from p_page_id, pr.id limit 1
 $fn$;
 
 /* Creates or updates a region. Returns its id.
  * 'auto' for the template or source type stands for what the region type needs. They also
- * follow a change of the region type, unless they were changed with it.
+ * follow a change of the region type, unless they were changed with it. The source type of a
+ * text or chart region is always the only one that works.
  */
+drop function if exists summit_ide_save_region(text, text, text, text, text, text, text, text, text, text);
 create or replace function summit_ide_save_region(p_request text, p_id text, p_page_id text, p_name text, p_num text, p_template_id text,
-  p_position text, p_type text, p_source_type text, p_source text)
+  p_position text, p_type text, p_source_type text, p_source text, p_width text default 'full', p_content text default null,
+  p_chart_type text default 'bar', p_condition_type text default 'none', p_condition_sql text default null)
 returns text language plpgsql as $fn$
 declare
   v_check boolean := p_request <> 'Save without checking';
@@ -534,7 +542,8 @@ declare
   v_source text := case when trim(coalesce(p_source, '')) <> '' then p_source end;
   v_template bigint;
   v_source_type text;
-  v_report_template boolean;
+  v_content text := case when trim(coalesce(p_content, '')) <> '' then p_content end;
+  v_template_type text;
   v_new_type boolean;
   v_id bigint;
   v_link bigint;
@@ -546,13 +555,17 @@ begin
   v_id := shown.id;
   v_new_type := v_id is not null and shown.code_region_type is distinct from p_type;
   v_template := case when p_template_id <> 'auto' and not (v_new_type and shown.template_id::text = p_template_id) then p_template_id::bigint
-                     when p_type = 'Report' then -200 else -103 end;
-  v_source_type := case when p_source_type <> 'auto' and not (v_new_type and shown.source_type_code = p_source_type) then p_source_type
+                     else case p_type when 'Report' then -200 when 'Text' then -120 when 'Chart' then -121 else -103 end end;
+  v_source_type := case when p_type = 'Chart' then 'dml_select'
+                        when p_type = 'Text' then case when v_source is null then 'static' else 'dml_selrow' end
+                        when p_source_type <> 'auto' and not (v_new_type and shown.source_type_code = p_source_type) then p_source_type
                         when p_type = 'Report' then 'dml_report' else 'static' end;
 
   if v_id is null or v_new_type or shown.template_id <> v_template or shown.source_type_code <> v_source_type then
-    select class_name like '%.SourceProcessorResultTable' into v_report_template from template where id = v_template;
-    if (p_type = 'Report') is distinct from v_report_template then
+    select case when class_name like '%.SourceProcessorResultTable' then 'Report' when source like '%Summit.Chart.initialiseRegion%' then 'Chart'
+                when id = -120 then 'Text' when source like '%<form%' then 'Form' when p_type <> 'Report' then p_type end
+      into v_template_type from template where id = v_template;
+    if v_template_type is distinct from p_type then
       raise exception 'Region Template: a % needs a % template. Choose "Standard for the type".', lower(p_type), lower(p_type);
     end if;
     if (p_type = 'Report') <> (v_source_type = 'dml_report') then
@@ -560,16 +573,40 @@ begin
         case p_type when 'Report' then 'a report needs the source type for reports' else 'only a report has a query' end;
     end if;
   end if;
-  if p_type <> 'Report' and v_source is not null and not (not v_new_type and summit_ide_same(shown.source, p_source)) then
+  if p_type = 'Form' and v_source is not null and not (not v_new_type and summit_ide_same(shown.source, p_source)) then
     raise exception 'Region Source: a form does not show a query. Clear it, or choose the region type for a report. A form gets its values from a processing of the page.';
   end if;
   -- Bind variables get their type from the fields of the region. The fields are usually added
   -- after the query, so a bind without a field is not an error.
-  if v_check and p_type = 'Report' then
-    perform summit_ide_assert_sql('Region Source', p_source, 'dml_report',
+  if v_check and (p_type in ('Report', 'Chart') or (p_type = 'Text' and v_source is not null)) then
+    perform summit_ide_assert_sql('Region Source', p_source, v_source_type,
       (select coalesce(array_agg(f.name::text), '{}') from region_field rf join field f on f.id = rf.field_id where rf.region_id = v_id and f.field_type_code = 'NUMBER'),
       (select coalesce(array_agg(f.name::text), '{}') from region_field rf join field f on f.id = rf.field_id where rf.region_id = v_id and f.field_type_code <> 'NUMBER'),
       true);
+  end if;
+
+  if p_type <> 'Text' and v_content is not null and not (not v_new_type and summit_ide_same(shown.content, p_content)) then
+    raise exception 'Text: only a text region shows this. Clear it, or choose the region type for a text.';
+  elsif p_type = 'Text' and v_check and v_content is null then
+    raise exception 'Text is required.';
+  elsif p_type = 'Text' and v_check and v_source is null and v_content ~ '\{\{[^{}]+\}\}' then
+    raise exception 'Text: % stands for a column of the query of this region, but there is no query. Add one as Region Source, for example: select 1 as %.',
+      substring(v_content from '\{\{[^{}]+\}\}'), quote_ident(trim(substring(v_content from '\{\{([^{}]+)\}\}')));
+  end if;
+  if p_width not in ('full', 'half', 'third', 'twothirds') then
+    raise exception 'Width: unknown width %.', p_width;
+  elsif p_type = 'Chart' and p_chart_type not in ('bar', 'line', 'number') then
+    raise exception 'Chart Type: unknown type %.', p_chart_type;
+  end if;
+
+  if p_condition_type not in ('none', 'TEXT_TRUE', 'EXISTS', 'NOTEXISTS') then
+    raise exception 'Show the Region: unknown condition type %.', p_condition_type;
+  elsif p_condition_type = 'none' and trim(coalesce(p_condition_sql, '')) <> '' then
+    raise exception 'Show the Region: choose when, or clear the condition query.';
+  elsif p_condition_type <> 'none' and trim(coalesce(p_condition_sql, '')) = '' then
+    raise exception 'Condition Query is required to show the region depending on a condition.';
+  elsif p_condition_type <> 'none' and v_check then
+    perform summit_ide_assert_sql('Condition Query', p_condition_sql, 'dml_selcel');
   end if;
 
   if v_num is null then
@@ -577,14 +614,35 @@ begin
   end if;
   if v_id is null then
     v_id := summit_ide_next_id('region');
-    insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code)
-    values (v_id, v_template, p_name, p_position, p_type, v_source_type);
-    insert into page_region (id, page_id, region_id, region_num) values (summit_ide_next_id('page_region'), p_page_id::bigint, v_id, v_num);
+    insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code, content, chart_type)
+    values (v_id, v_template, p_name, p_position, p_type, v_source_type, v_content, case when p_type = 'Chart' then p_chart_type end);
+    insert into page_region (id, page_id, region_id, region_num, width)
+    values (summit_ide_next_id('page_region'), p_page_id::bigint, v_id, v_num, nullif(p_width, 'full'));
   else
     update region r set template_id = v_template, name = case when summit_ide_same(r.name, p_name) then r.name else p_name end,
-           code_region_position = p_position, code_region_type = p_type, source_type_code = v_source_type
+           code_region_position = p_position, code_region_type = p_type, source_type_code = v_source_type,
+           content = case when summit_ide_same(r.content, p_content) then r.content else v_content end,
+           chart_type = case when p_type = 'Chart' and shown.chart_type is distinct from p_chart_type then p_chart_type when p_type = 'Chart' then r.chart_type end
      where id = v_id;
-    update page_region set region_num = v_num where region_id = v_id and page_id = shown.page_id and region_num is distinct from v_num;
+    update page_region set region_num = v_num, width = case when shown.width = p_width then width else nullif(p_width, 'full') end
+     where region_id = v_id and page_id = shown.page_id and (region_num is distinct from v_num or shown.width <> p_width);
+  end if;
+
+  if coalesce(shown.condition_type, 'none') <> p_condition_type or not summit_ide_same(shown.condition_source, p_condition_sql) then
+    select id, conditional_id into v_link, v_old from region_conditional where region_id = v_id order by id limit 1;
+    if p_condition_type = 'none' then
+      delete from region_conditional where id = v_link;
+    else
+      v_new := summit_ide_put_conditional(v_old, p_condition_type, p_condition_sql);
+      if v_link is null then
+        insert into region_conditional (id, region_id, conditional_id) values (summit_ide_next_id('region_conditional'), v_id, v_new);
+      else
+        update region_conditional set conditional_id = v_new where id = v_link;
+      end if;
+    end if;
+    perform summit_ide_drop_conditional(v_old);
+    v_link := null;
+    v_old := null;
   end if;
 
   select id, source_id into v_link, v_old from region_source where region_id = v_id order by id limit 1;
