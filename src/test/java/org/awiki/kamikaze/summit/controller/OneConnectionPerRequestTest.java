@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -110,6 +111,42 @@ class OneConnectionPerRequestTest
                 .andExpect(content().string(containsString("mustacheReportRegion--30061")));
         mvc.perform(get("/api/filter/json/-30060")).andExpect(status().isInternalServerError());
         mvc.perform(get("/api/filter/json/-30061")).andExpect(status().isOk()).andExpect(content().string(containsString("it works")));
+    }
+
+    /** The access settings and the user are looked up for every request, the menu needs those of all pages. */
+    @Test
+    void anApplicationWithALoginNeedsOneConnection() throws Exception {
+        jdbc.execute("""
+            insert into application (id, application_num, name, access_code) values (-30060, -30060, 'ZZ Members', 'LOGIN');
+            insert into page (id, template_id, name) values (-30060, -100, 'ZZ Members only');
+            insert into application_page (id, application_id, page_id, page_num, access_code, access_role) values (-30060, -30060, -30060, 1, 'ROLE', 'member');
+            insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code) values
+              (-30060, -200, 'ZZ Report', 'body1', 'Report', 'dml_report'), (-30061, -103, 'ZZ Form', 'body1', 'Form', 'static');
+            insert into source (id, source) values (-30060, 'select 1 as id, :APP_USER as name');
+            insert into region_source (id, region_id, source_id) values (-30060, -30060, -30060);
+            insert into page_region (id, page_id, region_id, region_num) values (-30060, -30060, -30060, 1), (-30061, -30060, -30061, 2);
+            """);
+        // The IDE form also hashes the password, and shows the list again.
+        final String created = mvc.perform(post("/run/-20000/-32100").cookie(CSRF, session).param("_csrf", CSRF.getValue()).param("__SUMMIT_FORM_ID__", "form--32100")
+                .param("id", "0").param("applicationId", "-30060").param("username", "ann").param("password", "correct horse").param("roles", "member").param("active", "Y")
+                .param("Save", "Save")).andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
+        mvc.perform(get(created).cookie(session)).andExpect(status().isOk());
+
+        mvc.perform(get("/run/-30060/-30060")).andExpect(status().isFound());
+        mvc.perform(get("/app-login/-30060")).andExpect(status().isOk());
+        final Cookie ann = mvc.perform(post("/app-login/-30060").cookie(CSRF).param("_csrf", CSRF.getValue()).param("username", "ann").param("password", "correct horse"))
+                .andExpect(redirectedUrl("/run/-30060/-30060")).andReturn().getResponse().getCookie("SESSION");
+        mvc.perform(get("/run/-30060/-30060").cookie(ann)).andExpect(status().isOk()).andExpect(content().string(containsString("ZZ Members only")));
+        mvc.perform(get("/app-login/-30060").cookie(ann)).andExpect(status().isOk());
+        mvc.perform(post("/run/-30060/-30060").cookie(CSRF, ann).param("_csrf", CSRF.getValue())).andExpect(status().isFound());
+        for(final String report : new String[] { "json/-30060", "json/-30060/-30060", "csv/-30060" }) {
+            mvc.perform(get("/api/filter/" + report).cookie(ann)).andExpect(status().isOk()).andExpect(content().string(containsString("ann")));
+        }
+        mvc.perform(get("/api/filter/json/-30060")).andExpect(status().isUnauthorized());
+
+        jdbc.update("update application_page set access_role = 'other' where id = -30060");
+        mvc.perform(get("/run/-30060/-30060").cookie(ann)).andExpect(status().isForbidden());
+        mvc.perform(post("/app-logout/-30060").cookie(CSRF, ann).param("_csrf", CSRF.getValue())).andExpect(status().isFound());
     }
 
     /** One query per kind of metadata, whatever the number of fields. */

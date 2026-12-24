@@ -12,7 +12,8 @@ require_app
 # Deliberately not exported: codes come with the installation, sessions belong to the running
 # server, summit_sql_file is create.bash's record of this database, and drafts of tables are gone
 # once the table is created (they are not deleted with their application either: it can be changed).
-NOT_EXPORTED="'summit_sql_file', 'spring_session', 'spring_session_attributes', 'summit_ide_draft', 'summit_ide_draft_row'"
+# The users of an application belong to the installation as well: an export must not have their password hashes.
+NOT_EXPORTED="'application_user', 'application_user_role', 'summit_sql_file', 'spring_session', 'spring_session_attributes', 'summit_ide_draft', 'summit_ide_draft_row'"
 UNKNOWN="select coalesce(string_agg(source_table || '.' || source_column, ', ' order by source_table, source_column), 'none')
            from summit_ide_metadata_references() where kind = 'unknown' and source_table not in (${NOT_EXPORTED})"
 

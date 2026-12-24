@@ -28,6 +28,9 @@
  *
  * They know the metadata tables from the list in summit_ide_metadata_tables(). A new
  * metadata table must be added there; t_140 fails until it is.
+ *
+ * Access settings are a part of the metadata, the users of an application are not: they are
+ * never copied or exported. A copy is never open to more people than the original.
  */
 
 START TRANSACTION;
@@ -85,7 +88,8 @@ $fn$;
 
 -- Every column that refers to a metadata table: by foreign key, or without one by its name
 -- (<table>_id, such as page_breadcrumb.parent_page_id). kind is owner, contains, link or
--- template, and 'unknown' for a column that the list above does not explain.
+-- template, 'user' for the users of an application, which are not metadata and go with it when it is
+-- deleted, and 'unknown' for a column that the list above does not explain.
 create function summit_ide_metadata_references() returns table (
   source_table text, source_column text, target_table text, is_foreign_key boolean, kind text)
 language sql stable as $fn$
@@ -119,6 +123,7 @@ language sql stable as $fn$
               when r.col = any (m.contains) then 'contains'
               when r.col = any (m.links) then 'link'
               when r.target = 'template' and m.table_name is not null then 'template'
+              when r.tab = 'application_user' then 'user'
               else 'unknown' end
     from ref r
     left join summit_ide_metadata_tables() m on m.table_name = r.tab
@@ -423,6 +428,28 @@ end
 $fn$;
 
 ---------------------------------------------------------------------------
+-- Access
+---------------------------------------------------------------------------
+
+-- Everything that a page needs, put into one setting. Must agree with AppAccess: a page is also
+-- subject to the settings of the other applications it is in, and of pages that share a region with it.
+-- A copy has regions of its own, so without this it would lose those. If several roles are needed, the
+-- result is a role that nobody has. p_application_id: is any of it from another application?
+create or replace function summit_ide_needed_access(p_page_id bigint, p_application_id bigint, out access_code text, out access_role text, out from_elsewhere boolean)
+language sql stable as $fn$
+  with rule as (
+    select coalesce(ap.access_code, a.access_code) as code, ap.access_role as role, ap.application_id
+      from application_page ap join application a on a.id = ap.application_id
+     where ap.page_id = p_page_id
+        or ap.page_id in (select shared.page_id from page_region mine join page_region shared on shared.region_id = mine.region_id where mine.page_id = p_page_id)),
+  role as (select string_agg(r.role, ' and ' order by lower(r.role)) as names from (select min(role) as role from rule where code = 'ROLE' group by lower(role)) r)
+  select case when bool_or(code = 'ROLE') then 'ROLE' when bool_or(code <> 'PUBLIC') then 'LOGIN' else 'PUBLIC' end,
+         (select case when length(names) > 100 then left(names, 60) || ' ' || md5(names) else names end from role),
+         coalesce(bool_or(code <> 'PUBLIC' and application_id <> p_application_id), false)
+    from rule
+$fn$;
+
+---------------------------------------------------------------------------
 -- Export
 ---------------------------------------------------------------------------
 
@@ -563,6 +590,13 @@ declare
   v_text text;
 begin
   perform summit_ide_collect(p_table, p_id);
+
+  -- What another application protects would be open in the export.
+  for r in select n.id, x.access_code, x.access_role from summit_ide_node n, summit_ide_needed_access((n.data ->> 'page_id')::bigint, p_application_id) x
+            where n.tab = 'application_page' and x.from_elsewhere loop
+    update summit_ide_node n set data = n.data || jsonb_build_object('access_code', r.access_code, 'access_role', r.access_role)
+     where n.tab = 'application_page' and n.id = r.id;
+  end loop;
 
   for r in select n.tab, n.id, n.data from summit_ide_node n
             where n.data::text ~ '/run/|/filter/json/|getElementById|querySelector|jQuery|\$\(|\d\?\w+=|\{\{summit:' loop
@@ -887,7 +921,8 @@ end
 $fn$;
 
 -- Copies a page of one application into the same or another one. Links to the page itself
--- lead to the copy, links to other pages stay as they are.
+-- lead to the copy, links to other pages stay as they are. The copy needs what the original
+-- needs, or more if its application asks for more.
 create or replace function summit_ide_copy_page(p_page_id bigint, p_from_application_id bigint, p_to_application_id bigint, p_page_num text, p_name text) returns bigint
 language plpgsql as $fn$
 declare
@@ -895,6 +930,10 @@ declare
   v_id bigint;
   v_num bigint := summit_ide_parse_number(p_page_num, 'The page number');
   v_used_by text;
+  v_access text;
+  v_role text;
+  v_own_access text;
+  v_to_access text;
   e record;
 begin
   perform summit_ide_check_place('page', p_page_id, p_from_application_id);
@@ -920,8 +959,19 @@ begin
   v_tree := summit_ide_export_tree('page', p_page_id, p_from_application_id);
   v_id := summit_ide_import_tree('page', jsonb_set(v_tree, '{page}',
             v_tree -> 'page' || jsonb_build_object('name', summit_ide_escape_tokens(nullif(btrim(p_name), '')))), p_to_application_id);
-  insert into application_page (id, application_id, page_id, page_num)
-  values (summit_ide_next_id('application_page'), p_to_application_id, v_id, v_num);
+
+  select n.access_code, n.access_role into v_access, v_role from summit_ide_needed_access(p_page_id, p_from_application_id) n;
+  select ap.access_code into v_own_access from application_page ap
+   where ap.page_id = p_page_id and ap.application_id = p_from_application_id order by ap.id limit 1;
+  select a.access_code into v_to_access from application a where a.id = p_to_application_id;
+  -- Null is as the application. A page that was made public here is not made public elsewhere.
+  if v_access = 'PUBLIC' then
+    v_access := case when p_to_application_id = p_from_application_id then v_own_access end;
+  elsif v_access = 'LOGIN' and v_own_access is null and v_to_access = 'LOGIN' then
+    v_access := null;
+  end if;
+  insert into application_page (id, application_id, page_id, page_num, access_code, access_role)
+  values (summit_ide_next_id('application_page'), p_to_application_id, v_id, v_num, v_access, v_role);
 
   -- The page above it was not copied: keep it if the target application has it.
   update page_breadcrumb c
@@ -1067,12 +1117,73 @@ language plpgsql as $fn$
 begin
   perform summit_ide_plan_delete(p_kind, p_id, summit_ide_place(p_kind, p_id, p_parent_id));
   return query
-  select m.title, count(*) filter (where not d.keep), count(*) filter (where d.keep)
-    from summit_ide_metadata_tables() m join summit_ide_delete d on d.tab = m.table_name
-   where m.title is not null
-   group by m.title, m.load_order
-   order by m.load_order in (30, 50, 60), m.load_order; -- what people look for first
+  select x.title, x.deleted, x.kept
+    from (select m.title, m.load_order, count(*) filter (where not d.keep) as deleted, count(*) filter (where d.keep) as kept
+            from summit_ide_metadata_tables() m join summit_ide_delete d on d.tab = m.table_name
+           where m.title is not null
+           group by m.title, m.load_order
+          union all
+          select 'Users who can log in to it', 25, count(*), 0 from application_user u
+           where p_kind = 'application' and u.application_id = p_id having count(*) > 0) x
+   order by x.load_order in (30, 50, 60), x.load_order; -- what people look for first
 end
+$fn$;
+
+-- What more people can open once this is deleted. A page or region that stays loses what it needed because of a
+-- deleted page or application (the rules of AppAccess, see summit_ide_needed_access). One sentence for each: pages, and
+-- regions of which the data becomes open although their pages do not. The pages of the IDE need its own login.
+create or replace function summit_ide_delete_opens(p_kind text, p_id bigint, p_parent_id bigint) returns table (message text)
+language plpgsql as $fn$
+begin
+  perform summit_ide_plan_delete(p_kind, p_id, summit_ide_place(p_kind, p_id, p_parent_id));
+  return query
+  with gone as (select d.tab, d.id from summit_ide_delete d where not d.keep),
+  rule as (
+    select ap.page_id, ap.application_id, x.is_ide, coalesce(a.name, 'application ' || a.application_num) as application,
+           case when x.is_ide then 'LOGIN' else coalesce(ap.access_code, a.access_code) end as code, ap.access_role as role,
+           not exists (select 1 from gone g where g.tab = 'application_page' and g.id = ap.id) as stays
+      from application_page ap join application a on a.id = ap.application_id, lateral (select a.id in (-20000, -10000, -1) as is_ide) x),
+  part as (select pr.page_id, pr.region_id, not exists (select 1 from gone g where g.tab = 'page_region' and g.id = pr.id) as stays from page_region pr),
+  need as (
+    select 'page' as kind, r.page_id as id, r.application_id, r.is_ide, r.application, r.code, r.role, r.stays from rule r
+    union all
+    select 'page', mine.page_id, r.application_id, r.is_ide, r.application, r.code, r.role, mine.stays and shared.stays and r.stays
+      from part mine join part shared on shared.region_id = mine.region_id join rule r on r.page_id = shared.page_id
+    union all
+    select 'region', p.region_id, r.application_id, r.is_ide, r.application, r.code, r.role, p.stays and r.stays from part p join rule r on r.page_id = p.page_id),
+  lost as (
+    select n.kind, n.id, n.application_id, n.application, n.is_ide, n.code, min(n.role) as role
+      from need n
+     where n.code <> 'PUBLIC'
+     group by n.kind, n.id, n.application_id, n.application, n.is_ide, n.code, lower(n.role)
+    having not bool_or(n.stays)
+       -- A role includes the login.
+       and not (n.code = 'LOGIN' and exists (select 1 from need o where o.kind = n.kind and o.id = n.id and o.stays and o.application_id = n.application_id and o.code <> 'PUBLIC'))),
+  opened as (
+    select l.kind, l.id, not exists (select 1 from need n where n.kind = l.kind and n.id = l.id and n.stays and n.code <> 'PUBLIC') as to_everyone,
+           string_agg(case when l.is_ide then 'the login of the Summit IDE' when l.code = 'ROLE' then 'the role "' || l.role || '" in "' || l.application || '"'
+                           else 'a login to "' || l.application || '"' end, ' and ' order by l.application, l.role) as needed
+      from lost l group by l.kind, l.id),
+  place as (
+    select r.page_id, 'page "' || coalesce(p.name, p.id::text) || '" of ' || string_agg('"' || r.application || '"', ' and ' order by r.application) as title
+      from rule r join page p on p.id = r.page_id where r.stays group by r.page_id, p.id, p.name),
+  sentence as (
+    select 1 as n, pl.title, 'The ' || pl.title as what, o.to_everyone, o.needed from opened o join place pl on pl.page_id = o.id where o.kind = 'page'
+    union all
+    select 2, min(pl.title), 'The data of region "' || coalesce(rg.name, rg.id::text) || '" on ' || string_agg(pl.title, ', ' order by pl.title), o.to_everyone, o.needed
+      from opened o join region rg on rg.id = o.id join part p on p.region_id = o.id and p.stays join place pl on pl.page_id = p.page_id
+     where o.kind = 'region'
+     group by o.id, rg.id, rg.name, o.to_everyone, o.needed
+    having not bool_or(exists (select 1 from opened x where x.kind = 'page' and x.id = p.page_id)))
+  select s.what || ' becomes open to ' || case when s.to_everyone then 'everyone' else 'more people' end || ': until now it also needed ' || s.needed || '.'
+    from sentence s order by s.n, s.title;
+end
+$fn$;
+
+-- The same as one text; null if nothing becomes open.
+create or replace function summit_ide_delete_warning(p_kind text, p_id bigint, p_parent_id bigint) returns text
+language sql as $fn$
+  select string_agg(o.message, E'\n') || E'\nTo avoid that, first set who can open it under Users and access.' from summit_ide_delete_opens(p_kind, p_id, p_parent_id) o
 $fn$;
 
 -- The IDE cannot remove itself, nor the application that comes with setup-backend.sql.
@@ -1179,6 +1290,8 @@ begin
     raise exception 'Application "%" is a part of Summit and cannot be deleted.', a.name;
   end if;
   perform summit_ide_check_confirmation('application', a.name, a.application_num, p_confirm);
+  -- The IDE shows it before the confirmation, this is for psql.
+  raise notice '%', coalesce(summit_ide_delete_warning('application', p_application_id, null), 'Nothing becomes open to more people.');
   perform summit_ide_run_delete('application', p_application_id, null);
   return p_application_id;
 end
@@ -1197,6 +1310,7 @@ begin
     raise exception 'Page "%" is a part of Summit and cannot be deleted.', r.name;
   end if;
   perform summit_ide_check_confirmation('page', r.name, r.page_num, p_confirm);
+  raise notice '%', coalesce(summit_ide_delete_warning('page', p_page_id, p_application_id), 'Nothing becomes open to more people.');
   perform summit_ide_run_delete('page', p_page_id, p_application_id);
   return p_page_id;
 end
@@ -1215,6 +1329,7 @@ begin
     raise exception 'Region "%" is a part of Summit and cannot be deleted.', r.name;
   end if;
   perform summit_ide_check_confirmation('region', r.name, r.region_num, p_confirm);
+  raise notice '%', coalesce(summit_ide_delete_warning('region', p_region_id, p_page_id), 'Nothing becomes open to more people.');
   perform summit_ide_run_delete('region', p_region_id, p_page_id);
   return p_region_id;
 end
@@ -1338,6 +1453,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-29312, -61,    'confirm',            'static',     'TEXT',     null),
   (-29313, -83,    'Delete',             'static',     'SUBMIT',   'static'),
   (-29314, -81,    'Cancel',             'static',     'SUBMIT',   'static'),
+  (-29315, -31004, 'becomes_open',       'dml_selcel', 'TEXT',     null),
   -- Copy page
   (-29400, -60,    'id',                 'static',     'NUMBER',   null),
   (-29401, -60,    'applicationId',      'static',     'NUMBER',   null),
@@ -1357,6 +1473,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-29513, -61,    'confirm',            'static',     'TEXT',     null),
   (-29514, -83,    'Delete',             'static',     'SUBMIT',   'static'),
   (-29515, -81,    'Cancel',             'static',     'SUBMIT',   'static'),
+  (-29516, -31004, 'becomes_open',       'dml_selcel', 'TEXT',     null),
   (-29580, -60,    'id',                 'static',     'NUMBER',   null),
   (-29581, -50,    'choose-sprt-link',   'static',     'TEXT',     'dml_selcel'),
   -- Delete region
@@ -1368,6 +1485,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-29613, -61,    'confirm',            'static',     'TEXT',     null),
   (-29614, -83,    'Delete',             'static',     'SUBMIT',   'static'),
   (-29615, -81,    'Cancel',             'static',     'SUBMIT',   'static'),
+  (-29616, -31004, 'becomes_open',       'dml_selcel', 'TEXT',     null),
   (-29680, -60,    'id',                 'static',     'NUMBER',   null),
   (-29681, -50,    'choose-sprt-link',   'static',     'TEXT',     'dml_selcel');
 
@@ -1377,6 +1495,8 @@ select f.id, min(r.id), f.id, min(r.id) - f.id + 1
   from field f join region r on r.id between f.id and -29000
  where f.id between -29999 and -29000
  group by f.id;
+-- The warnings come before the field to confirm with.
+update region_field set field_num = case when field_id in (-29315, -29516, -29616) then 1 else field_num + 1 end where region_id in (-29310, -29510, -29610);
 
 insert into label (id, template_id, label_type_code, text) values
   (-29001, -1000, 'LEFT_OPT',  'Copy of'),
@@ -1453,6 +1573,14 @@ insert into source (id, source) values
   (-29502, 'select summit_ide_delete_page(CAST(:id as BIGINT), CAST(:applicationId as BIGINT), :confirm)'),
   (-29602, 'select summit_ide_delete_region(CAST(:id as BIGINT), CAST(:pageId as BIGINT), :confirm)');
 
+-- These only say something, under the condition below (-29060, -29260 to -29262, -29460).
+insert into source (id, source) values
+  (-29005, 'select 1'),
+  (-29206, 'select 1'),
+  (-29207, 'select 1'),
+  (-29208, 'select 1'),
+  (-29405, 'select 1');
+
 -- Branches: to the form of the new object, or to the list the deleted one was in
 insert into source (id, source) values
   (-29003, '/run/-20000/-21100?id=:id'),
@@ -1469,6 +1597,11 @@ insert into page_processing (id, page_id, processing_type_code, processing_num, 
   (-29101, -29100, 'RENDER_PG1', 1, null),
   (-29202, -29200, 'POST1',      1, 'Application imported.'),
   (-29203, -29200, 'BRANCH1',    2, null),
+  (-29005, -29000, 'POST1',      2, 'It needs a login like the original, but has no users yet: they are not copied. Create them under Users and access.'),
+  (-29206, -29200, 'POST1',      2, 'It needs a login, but has no users yet: they are not part of an export. Create them under Users and access.'),
+  (-29207, -29200, 'POST1',      3, 'Everyone can open it. You can change that under Users and access.'),
+  (-29208, -29200, 'POST1',      4, 'Everyone can open it, except for pages that need a login. It has no users yet: they are not part of an export. Change who can open it, and create users, under Users and access.'),
+  (-29405, -29400, 'POST1',      2, 'The original needs a login, and so does the copy. See Users and access of its application.'),
   (-29301, -29300, 'RENDER_PG1', 1, null),
   (-29302, -29300, 'POST1',      1, 'Application deleted.'),
   (-29303, -29300, 'BRANCH1',    2, null),
@@ -1536,8 +1669,36 @@ insert into source (id, source) values
   (-29451, 'select 1 from application_page ap where ap.page_id = :id and ap.application_id = :applicationId and not summit_ide_has_ide_page(''page'', ap.page_id)'),
   (-29550, 'select 1 from application_page where page_id = :id and application_id = :applicationId and not summit_ide_is_protected(application_id)'),
   (-29650, 'select 1 from page_region pr where pr.region_id = :id and pr.page_id = :pageId and not exists (select 1 from application_page ap where ap.page_id = pr.page_id and summit_ide_is_protected(ap.application_id))');
+insert into source (id, source) values
+  (-29060, 'select 1 from application a where CAST(a.id as VARCHAR) = :id and (a.access_code <> ''PUBLIC'' or exists (select 1 from application_page ap, summit_ide_needed_access(ap.page_id, a.id) n where ap.application_id = a.id and n.access_code <> ''PUBLIC''))'),
+  -- The import succeeded, so the text is valid. Without a setting, the default is PUBLIC.
+  (-29260, 'select 1 where CAST(:application_source as JSONB) #>> ''{application,access_code}'' = ''LOGIN'''),
+  (-29261, 'select 1 from (select CAST(:application_source as JSONB) -> ''application'' as a) x where coalesce(a ->> ''access_code'', ''PUBLIC'') = ''PUBLIC'' and not exists (select 1 from jsonb_array_elements(coalesce(a -> ''pages'', ''[]'')) p where p ->> ''access_code'' in (''LOGIN'', ''ROLE''))'),
+  (-29262, 'select 1 from (select CAST(:application_source as JSONB) -> ''application'' as a) x where coalesce(a ->> ''access_code'', ''PUBLIC'') = ''PUBLIC'' and exists (select 1 from jsonb_array_elements(coalesce(a -> ''pages'', ''[]'')) p where p ->> ''access_code'' in (''LOGIN'', ''ROLE''))'),
+  (-29460, 'select 1 from summit_ide_needed_access(summit_ide_to_id(:id), null) n where n.access_code <> ''PUBLIC''');
+insert into source (id, source) values
+  (-29315, 'select summit_ide_delete_warning(''application'', summit_ide_to_id(CAST(:id as VARCHAR)), null)'),
+  (-29516, 'select summit_ide_delete_warning(''page'', summit_ide_to_id(CAST(:id as VARCHAR)), summit_ide_to_id(CAST(:applicationId as VARCHAR)))'),
+  (-29616, 'select summit_ide_delete_warning(''region'', summit_ide_to_id(CAST(:id as VARCHAR)), summit_ide_to_id(CAST(:pageId as VARCHAR)))'),
+  (-29360, 'select 1 where summit_ide_delete_warning(''application'', summit_ide_to_id(CAST(:id as VARCHAR)), null) is not null'),
+  (-29560, 'select 1 where summit_ide_delete_warning(''page'', summit_ide_to_id(CAST(:id as VARCHAR)), summit_ide_to_id(CAST(:applicationId as VARCHAR))) is not null'),
+  (-29660, 'select 1 where summit_ide_delete_warning(''region'', summit_ide_to_id(CAST(:id as VARCHAR)), summit_ide_to_id(CAST(:pageId as VARCHAR))) is not null');
+insert into field_source (id, field_id, source_id, flag_default_value)
+select id, id, id, 'N' from source where id in (-29315, -29516, -29616);
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
-select id, id, 'dml_selcel', 'EXISTS' from source where id in (-29050, -29051, -29350, -29450, -29451, -29550, -29650);
+select id, id, 'dml_selcel', 'EXISTS' from source where id in (-29360, -29560, -29660);
+insert into field_conditional (id, field_id, conditional_id) values
+  (-29315, -29315, -29360),
+  (-29516, -29516, -29560),
+  (-29616, -29616, -29660);
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+select id, id, 'dml_selcel', 'EXISTS' from source where id in (-29050, -29051, -29350, -29450, -29451, -29550, -29650, -29060, -29260, -29261, -29262, -29460);
+insert into page_processing_conditional (id, page_processing_id, conditional_id) values
+  (-29005, -29005, -29060),
+  (-29206, -29206, -29260),
+  (-29207, -29207, -29261),
+  (-29208, -29208, -29262),
+  (-29405, -29405, -29460);
 insert into field_conditional (id, field_id, conditional_id) values
   (-29004, -29004, -29051),
   (-29105, -29105, -29050),

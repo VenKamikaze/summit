@@ -31,9 +31,11 @@ row() { jq -r --arg t "$1" '.body[] | select(.cells[1].value == $t) | [.cells[1:
 assert_eq "a table with its size" "zz_tab_list|Table|4|2|id" "$(row zz_tab_list)"
 assert_eq "a view" "zz_tab_view|View|4|2|" "$(row zz_tab_view)"
 assert_eq "a name that needs quotes" '"ZZ Tab Odd"|Table|1|0|' "$(row '"ZZ Tab Odd"')"
-assert_eq "none of Summit's own tables" "" "$(row page)$(row summit_ide_draft)$(row spring_session)"
+assert_eq "none of Summit's own tables" "" "$(row page)$(row summit_ide_draft)$(row spring_session)$(row application_user)$(row application_user_role)"
 
 echo "One table"
+http_get "${TABLE}?table=$(sql "select 'application_user'::regclass::oid")"
+assert_contains "not one with the users of applications" "Table not found"
 http_get "${TABLE}?table=${OID}"
 assert_http_ok "GET Table"
 assert_contains "named in the breadcrumb" 'zz_tab_list</'

@@ -65,6 +65,16 @@ class ErrorDescriberTest {
     }
 
     @Test
+    void passwordHashesAreMasked() {
+        String hash = "$2a$10$" + "N9qo8uLOickgx2ZMRZoMye./".repeat(3).substring(0, 53);
+        RuntimeException e = new DuplicateKeyException("sql", new SQLException("ERROR: null value\n  Detail: Failing row contains (1, {bcrypt}" + hash + ", Y).", "23502"));
+
+        assertEquals("null value. Detail: Failing row contains (1, {bcrypt}***, Y).", describer(true).describe(e, "summary").message());
+        assertFalse(describer(true).describeFailedSubmit(e).contains(hash));
+        assertEquals("Not {bcrypt}***.", describer(false).describeFailedSubmit(new UncategorizedSQLException("call", "select f()", new SQLException("ERROR: Not {bcrypt}" + hash + ".", "P0001"))));
+    }
+
+    @Test
     void messagesRaisedByTheAuthorsOwnSqlAreAlwaysShownAsTheyAre() {
         RuntimeException e = new PageItemException("page processing", 3, "POST1 1", null, new UncategorizedSQLException("call", "select f()",
                 new SQLException("ERROR: Pick a table first.\n  Where: PL/pgSQL function f() line 3 at RAISE", "P0001")));
