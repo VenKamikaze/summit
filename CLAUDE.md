@@ -281,3 +281,14 @@ deferred items: IDE
 maintenance pages for processing/branch/validation/conditional metadata,
 Oracle pagination ordering; `dto/edit` + `PageEditController` are an older
 abandoned approach (`Old*` services too) — ignore them.
+
+**2026-12-24**: pages from a table (`summitdev-20261224-ide-p7-wizard.sql`, block
+-26000..-26299): quick start (-26200, application from just a name), wizard (-26000,
+table → report and/or form), result page (-26100). The generator is PL/pgSQL
+(`summit_ide_*` functions, entry point `summit_ide_generate_pages`); see the
+shortcut section in `doc/metadata-authoring-guide.md` for its decisions. Generated
+pages use the helpers `summit_clean_input`, `summit_valid_input` and
+`summit_unchanged`, so their databases need those functions. New Summit metadata tables must be added to the exclusion list
+in `summit_ide_tables()`, or the wizard offers them. Verified by t_110-t_112.
+Line breaks in submitted values are normalised to LF, and textarea template -64 starts
+with a line break of its own (`ddl-textarea-template-20261224.sql`).
