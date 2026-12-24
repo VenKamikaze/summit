@@ -5,6 +5,7 @@ import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMEN
 import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMENT_LABEL_LEFT_ID_VARIABLE;
 import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMENT_LABEL_RIGHT_ID_VARIABLE;
 import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMENT_NAME_VARIABLE;
+import static org.awiki.kamikaze.summit.util.StringUtils.escapeDataForTemplate;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,12 +18,14 @@ import org.awiki.kamikaze.summit.dto.render.DropDownFieldDto;
 import org.awiki.kamikaze.summit.dto.render.FieldDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.TemplateDto;
+import org.awiki.kamikaze.summit.security.CsrfTokenProvider;
 import org.awiki.kamikaze.summit.service.ConditionalEvaluatorService;
 import org.awiki.kamikaze.summit.util.component.VariableManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
@@ -40,6 +43,16 @@ public class FieldFormatterServiceImpl implements FieldFormatterService
             RESPONSIBILITIES.add(FieldDto.class.getCanonicalName()); 
             RESPONSIBILITIES.add(DropDownFieldDto.class.getCanonicalName());
          };
+  
+  @Value("${summit.csrf-key-name}")
+  private String csrfReplacementVariableKey;
+
+  private CsrfTokenProvider csrfTokenProvider;
+
+  @Autowired
+  private void setCsrfTokenProvider(CsrfTokenProvider provider) {
+    this.csrfTokenProvider = provider;
+  }
   
   @Autowired
   @Qualifier("summit-base")
@@ -87,10 +100,14 @@ public class FieldFormatterServiceImpl implements FieldFormatterService
       logger.debug("Formatting field : " + fieldDto.getClass().getCanonicalName());
       String templateSource = replaceInternalVariables(template.getSource(), fieldDto, replacementVariableCache);
       templateSource = replaceApplicationVariables(templateSource, summitGlobalsVariableManager.getReplacementVars());
-      String processedSource = fieldDto.getProcessedSource() == null ? StringUtils.EMPTY : replaceInternalVariables(fieldDto.getProcessedSource(), fieldDto, replacementVariableCache);
-      processedSource = replaceApplicationVariables(processedSource, summitGlobalsVariableManager.getReplacementVars());
-      
-      
+      String processedSource = StringUtils.defaultString(fieldDto.getProcessedSource());
+      if(fieldDto.isProcessedSourceData()) {
+        processedSource = escapeDataForTemplate(processedSource);
+      }
+      else {
+        processedSource = replaceInternalVariables(processedSource, fieldDto, replacementVariableCache);
+        processedSource = replaceApplicationVariables(processedSource, summitGlobalsVariableManager.getReplacementVars());
+      }
       
       int labelReplaceLocation = -1;
       if(fieldDto.hasLabel()) {
@@ -153,6 +170,9 @@ public class FieldFormatterServiceImpl implements FieldFormatterService
     String processedString = templateSource;
     for(Map.Entry<String,String> me : replacementVariables.entrySet()) {
       processedString = StringUtils.replace(processedString, me.getKey(), me.getValue());
+    }
+    if(processedString.contains(csrfReplacementVariableKey)) {
+      processedString = StringUtils.replace(processedString, csrfReplacementVariableKey, csrfTokenProvider.getCsrfTokenValue());
     }
     return processedString;
   }

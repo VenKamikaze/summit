@@ -1,6 +1,12 @@
 package org.awiki.kamikaze.summit.util;
 
-import java.util.Arrays;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+import org.apache.commons.lang3.StringEscapeUtils;
 
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -26,6 +32,22 @@ public class StringUtils
     }
   }
   
+  /**
+   * Make a data value safe to insert into an HTML template (attribute value or
+   * element text): escapes markup, and hides the ##__VAR__## marker so that data
+   * which happens to contain a replacement variable (e.g. a source being edited in
+   * the IDE) is shown as is, not substituted. The browser decodes both back to the
+   * original text, so the value round-trips through a form unchanged.
+   */
+  public static String escapeDataForTemplate(final String value)
+  {
+    return value == null ? null : StringEscapeUtils.escapeHtml4(value).replace("##__", "&#35;&#35;__");
+  }
+
+  /**
+   * Parse the pageParams format, key:value,key2:value2. A value may be empty or
+   * contain further colons; items without a key are ignored.
+   */
   public static MultiValueMap<String, String> toParameterMap(final String pageParams)
   {
     if(pageParams == null || pageParams.indexOf(PAGE_PARAM_KEYVALUE_SEPARATOR) < 1)
@@ -46,10 +68,59 @@ public class StringUtils
     final String varsAndValues[] = pageParams.split(PAGE_PARAM_ITEM_SEPARATOR);
     MultiValueMap<String, String> paramMap = new LinkedMultiValueMap<>(varsAndValues.length);
     for(int i = 0; i < varsAndValues.length; i++) {
-      final String[] kvp = varsAndValues[i].split(PAGE_PARAM_KEYVALUE_SEPARATOR);
-      paramMap.put(kvp[0], Arrays.asList(kvp[1])); // TODO handle multiple values in pageParams
+      final String[] kvp = varsAndValues[i].split(PAGE_PARAM_KEYVALUE_SEPARATOR, 2);
+      if(kvp.length == 2 && !kvp[0].isEmpty()) {
+        paramMap.set(kvp[0], kvp[1]); // TODO handle multiple values in pageParams
+      }
     }
     
     return paramMap;
+  }
+
+  /**
+   * As toParameterMap(pageParams), plus the plain request parameters other than the
+   * reserved ones. pageParams wins if a parameter is given both ways.
+   */
+  public static MultiValueMap<String, String> toParameterMap(final String pageParams,
+          final MultiValueMap<String, String> requestParams, final Set<String> reserved)
+  {
+    final MultiValueMap<String, String> paramMap = toParameterMap(pageParams);
+    requestParams.forEach((key, values) -> {
+      if(!reserved.contains(key)) {
+        paramMap.putIfAbsent(key, values);
+      }
+    });
+    return paramMap;
+  }
+
+  /**
+   * The parameters submitted in a POST body. Servlet request parameters are the query
+   * string's values followed by the body's, and forms post to the current URL, so
+   * without this a value left in the URL by an earlier request shadows what the user
+   * just submitted.
+   */
+  public static MultiValueMap<String, String> withoutQueryParameters(final MultiValueMap<String, String> requestParams, final String queryString)
+  {
+    final MultiValueMap<String, String> bodyParams = new LinkedMultiValueMap<>(requestParams.size());
+    requestParams.forEach((key, values) -> bodyParams.put(key, new ArrayList<>(values)));
+    if(queryString != null) {
+      for(final String param : queryString.split("&")) {
+        final String key;
+        try {
+          key = URLDecoder.decode(param.split("=", 2)[0], StandardCharsets.UTF_8);
+        }
+        catch(IllegalArgumentException e) {
+          continue; // malformed, so the servlet container dropped it as well
+        }
+        final List<String> values = bodyParams.get(key);
+        if(values != null) {
+          values.remove(0);
+          if(values.isEmpty()) {
+            bodyParams.remove(key);
+          }
+        }
+      }
+    }
+    return bodyParams;
   }
 }

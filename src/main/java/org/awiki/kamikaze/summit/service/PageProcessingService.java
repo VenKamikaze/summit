@@ -69,14 +69,33 @@ public interface PageProcessingService {
   };
   
   /**
+   * @return true if the processing has no PAGE_PROCESSING_CONDITIONAL, or the conditional passes
+   */
+  public boolean shouldRun(final PageProcessingDto processing, final MultiValueMap<String, String> parameterMap);
+
+  /**
    * Process PageProcessingSourceDto, plus any parameters passed in through the HttpServletRequest into a
    *   collection of fieldDtos, inserting any values and processing source as required.
    * Note: if the passed in source is not of a SELECT type (e.g. may be a 'modify' type) then the result will be an empty list
+   * Does not evaluate the processing's conditional: check shouldRun once per processing first.
    * @param PageProcessingSourceDto
    * @param parameterMap
    * @param submitAction - the button that posted the form
    * @return Map of fieldName(String) to PageProcessingSourceSelectDto including populated values
    */
-  public Map<String, PageProcessingSourceSelectDto> processSource(final PageProcessingSourceDto processSourceDto, 
+  public Map<String, PageProcessingSourceSelectDto> processSource(final PageProcessingSourceDto processSourceDto,
+          final MultiValueMap<String, String> parameterMap);
+
+  /**
+   * Process a BRANCH1 PageProcessingSourceDto into a branch target URL (context-relative path).
+   * Honours the processing's PAGE_PROCESSING_CONDITIONAL the same way processSource does.
+   * Source types: 'static' treats the source as a URL template whose :name variables are
+   * substituted (URL-encoded) from the parameter map; 'dml_selcel' executes the source as a
+   * query whose single-cell result is the target URL.
+   * @param PageProcessingSourceDto
+   * @param parameterMap
+   * @return the branch target, or null if the conditional failed or the source produced no target
+   */
+  public String processBranchSource(final PageProcessingSourceDto processSourceDto,
           final MultiValueMap<String, String> parameterMap);
 }

@@ -1,18 +1,28 @@
 START TRANSACTION;
 
--- from now on,
--- < -10000 is used for testing.
+-- ids from -10000 down to -19999 are used for testing. Keep the deletes inside
+-- that block: ids <= -20000 belong to the Summit IDE (see summitdev/).
+-- (LABEL -20007/-20008 below predate that split; they are removed by exact id.)
 
-delete from application_page where id <= -10000;
-delete from application where id <= -10000;
-delete from page_region where id <= -10000;
-delete from page where id <= -10000;
-delete from region_source where id <= -10000;
-delete from region_field where id <= -10000;
-delete from region where id <= -10000;
-delete from source where id <= -10000;
-delete from field where id <= -10000;
-delete from template where id <= -10000;
+delete from field_conditional where id between -19999 and -10000;
+delete from page_processing_conditional where id between -19999 and -10000;
+delete from conditional where id between -19999 and -10000;
+delete from page_processing_source_select where id between -19999 and -10000;
+delete from page_processing_source where id between -19999 and -10000;
+delete from page_processing where id between -19999 and -10000;
+delete from field_label where id between -19999 and -10000;
+delete from label where id in (-20007, -20008);
+delete from field_source where id between -19999 and -10000;
+delete from application_page where id between -19999 and -10000;
+delete from application where id between -19999 and -10000;
+delete from page_region where id between -19999 and -10000;
+delete from page where id between -19999 and -10000;
+delete from region_source where id between -19999 and -10000;
+delete from region_field where id between -19999 and -10000;
+delete from region where id between -19999 and -10000;
+delete from source where id between -19999 and -10000;
+delete from field where id between -19999 and -10000;
+delete from template where id between -19999 and -10000;
 
 commit;
 

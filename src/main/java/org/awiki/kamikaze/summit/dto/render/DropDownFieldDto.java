@@ -17,12 +17,13 @@ public class DropDownFieldDto extends FieldDto {
     this.options.addAll(options);
   }
   
+  /**
+   * Selects the option with this key and deselects any other, so the last call wins.
+   */
   public void setKeyAsSelected(String key) {
     for(PageItem<String> item : options) {
       DropDownOptionItemDto optionItem = ((DropDownOptionItemDto) item);
-      if(key.equals( optionItem.getKey() ) ) {
-        optionItem.setSelected(true);
-      }
+      optionItem.setSelected(key != null && key.equals(optionItem.getKey()));
     }
   }
   

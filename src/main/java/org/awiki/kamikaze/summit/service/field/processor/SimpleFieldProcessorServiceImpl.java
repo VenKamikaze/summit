@@ -13,6 +13,7 @@ import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.dto.render.RegionFieldDto;
 import org.awiki.kamikaze.summit.dto.render.SourceDto;
+import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.SingularSourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
@@ -69,13 +70,16 @@ public class SimpleFieldProcessorServiceImpl implements FieldProcessorService {
     if (fieldsToPopulate != null && fieldsToPopulate.containsKey(fieldDto.getName()) ) {
       FieldDto.PostProcessedFieldContentDto processedContent = fieldDto.new PostProcessedFieldContentDto();
       processedContent.setPostProcessedContent(fieldsToPopulate.get(fieldDto.getName()).getFieldValue().getResultValue());
+      processedContent.setData(true);
       fieldDto.setPostProcessedSource(processedContent);
     }
       
     // Parameters in request can override pre-region processing, so second, set the value from the page parameter if it exists
-    if(parameterMap.containsKey(fieldDto.getName())) {
+    // Not for buttons and row links though: their content is script or a link target, never page state.
+    if(parameterMap.containsKey(fieldDto.getName()) && !FieldService.isAction(fieldDto)) {
       FieldDto.PostProcessedFieldContentDto processedContent = fieldDto.new PostProcessedFieldContentDto();
-      processedContent.setPostProcessedContent(parameterMap.get(fieldDto.getName()).get(0)); // TODO FIXME make this work with multiple values
+      processedContent.setPostProcessedContent(parameterMap.get(fieldDto.getName()).get(0));
+      processedContent.setData(true); // TODO FIXME make this work with multiple values
       fieldDto.setPostProcessedSource(processedContent);
     }
     else { 

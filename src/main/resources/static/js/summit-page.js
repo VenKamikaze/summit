@@ -7,6 +7,8 @@ Summit.Page = Summit.Page || {
   contextPath: null,
   apiPath: null,
   PAGE_PARAMETER_KEY: "pageParams",
+  /* Names the report filter API uses itself, so these can never be passed on as page parameters. */
+  RESERVED_API_PARAMETERS: ["filterType", "search", "page", "rows"],
 
   /* Initialise function for Summit.Report */
   initialise : function(contextPath, apiPath) {
@@ -29,6 +31,14 @@ Summit.Page = Summit.Page || {
       }
     }
 
+  },
+
+  /* The parameters of the current page as a query string for API requests. Pages accept both the
+   * pageParams=key:value format and plain query parameters (e.g. after a post-submit branch). */
+  getPageParameterQuery : function() {
+    var params = new URLSearchParams(window.location.search);
+    this.RESERVED_API_PARAMETERS.forEach(function(name) { params.delete(name); });
+    return params.toString();
   },
 
   submit : function(el) {

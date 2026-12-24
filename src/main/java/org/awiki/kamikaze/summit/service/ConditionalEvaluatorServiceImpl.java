@@ -71,7 +71,7 @@ public class ConditionalEvaluatorServiceImpl implements ConditionalEvaluatorServ
     {
       case CodeConditionalType.CODE_CONDITIONAL_TEXT_TRUE:
       {
-        return CodeConditionalType.CODE_CONDITIONAL_TEXT_TRUE_VALUE.equals(conditionResult.getResultValue());
+        return null != conditionResult && CodeConditionalType.CODE_CONDITIONAL_TEXT_TRUE_VALUE.equals(conditionResult.getResultValue());
       }
       
       case CodeConditionalType.CODE_CONDITIONAL_EXISTS:

@@ -90,8 +90,10 @@ Summit.Report = Summit.Report || {
         that.resetPagination(reportInstance.regionId);
       }
       var formData = $(formElement).serialize();
-      var pageParams = Summit.Page.getUrlParameter('pageParams');
-      formData = (formData == null ? "pageParams=" + pageParams : formData + "&pageParams=" + pageParams);
+      var pageParams = Summit.Page.getPageParameterQuery();
+      if (pageParams) {
+        formData = (formData ? formData + "&" : "") + pageParams;
+      }
       var data = $.ajax({ url: reportInstance.filterPath,
                         data: formData,
                         cache: false,

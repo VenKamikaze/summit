@@ -1,5 +1,7 @@
 package org.awiki.kamikaze.summit.dto.render.field;
 
+import static org.awiki.kamikaze.summit.util.StringUtils.escapeDataForTemplate;
+
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -53,7 +55,7 @@ public class KeyValuePairItem implements PageItem<String>
   public Map<String, String> getCustomReplacementVariables()
   {
     Map<String, String> result = new TreeMap<String, String>();
-    result.put(FormatEnums.REPLACEMENT_KEY_VARIABLE.toString(), optionsKeyValue == null ? StringUtils.EMPTY : optionsKeyValue.getKey());
+    result.put(FormatEnums.REPLACEMENT_KEY_VARIABLE.toString(), escapeDataForTemplate(getKey()));
     // Value is output with ##__DATA__## variable.
     return result;
   }
@@ -94,6 +96,6 @@ public class KeyValuePairItem implements PageItem<String>
   @Override
   public String getProcessedSource()
   {
-    return getValue();
+    return escapeDataForTemplate(getValue());
   }
 }

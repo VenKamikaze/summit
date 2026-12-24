@@ -21,6 +21,7 @@ public interface FieldService {
   
   public static final long TEMPLATE_BUTTON_ID_LOW  = -89;
   public static final long TEMPLATE_BUTTON_ID_HIGH = -80;
+  public static final long TEMPLATE_ROW_LINK_ID = -50;
   
   /**
    * Predicate for use with CollectionUtils4 
@@ -31,11 +32,22 @@ public interface FieldService {
     @Override
     public boolean evaluate(RegionFieldDto rf)
     {
-      return rf != null && rf.getField() != null && rf.getField().getTemplate() != null &&
-              (rf.getField().getTemplate().getId() <= TEMPLATE_BUTTON_ID_HIGH &&
-               rf.getField().getTemplate().getId() >= TEMPLATE_BUTTON_ID_LOW);
+      return rf != null && rf.getField() != null && isButton(rf.getField());
     }
   };
+
+  private static boolean isButton(final FieldDto field) {
+    return field.getTemplate() != null &&
+            field.getTemplate().getId() <= TEMPLATE_BUTTON_ID_HIGH &&
+            field.getTemplate().getId() >= TEMPLATE_BUTTON_ID_LOW;
+  }
+
+  /**
+   * @return true for buttons and report row links, whose content is a script or link target.
+   */
+  public static boolean isAction(final FieldDto field) {
+    return isButton(field) || (field.getTemplate() != null && field.getTemplate().getId() == TEMPLATE_ROW_LINK_ID);
+  }
   
   /**
    * Process collection of regionFields, plus any parameters passed in through the HttpServletRequest into a
