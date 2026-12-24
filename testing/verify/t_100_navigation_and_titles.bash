@@ -142,7 +142,7 @@ check_trail "regions"         "-23000?pageParams=pageId:-21000"           "${APP
 check_trail "region"          "-23100?pageParams=id:-21000"               "${APPS}${IDE}${PAGES}${PAGE}${REGIONS}$(here Applications)"
 check_trail "new region"      "-23100?pageParams=id:0,pageId:-21000"      "${APPS}${IDE}${PAGES}${PAGE}${REGIONS}$(here 'New region')"
 check_trail "fields"          "-24000?pageParams=regionId:-21000"         "${APPS}${IDE}${PAGES}${PAGE}${REGIONS}${REGION}$(here Fields)"
-check_trail "field"           "-24100?pageParams=id:-21002"               "${APPS}${IDE}${PAGES}${PAGE}${REGIONS}${REGION}${FIELDS}$(here Create)"
+check_trail "field"           "-24100?pageParams=id:-21002"               "${APPS}${IDE}${PAGES}${PAGE}${REGIONS}${REGION}${FIELDS}$(here 'New with Details')"
 check_trail "new field"       "-24100?pageParams=id:0,regionId:-21000"    "${APPS}${IDE}${PAGES}${PAGE}${REGIONS}${REGION}${FIELDS}$(here 'New field')"
 assert_contains "Applications is marked in the navigation throughout" '<li class="active"><a href="/run/-20000/-21000">Applications</a></li>'
 

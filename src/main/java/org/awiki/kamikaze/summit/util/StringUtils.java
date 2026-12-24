@@ -129,4 +129,16 @@ public class StringUtils
     }
     return bodyParams;
   }
+
+  /**
+   * Browsers submit every line break as CRLF, whatever the text contained when it was
+   * shown. Undo that (in place), so that text which was not edited compares equal to
+   * what is stored, and its length is what the user sees.
+   */
+  public static MultiValueMap<String, String> normaliseLineBreaks(final MultiValueMap<String, String> params)
+  {
+    params.values().forEach(values -> values.replaceAll(
+            value -> value == null ? null : value.replace("\r\n", "\n").replace('\r', '\n')));
+    return params;
+  }
 }

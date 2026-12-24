@@ -22,6 +22,8 @@
  *   summit_ide_copy_page(page id, from app id, to app id, number, name)
  *   summit_ide_delete_application(application id, number or name)     and _page, _region
  *
+ * Needs summit_ide_next_id from summitdev-20261224-ide-p7-wizard.sql.
+ *
  * They know the metadata tables from the list in summit_ide_metadata_tables(). A new
  * metadata table must be added there; t_140 fails until it is.
  */
@@ -118,25 +120,6 @@ language sql stable as $fn$
               else 'unknown' end
     from ref r
     left join summit_ide_metadata_tables() m on m.table_name = r.tab
-$fn$;
-
--- Next free id for a metadata table, from its own sequence if it has one and from
--- spare_seq otherwise. Skips ids that were inserted by hand. The table wizard has the
--- same function: keep them equal.
-create or replace function summit_ide_next_id(p_table text) returns bigint
-language plpgsql as $fn$
-declare
-  v_seq regclass := coalesce(to_regclass(quote_ident(p_table || '_seq')), 'spare_seq'::regclass);
-  v_id bigint;
-  v_used boolean;
-begin
-  loop
-    v_id := nextval(v_seq);
-    execute format('select exists (select 1 from %I where id = $1)', p_table) into v_used using v_id;
-    exit when not v_used;
-  end loop;
-  return v_id;
-end
 $fn$;
 
 -- 'My App (number 250)', for display.

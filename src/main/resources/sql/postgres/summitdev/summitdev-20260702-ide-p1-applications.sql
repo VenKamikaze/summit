@@ -17,11 +17,11 @@ delete from region_field where id in (-21050);
 delete from field where id in (-21050);
 delete from source where id in (-21050);
 
-delete from field_source where id in (-21001, -21002);
-delete from region_field where id in (-21001, -21002);
-delete from field where id in (-21001, -21002);
+delete from field_source where id in (-21001, -21002, -21003);
+delete from region_field where id in (-21001, -21002, -21003);
+delete from field where id in (-21001, -21002, -21003);
 delete from region_source where id = -21000;
-delete from source where id in (-21000, -21001, -21002);
+delete from source where id in (-21000, -21001, -21002, -21003);
 delete from page_region where id = -21000;
 delete from region where id = -21000;
 delete from application_page where id = -21000;
@@ -63,16 +63,16 @@ values (-21001, '##__CONTEXTPATH__##/run/-20000/-21100?pageParams=id:');
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-21001, -21001, -21001, 'Y');
 
--- Create button (template -81 = Javascript Button). field_type_code SUBMIT is
+-- 'New with Details' button (template -81 = Javascript Button). field_type_code SUBMIT is
 -- the codetable''s generic button type; button behaviour comes from the
 -- template id range (-80..-89), see FieldService.BUTTONS_PREDICATE.
 -- default_source_type_code must be set when field_source.flag_default_value
 -- is Y, or field rendering fails with "No service found for sourceType=null".
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
-values (-21002, -81, 'Create', 'static', 'SUBMIT', 'static');
+values (-21002, -81, 'New with Details', 'static', 'SUBMIT', 'static');
 
 insert into region_field (id, region_id, field_id, field_num)
-values (-21002, -21000, -21002, 2);
+values (-21002, -21000, -21002, 3);
 
 -- id:0 puts the form in "create" mode: the id never exists, and the form page's
 -- render processing requires an :id parameter to be present.
@@ -97,5 +97,19 @@ insert into source (id, "source") values
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-21050, -21050, -21050, 'Y');
+
+-- 'Create Application' (quick start): a new application from just a name, then straight to the
+-- pages-from-a-table wizard (summitdev-20261224-ide-p7-wizard.sql).
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-21003, -81, 'Create Application', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-21003, -21000, -21003, 2);
+
+insert into source (id, "source")
+values (-21003, 'location.href=''##__CONTEXTPATH__##/run/-20000/-26200'';');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-21003, -21003, -21003, 'Y');
 
 COMMIT;

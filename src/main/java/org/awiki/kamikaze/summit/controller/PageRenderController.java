@@ -86,7 +86,8 @@ public class PageRenderController {
          @RequestParam MultiValueMap<String, String> requestParams, final HttpServletRequest request,
          final RedirectAttributes redirectAttributes) {
    logger.info("Hit POST on page /run/" + applicationId + "/" + pageId);
-   final MultiValueMap<String, String> formData = StringUtils.withoutQueryParameters(requestParams, request.getQueryString());
+   final MultiValueMap<String, String> formData = StringUtils.normaliseLineBreaks(
+           StringUtils.withoutQueryParameters(requestParams, request.getQueryString()));
 
    final PageSubmitResult result = renderService.processPageOnSubmit(toId(applicationId), toId(pageId), formData);
 
