@@ -55,6 +55,14 @@ while read -r file; do
   assert_contains "loaded ${file}" "  ${file}"
 done < <(cd "${SQL_SOURCE}" && ls summitdev/summitdev-2*.sql)
 
+echo "New rows cannot collide with installed ones"
+colliding=""
+while read -r table; do
+  [ "$(sql "select s.last_value + s.is_called::int > (select coalesce(max(id), 0) from ${table}) from ${table}_seq s")" = t ] \
+    || colliding="${colliding} ${table}"
+done < <(sql "select t.relname from pg_class t join pg_class s on s.relname = t.relname || '_seq' and s.relkind = 'S' where t.relkind = 'r' order by 1")
+assert_eq "every sequence is past the ids in its table" "" "${colliding}"
+
 echo "A database with tables is left alone"
 sql "insert into application (id, application_num, name) values (999120, 999120, 'ZZ Mine')" > /dev/null
 setup install

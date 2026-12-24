@@ -44,5 +44,12 @@ insert into source values (1, 'select id, parent_id, description, class_name, so
 insert into region_source (select nextval('spare_seq'), id, 1 from region where name = 'Test Report Region with Mustache');
 insert into region_source (select nextval('spare_seq'), id, 1 from region where name = 'Test Report Region');
 
+-- The rows above took their ids from spare_seq, or are numbered by hand. Move the sequences that
+-- the IDE uses for these tables past them, or creating pages there fails with duplicate keys.
+select setval('application_page_seq', (select max(id) from application_page));
+select setval('page_region_seq', (select max(id) from page_region));
+select setval('region_source_seq', (select max(id) from region_source));
+select setval('source_seq', (select max(id) from source));
+
 commit;
 
