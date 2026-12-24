@@ -96,9 +96,13 @@ Consequences:
 - In page-processing SQL, compare numeric columns as
   `CAST(col as VARCHAR) = :bind` and cast numeric DML values as
   `CAST(:bind as NUMERIC)`. In field-bound SQL, compare directly: `col = :id`.
-- Every bind in a `RENDER_PG1` source must be present in the parameter map or
-  the page fails ("No value supplied for the SQL parameter"). Hence the create
-  convention: links to a blank form pass `pageParams=id:0` (id 0 never exists).
+- In a `RENDER_PG1` source a parameter that was not passed is NULL, so a form opened
+  without its id is blank. In processing on submit it is an error ("No value supplied
+  for the SQL parameter"): the form lacks that field. Links to a blank form still pass
+  `pageParams=id:0` (id 0 never exists), to say that it creates a row.
+  Every such bind should also be a field (hidden if need be) of the page's form: when a
+  submit is refused, the page is rendered again from the submitted form only, without
+  the parameters of the URL.
   An empty value (`id:`) arrives as `''`, which binds as SQL NULL for a NUMBER field.
 - The bind scraper is a naive `:word` regex that **skips a bind if a later
   quoted literal starts with a non-word character**: `NULLIF(:x, '')` hides
@@ -395,8 +399,10 @@ starts with a word character.
 
 Page templates -100 and -105 show the application's navigation. Without any
 setup it lists the application's pages that can be opened without parameters, in
-`page_num` order: pages without RENDER_PG1 processing whose region sources have
-no binds. To choose the entries yourself, insert `NAVIGATION_ENTRY` rows; one row
+`page_num` order: pages without RENDER_PG1 processing whose region queries have
+no binds. If there are more than eight, the first seven are shown and
+the rest go in a "More" group. To choose the entries yourself, insert `NAVIGATION_ENTRY`
+rows; one row
 replaces the whole default list.
 
 ```sql
@@ -406,7 +412,8 @@ insert into navigation_entry (id, application_id, parent_id, navigation_num, lab
   (-25062, -25000, -25061, 10, 'Late ones', null,   '/run/-25000/-25002?status=late'); -- relative to the context path
 ```
 
-The entry of the current page is highlighted. On a page without an entry it is the
+An entry is shown without a link if its page is not in the application, or its URL is
+not relative, http(s) or mailto. The entry of the current page is highlighted. On a page without an entry it is the
 closest page above it in the breadcrumb.
 
 ### 6.2 Breadcrumb
@@ -424,8 +431,9 @@ insert into page_breadcrumb (id, page_id, parent_page_id, source) values (-25060
 
 - Binds are the page's parameters, always VARCHAR. One that was not passed is null, not
   an error. The bind scraper is not involved, so `''` after a bind is fine here.
-- Return a row in create mode too (the `(select 1) one left join` above). Without
-  one the trail stops at this page.
+- Return a row in create mode too (the `(select 1) one left join` above).
+- A page above cannot be opened if one of its parameters is null (or there is no row).
+  The trail then leaves it out and goes on with the one above that.
 - An error in the query is logged, and the page renders with the trail found so far.
 
 Deleting a page also deletes its navigation entries and breadcrumb. A file that deletes
@@ -468,7 +476,7 @@ When something is wrong, the page says so (unless `summit.show-error-details` is
 
 - [ ] Binds: field-typed vs parameter-map-VARCHAR — CAST accordingly (§2).
 - [ ] No `''` (or other non-word-leading) quoted literal after any bind.
-- [ ] Every RENDER_PG1 bind present in the parameter map; create links pass `id:0`.
+- [ ] Create links pass `id:0`; every bind of a POST1 source has a field in the form.
 - [ ] `flag_default_value='Y'` ⇒ `default_source_type_code` set.
 - [ ] Buttons: field_type `SUBMIT`, template in -80..-89; form has a button named for each `:REQUEST` it handles.
 - [ ] Delete buttons use template -83, which asks first. A static field source replaces the question

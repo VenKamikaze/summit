@@ -127,6 +127,7 @@ report row-link -50.
   naming application, page, metadata at fault (`PageItemException`), cause and SQL. A region that fails (fields,
   source or conditionals) is replaced by an inline error, the rest of the page renders. The filter API answers
   errors as JSON (`message`, `location`, `source`) with a 4xx/5xx status. `ErrorDescriber` decides what is shown.
+- A non-numeric value for a NUMBER field is refused: an error in the form on submit, HTTP 400 in a URL or API call.
 - A submit's POST1 processings and branches share one transaction. On any error it is rolled back and the page
   re-renders (HTTP 200) with the submitted values and the error in the notification area. The message of a
   PL/pgSQL `RAISE EXCEPTION` is shown as is, so functions can use it to talk to the user.
@@ -178,9 +179,9 @@ report row-link -50.
   get binds from the parameter map / submitted form — ALWAYS VARCHAR. Compare
   numeric columns with `CAST(col as VARCHAR) = :bind`; numeric DML values need
   `CAST(:bind as NUMERIC)`.
-- Every bind in a render-processing source must be present in the parameter map,
-  or rendering fails ("No value supplied for the SQL parameter"). Hence "create"
-  links pass `pageParams=id:0` (id 0 never exists → blank form, NOTEXISTS → Save).
+- A page parameter that was not passed binds as NULL in render processing (blank form),
+  but fails a submit ("No value supplied for the SQL parameter"). "Create" links pass
+  `pageParams=id:0` (id 0 never exists → blank form, NOTEXISTS → Save).
 - The bind scraper regex (`BindVarServiceImpl`) SKIPS a bind if a later quoted
   literal starts with a non-word char: `NULLIF(:x, '')` hides `:x`;
   `:REQUEST = 'Save'` is fine. Avoid `''` literals after binds.
@@ -210,6 +211,9 @@ report row-link -50.
   the report an `id` column; those get the class `row-link`.
 
 ## Security state (placeholder)
+
+`summit.show-error-details` is on by default (this is a dev tool): it shows SQL, table names and database
+messages to anyone who can reach the server. Set it to false in production.
 
 Spring Security permits all requests; in-memory user admin/password exists but is
 unused. CSRF is real: CookieCsrfTokenRepository(httpOnly=false), token inlined
