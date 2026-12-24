@@ -5,6 +5,7 @@ import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMEN
 import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMENT_LABEL_LEFT_ID_VARIABLE;
 import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMENT_LABEL_RIGHT_ID_VARIABLE;
 import static org.awiki.kamikaze.summit.service.formatter.FormatEnums.REPLACEMENT_NAME_VARIABLE;
+import static org.awiki.kamikaze.summit.util.StringUtils.escapeDataForTemplate;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -99,10 +100,14 @@ public class FieldFormatterServiceImpl implements FieldFormatterService
       logger.debug("Formatting field : " + fieldDto.getClass().getCanonicalName());
       String templateSource = replaceInternalVariables(template.getSource(), fieldDto, replacementVariableCache);
       templateSource = replaceApplicationVariables(templateSource, summitGlobalsVariableManager.getReplacementVars());
-      String processedSource = fieldDto.getProcessedSource() == null ? StringUtils.EMPTY : replaceInternalVariables(fieldDto.getProcessedSource(), fieldDto, replacementVariableCache);
-      processedSource = replaceApplicationVariables(processedSource, summitGlobalsVariableManager.getReplacementVars());
-      
-      
+      String processedSource = StringUtils.defaultString(fieldDto.getProcessedSource());
+      if(fieldDto.isProcessedSourceData()) {
+        processedSource = escapeDataForTemplate(processedSource);
+      }
+      else {
+        processedSource = replaceInternalVariables(processedSource, fieldDto, replacementVariableCache);
+        processedSource = replaceApplicationVariables(processedSource, summitGlobalsVariableManager.getReplacementVars());
+      }
       
       int labelReplaceLocation = -1;
       if(fieldDto.hasLabel()) {
@@ -166,7 +171,7 @@ public class FieldFormatterServiceImpl implements FieldFormatterService
     for(Map.Entry<String,String> me : replacementVariables.entrySet()) {
       processedString = StringUtils.replace(processedString, me.getKey(), me.getValue());
     }
-    if(processedString.indexOf(csrfReplacementVariableKey) > 0) {
+    if(processedString.contains(csrfReplacementVariableKey)) {
       processedString = StringUtils.replace(processedString, csrfReplacementVariableKey, csrfTokenProvider.getCsrfTokenValue());
     }
     return processedString;

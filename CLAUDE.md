@@ -26,6 +26,8 @@ java -jar target/summit-sb-*.jar     # run; expects postgres summit/summit_dev@l
 ```
 
 - DB connection config: `src/main/resources/application.properties` (and `application.yaml`).
+- Existing database: apply the `ddl-*-2026*.sql` deltas in date order, then reload
+  the `summitdev/*.sql` files.
 - DB bootstrap (fresh database): `src/main/resources/sql/postgres/` — `create.bash`,
   `ddl.sql`, `setup-codetables.sql`, `setup-backend.sql` (templates), then
   `summitdev/*.sql` (IDE app) and optionally `test_dml.sql` / `test_form_dml.sql`.
@@ -128,6 +130,15 @@ report row-link -50.
   `##__CSRF__##` (hidden input via CsrfTokenProvider). See
   `doc/InternalReplacementVariables.txt`.
 
+## Data vs. authored content
+
+- Field values from request parameters or page processing are DATA: the formatter
+  HTML-escapes them and does not substitute `##__VAR__##` inside them. Field sources and
+  default sources are authored metadata: substituted, not escaped.
+- Request parameters never override buttons (-80..-89) or row links (-50).
+- On POST only the body counts; query-string values are dropped. The no-branch
+  redirect carries the form data without the CSRF token, form id and button.
+
 ## Bind variable rules (CRITICAL — wrong choice = runtime 500)
 
 - Report-region sources and FIELD conditional sources get binds from the region's
@@ -143,8 +154,8 @@ report row-link -50.
 - The bind scraper regex (`BindVarServiceImpl`) SKIPS a bind if a later quoted
   literal starts with a non-word char: `NULLIF(:x, '')` hides `:x`;
   `:REQUEST = 'Save'` is fine. Avoid `''` literals after binds.
-- `StringUtils.toParameterMap` crashes on an empty value (`id:`); NUMBER fields
-  populated with '' throw NumberFormatException when bound. Always pass real values.
+- An empty pageParams value (`id:`) is an empty string; a blank NUMBER field binds as
+  SQL NULL. Create links should still pass `id:0`, see above.
 - Fields are only visible as binds to sources in the SAME region — duplicate
   hidden fields into every region that needs them.
 
@@ -171,6 +182,8 @@ report row-link -50.
 Spring Security permits all requests; in-memory user admin/password exists but is
 unused. CSRF is real: CookieCsrfTokenRepository(httpOnly=false), token inlined
 into forms via `##__CSRF__##` (`summit.csrf-key-name` in application.properties).
+Rendering must reuse the request's token, never generate one: a new token replaces the
+cookie and breaks forms that are already open.
 Session storage is spring-session-jdbc (needs its tables, see
 `sql/postgres/ddl-session-table-*.sql`). POST to /api/filter/json without a
 token is rejected 403 (verified) — but report search/pagination still work

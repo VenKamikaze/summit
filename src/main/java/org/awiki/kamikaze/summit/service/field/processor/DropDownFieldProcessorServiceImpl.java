@@ -87,6 +87,16 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
     DropDownFieldDto dropdown = ((DropDownFieldDto)fieldDto);
     dropdown.setOptions(processSource(fieldDto.getSource(), fieldDto.getCodeFieldSourceType(), null));  // TODO FIXME handle bind vars
     
+    // Default value is optional, if set, then it is the selected option unless there is an actual value below
+    if(fieldDto.getDefaultValueSource() != null && fieldDto.getDefaultValueSource().size() > 0)
+    {
+      List<DropDownOptionItemDto> defaultOption = processSource(fieldDto.getDefaultValueSource(), fieldDto.getCodeFieldDefaultValueSourceType(), null); // TODO FIXME handle bind vars
+      if(ListUtils.emptyIfNull(defaultOption).size() == 1)
+      {
+        dropdown.setKeyAsSelected(defaultOption.get(0).getKey());
+      }
+    }
+
     // Then check if any pre-region processing if exists - set the option item to selected that corresponds to this
     if (fieldsToPopulate != null && fieldsToPopulate.containsKey(fieldDto.getName()) ) {
       String value = fieldsToPopulate.get(fieldDto.getName()).getFieldValue().getResultValue();
@@ -97,16 +107,6 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
     if(parameterMap.containsKey(dropdown.getName())) {
       String value = parameterMap.get(dropdown.getName()).get(0); // TODO FIXME make this work with multiple values
       dropdown.setKeyAsSelected(value);
-    }
-    
-    // Default value is optional, if set, then mark that as the default selected option item
-    if(fieldDto.getDefaultValueSource() != null && fieldDto.getDefaultValueSource().size() > 0)
-    {
-      List<DropDownOptionItemDto> defaultOption = processSource(fieldDto.getDefaultValueSource(), fieldDto.getCodeFieldDefaultValueSourceType(), null); // TODO FIXME handle bind vars
-      if(ListUtils.emptyIfNull(defaultOption).size() == 1)
-      {
-        dropdown.setKeyAsSelected(defaultOption.get(0).getKey());
-      }
     }
     
     return dropdown;

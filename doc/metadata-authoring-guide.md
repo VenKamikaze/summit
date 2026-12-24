@@ -95,8 +95,7 @@ Consequences:
 - Every bind in a `RENDER_PG1` source must be present in the parameter map or
   the GET 500s ("No value supplied for the SQL parameter"). Hence the create
   convention: links to a blank form pass `pageParams=id:0` (id 0 never exists).
-  Never pass an empty value (`id:` crashes `toParameterMap`; a NUMBER field
-  holding `''` crashes binding).
+  An empty value (`id:`) arrives as `''`, which binds as SQL NULL for a NUMBER field.
 - The bind scraper is a naive `:word` regex that **skips a bind if a later
   quoted literal starts with a non-word character**: `NULLIF(:x, '')` hides
   `:x`; `:REQUEST = 'Save'` is fine. Avoid `''` literals after binds; literals

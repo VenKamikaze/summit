@@ -180,7 +180,7 @@ insert into page_processing_conditional (id, page_processing_id, conditional_id)
 
 ---------------------------------------------------------------------------
 -- Delete: remove PAGE + APPLICATION_PAGE in one CTE. The button only shows
--- when the page has no regions and no page processings (bottom-up deletes).
+-- when the page has no regions, page processings or validations (bottom-up).
 ---------------------------------------------------------------------------
 
 insert into source (id, "source") values
@@ -261,10 +261,10 @@ insert into conditional (id, source_id, source_type_code, conditional_type_code)
   (-22002, -22006, 'dml_selcel', 'NOTEXISTS'),
   (-22003, -22006, 'dml_selcel', 'EXISTS');
 
--- Delete only shows when the page exists AND has no regions and no page
--- processings: deletes are bottom-up (no cascade) for now.
+-- Delete only shows when the page exists AND has no regions, page processings
+-- or validations: deletes are bottom-up (no cascade) for now.
 insert into source (id, "source")
-values (-22012, 'select 1 from page p where p.id = :id and not exists (select 1 from page_region pr where pr.page_id = p.id) and not exists (select 1 from page_processing pp where pp.page_id = p.id)');
+values (-22012, 'select 1 from page p where p.id = :id and not exists (select 1 from page_region pr where pr.page_id = p.id) and not exists (select 1 from page_processing pp where pp.page_id = p.id) and not exists (select 1 from validation v where v.page_id = p.id)');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-22006, -22012, 'dml_selcel', 'EXISTS');
@@ -273,6 +273,6 @@ insert into field_conditional (id, field_id, conditional_id) values
   (-22000, -22005, -22002),  -- Save    : shown when the page does not exist
   (-22001, -22006, -22003),  -- Update  : shown when the page exists
   (-22002, -22007, -22003),  -- Regions : shown when the page exists
-  (-22003, -22008, -22006);  -- Delete  : shown when the page exists with no regions/processings
+  (-22003, -22008, -22006);  -- Delete  : shown when the page exists with no regions/processings/validations
 
 COMMIT;

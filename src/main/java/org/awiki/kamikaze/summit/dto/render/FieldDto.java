@@ -121,6 +121,15 @@ public class FieldDto implements PageItem<String> {
   public class PostProcessedFieldContentDto 
   {
     private String postProcessedContent;
+    private boolean data = false; // a request parameter or queried value, as opposed to authored source
+
+    public boolean isData() {
+      return data;
+    }
+
+    public void setData(boolean data) {
+      this.data = data;
+    }
 
     public String getPostProcessedContent() {
       return postProcessedContent;
@@ -172,6 +181,16 @@ public class FieldDto implements PageItem<String> {
                                          
   }
   
+  /**
+   * @return true if getProcessedSource() is a data value (from a request parameter
+   *   or page processing), which must be escaped when it is put in a template.
+   *   False for authored metadata, which may hold markup and replacement variables.
+   */
+  public boolean isProcessedSourceData()
+  {
+    return postProcessedSource != null && postProcessedSource.isData();
+  }
+
   @Override
   public boolean hasChildPageItems()
   {

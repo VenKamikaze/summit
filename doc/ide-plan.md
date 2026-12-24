@@ -142,7 +142,7 @@ APPLICATION → PAGE → REGION → FIELD chain is now maintainable from the IDE
   (template -80, :REQUEST = 'Delete' POST1 dml_modify, branch back to the report).
   Deletes are **bottom-up** (no cascade): the button is gated by a field
   conditional so it only shows when the row has no children — app with no
-  pages, page with no regions AND no page_processings, region with no fields;
+  pages, page with no regions, page_processings or validations, region with no fields;
   fields are the leaf so their delete CTE cascades the field's own child rows
   (FIELD_SOURCE + SOURCE, FIELD_LABEL + LABEL, FIELD_CONDITIONAL, REGION_FIELD).
   Caveats: the server does NOT re-check the visibility conditional on POST (a
@@ -225,17 +225,16 @@ Learned 2026-07-02 while building the application form:
   ALWAYS VARCHAR (`createVarcharBindVarsFromParameterMap`). Compare numeric
   columns with `CAST(col as VARCHAR) = :bind`; numeric values in DML need
   `CAST(:bind as NUMERIC)`.
-- A NUMBER field populated with a non-numeric or empty string will throw
-  NumberFormatException when used as a bind (`new BigDecimal(...)`) — hence the
-  `pageParams=id:0` create-mode convention rather than a blank id.
+- A NUMBER field populated with a non-numeric string will throw
+  NumberFormatException when used as a bind (`new BigDecimal(...)`); a blank one
+  binds as SQL NULL.
 - The bind scraper regex skips a bind if a later quoted literal starts with a
   non-word character (e.g. `NULLIF(:x, '')` — the `''` hides `:x`). `:REQUEST = 'Save'`
   is fine ('S is a word char). Avoid `''` literals after binds. Literals
   BEFORE all binds are harmless: `coalesce(s.source, '') ... where id = :id`
   works (used by the region form's render query). When unsure, test the SQL
   against the regex before loading it.
-- `StringUtils.toParameterMap` crashes on a key with an empty value (`id:`) —
-  always pass a real value in pageParams.
+- An empty pageParams value (`id:`) is passed on as an empty string.
 - Every bind in a render-processing source MUST be present in the parameter map
   or rendering fails with "No value supplied for the SQL parameter" — another
   reason for the `id:0` convention on create links.
