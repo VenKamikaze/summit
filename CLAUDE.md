@@ -169,7 +169,7 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
   row's template_id; template.class_name records which DTO class it is for.
 - Conditionals (`ConditionalEvaluatorServiceImpl`): source_type `dml_selcel`
   (single value) or `dml_selrow` (row count). Types: `TEXT_TRUE` (result equals
-  'true'), `EXISTS`, `NOTEXISTS`. Field conditionals evaluate with FIELD binds;
+  'true'), `EXISTS`, `NOTEXISTS` (of any number of rows). Field conditionals evaluate with FIELD binds;
   page-processing conditionals evaluate with parameter-map binds (see below).
 - Internal replacement variables in templates: `##__DATA__##` (child content),
   `##__REGION-ID__##`, `##__PAGE-ID__##`, `##__ID__##`, `##__NAME__##`,
@@ -198,7 +198,7 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
 
 - Report-region sources and FIELD conditional sources get binds from the region's
   FIELDS, typed by field_type_code: NUMBER → BigDecimal/NUMERIC, else VARCHAR;
-  unpopulated field → SQL NULL. Compare numeric columns directly: `col = :bind`.
+  unpopulated field → SQL NULL of the same type. Compare numeric columns directly: `col = :bind`.
 - Page-processing sources (dml_selrow/dml_modify) and PAGE_PROCESSING conditionals
   get binds from the parameter map / submitted form — ALWAYS VARCHAR. Compare
   numeric columns with `CAST(col as VARCHAR) = :bind`; numeric DML values need
@@ -348,6 +348,11 @@ checking` skips the check. A SOURCE, CONDITIONAL or LABEL that others use too is
 The IDE forms must write only what was edited: an unedited Update leaves every metadata row as it is, with
 its id (t_133 submits all forms of all applications). So a dropdown always lists the current value too, and
 save functions compare with what the form showed (`summit_ide_same`).
+
+**2026-12-24**: all fields of a region as lines of text (-36000, `summitdev-20261224-ide-p15-field-list.sql`,
+block -36000..-36199): order, labels, types and new fields at once (t_220). Fields that the user can fill in
+filter their report (b_100). `/run/<applicationId>` opens the first page of the navigation. After a submit
+without a branch, values that a `dml_modify` changed are loaded again instead of shown as submitted (t_221).
 
 **2026-12-24**: creating tables (`summitdev-20261224-ide-p11-tables.sql`, block -31000..-31399): list
 (-31200), one table and adding a column (-31300), create from a description (-31000) or from spreadsheet
