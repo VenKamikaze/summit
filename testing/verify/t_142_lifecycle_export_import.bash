@@ -118,8 +118,13 @@ refused "a missing value"        'not valid for this database' 'del(.application
 refused "text for a number"      'not valid for this database' '.application.pages[0].page_num = "one"'
 refused "an unknown standard template" 'uses the standard template -1999, which this database does not have' '.application.pages[0].page.template = -1999'
 refused "another custom template by id" 'refers to a template that is not in it' '.application.pages[0].page.template = "-29000"'
+import_file "${FILE}" "12.5"
+assert_contains "a number that is not whole" 'The application number must be a whole number, not &quot;12.5&quot;.'
 import_file "${FILE}" "12x"
-assert_contains "a number that is none" 'The application number must be a whole number, not &quot;12x&quot;.'
+assert_contains "text for the application number" '12x'
+assert_not_contains "does not import" 'Application imported.'
+RESPONSE_BODY="$(sql "select summit_ide_import_application(summit_ide_export_application(1), '12x')" 2>&1)"
+assert_contains "text for the application number, from psql" 'The application number must be a whole number, not "12x".'
 assert_eq "nothing was changed" "${BEFORE}" "$(metadata_fingerprint)"
 
 echo "A large application fits in the form"
