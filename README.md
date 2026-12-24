@@ -103,6 +103,7 @@ export SUMMIT_IDE_PASSWORD='{bcrypt}$2y$12$...the rest of the hash...'
 never the list of applications. The log also has a line `Access to the Summit IDE: ...` at every start.
 
 - Without a login, users do not see error details such as SQL and table names. `summit.show-error-details` overrides that.
+- Pages of an application have a bar at the bottom that leads to the IDE, for those who may use it. `summit.dev-toolbar=false` removes it.
 - Applications have no login of their own: every page and report in them is public.
 - `server.address` (`SERVER_ADDRESS`) is the network address Summit listens on; the default is all of them. `127.0.0.1` keeps other machines out, but
   not the visitors of a proxy on the same machine: behind a proxy, the IDE needs `login` or `disabled` just the same.

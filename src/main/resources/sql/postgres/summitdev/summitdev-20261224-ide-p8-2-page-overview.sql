@@ -10,7 +10,9 @@ START TRANSACTION;
 -- Opening a page fails if a parameter of its render processing is missing, so these get
 -- a 0: by convention the id of no row, for which a form is empty. The address is relative
 -- to this page, because a queried value has no access to the context path.
-create or replace function summit_ide_page_overview(p_id text)
+-- A page can be in several applications: p_application_id says which one it was reached through.
+drop function if exists summit_ide_page_overview(text);
+create or replace function summit_ide_page_overview(p_id text, p_application_id text)
 returns table (id bigint, application_id bigint, run_url text, info text)
 language sql stable as $fn$
   select p.id, ap.application_id,
@@ -26,7 +28,7 @@ language sql stable as $fn$
                          join source s on s.id = pps.source_id, unnest(summit_ide_sql_binds(s.source)) bind
                         where pp.page_id = p.id and pp.processing_type_code = 'RENDER_PG1' and pps.source_type_code <> 'static') b on true
    where p.id::text = p_id
-   order by ap.id limit 1
+   order by case when ap.application_id::text = p_application_id then 0 else 1 end, ap.id limit 1
 $fn$;
 
 create or replace function summit_ide_excerpt(p_text text) returns text
@@ -107,7 +109,7 @@ insert into application_page (id, application_id, page_id, page_num) values
 insert into source (id, source) values
   (-28000, 'window.open(document.getElementById(''-28002'').value);'),
   (-28001, 'location.href=''##__CONTEXTPATH__##/run/-20000/-20102?pageParams=id:'' + document.getElementById(''-28000'').value + '',applicationId:'' + document.getElementById(''-28001'').value;'),
-  (-28002, 'select id, application_id, run_url, info from summit_ide_page_overview(:id)'),
+  (-28002, 'select id, application_id, run_url, info from summit_ide_page_overview(:id, :applicationId)'),
   (-28003, 'select r.id, pr.region_num as "Order", r.name as "Region", r.code_region_type as "Type", (select count(*) from region_field rf where rf.region_id = r.id) as "Fields" from page_region pr join region r on r.id = pr.region_id where pr.page_id = :id order by pr.region_num'),
   (-28004, 'select ''-23100?pageParams=pageId:'' || :id || '',id:'''),
   (-28005, 'What the page shows, from top to bottom: reports and forms. Open a region to add fields and buttons to it.'),

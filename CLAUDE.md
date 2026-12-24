@@ -135,6 +135,8 @@ report row-link -50.
 - A submit's POST1 processings and branches share one transaction. On any error it is rolled back and the page
   re-renders (HTTP 200) with the submitted values and the error in the notification area. The message of a
   PL/pgSQL `RAISE EXCEPTION` is shown as is, so functions can use it to talk to the user.
+- `DevToolbar` adds a bar with links to the IDE to the pages of applications (before `</body>`; also on error pages) and an
+  "Edit this ..." link to errors, for those who may use the IDE (`IdeAccess.isDeveloper`), unless `summit.dev-toolbar=false`.
 - Rendering maps only the page itself: the mappers do not follow references to the application, or to other
   pages/regions sharing a region, field or source (`PageDto.applicationPages` etc. are empty).
 
