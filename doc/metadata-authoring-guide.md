@@ -466,6 +466,35 @@ When something is wrong, the page says so (unless `summit.show-error-details` is
   is saved and the form comes back with the entered values and the error. To reject input from a
   PL/pgSQL function, `raise exception 'Your message'`: the user sees exactly that message.
 
+### 7.1 Moving applications
+
+The IDE copies, exports, imports and deletes whole applications (buttons on the application
+form and the applications list), copies and deletes single pages, and deletes regions with
+their contents. The same functions work from psql, for example to keep applications in git:
+
+```bash
+psql -tA -c "select summit_ide_export_application(-25000)" > my-app.json     # application id
+
+psql <<'EOF'                                                                 # in another database
+\set export `cat my-app.json`
+select summit_ide_import_application(:'export');                              -- number and name as exported
+select summit_ide_import_application(:'export', '251', 'My App, test');       -- or others
+EOF
+```
+
+- An export is JSON without ids: the same metadata gives the same text in every database, so
+  a diff shows what changed. It has the metadata only, not your tables or their data.
+- An import makes a new application with new ids. It does not update one that exists: delete
+  that first (`select summit_ide_delete_application(<id>, '<number>')`) to keep the number.
+- Copies and imports lead to themselves: `/run/<app>/<page>` for a page that is part of it,
+  `/filter/json/<region>`, and the field and region ids in `getElementById('...')` and
+  `$('#...')`. Ids in any other form (computed URLs, ids as SQL values) stay as they are.
+- Templates of your own are included in an export, and created on import unless an equal one
+  exists. Copies use the same templates. Deleting never deletes templates.
+- Deleting keeps a page, region, field, label, source or conditional that something else uses.
+- A new metadata table or reference column has to be described in `summit_ide_metadata_tables()`
+  (`summitdev-20261224-ide-p9-lifecycle.sql`); `t_140` fails until it is.
+
 ## 8. Gotcha checklist (fast reference)
 
 - [ ] Binds: field-typed vs parameter-map-VARCHAR — CAST accordingly (§2).

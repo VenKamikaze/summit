@@ -14,7 +14,7 @@
  * The buttons that lead here are in the application, page and region form files (p2, p4,
  * p5) and the applications list (p1).
  *
- * The functions also work from psql, see "Moving applications" in
+ * The functions also work from psql, see "Moving applications" (7.1) in
  * doc/metadata-authoring-guide.md:
  *   summit_ide_export_application(application id)                     returns the text
  *   summit_ide_import_application(text [, number [, name]])           returns the new id

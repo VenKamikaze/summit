@@ -85,7 +85,7 @@ assert_sql "page, processing, validations, conditionals are gone" "0" \
   "select (select count(*) from page where id = -37002) + (select count(*) from page_processing where page_id = -37002)
         + (select count(*) from validation where page_id = -37002) + (select count(*) from conditional where id between -37004 and -37001)
         + (select count(*) from page_breadcrumb where page_id = -37002)"
-assert_sql "the label that a field on another page has is kept" "-37001" "select id from label where id between -37009 and -37001"
+assert_sql "the label that a field on another page has is kept" "-37001" "select id from label where id between -37099 and -37001"
 sql "update navigation_entry set parent_id = -37001 where id = -37003" > /dev/null
 sql "update page_breadcrumb set parent_page_id = -37001 where page_id = -37003" > /dev/null
 submit "${PAGE}-37001" -29510 "id=-37001" "applicationId=-37000" "confirm=ITEMS" "Delete=Delete"

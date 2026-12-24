@@ -106,10 +106,10 @@ insert into field_source (id, field_id, source_id, flag_default_value) values
   (-37001, -37001, -37002, 'Y'), (-37002, -37002, -37003, 'Y'), (-37003, -37003, -37004, 'Y'), (-37012, -37012, -37011, 'N'),
   (-37015, -37015, -37019, 'Y'), (-37020, -37020, -37020, 'Y'), (-37021, -37021, -37021, 'Y');
 
--- One label for two fields
+-- One label for two fields, and one with the id of its field
 insert into label (id, template_id, label_type_code, text, notes) values
-  (-37001, -1000, 'LEFT_MAND', 'Name', 'Shared by two fields'), (-37002, -1000, 'LEFT_OPT', 'Kind', null);
-insert into field_label (id, field_id, label_id) values (-37001, -37011, -37001), (-37002, -37012, -37002), (-37003, -37020, -37001);
+  (-37001, -1000, 'LEFT_MAND', 'Name', 'Shared by two fields'), (-37012, -1000, 'LEFT_OPT', 'Kind', null);
+insert into field_label (id, field_id, label_id) values (-37001, -37011, -37001), (-37002, -37012, -37012), (-37003, -37020, -37001);
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-37001, -37002, 'RENDER_PG1', 1, null), (-37002, -37002, 'POST1', 1, 'Item created.'), (-37003, -37002, 'POST1', 2, 'Item updated.'),

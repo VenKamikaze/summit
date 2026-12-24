@@ -280,6 +280,13 @@ Learned 2026-07-02 while building the application form:
   cross files). Done for -20102 (owned by the p4 file, referenced by
   summitdev-20241102.sql).
 
+## Lifecycle pages (2026-12-24)
+
+DONE: copy, export and delete application (-29000, -29100, -29300), import application
+(-29200), copy and delete page (-29400, -29500), delete region with contents (-29600);
+verified by t_140 to t_144. Not done: importing over an existing application (keeping its
+ids), copying a single region.
+
 ## Standing limitations to design around (not fix)
 
 - Hidden bind-variable fields must be duplicated into every region whose source uses them.
