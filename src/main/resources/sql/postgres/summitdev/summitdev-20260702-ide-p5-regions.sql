@@ -43,20 +43,20 @@ select -64, null, 'Input Item - TextArea', 'org.awiki.kamikaze.summit.dto.render
 ---------------------------------------------------------------------------
 
 delete from field_conditional where id in (-23100, -23101, -23102, -23103);
-delete from page_processing_conditional where id in (-23100, -23101, -23102, -23103, -23104);
+delete from page_processing_conditional where id in (-23100, -23101, -23102, -23103, -23104, -23190);
 delete from validation_conditional where id in (-23100);
 delete from validation where id in (-23100);
-delete from conditional where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108);
+delete from conditional where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23190);
 delete from page_processing_source_select where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109);
-delete from page_processing_source where id in (-23100, -23101, -23102, -23103, -23104, -23105);
-delete from page_processing where id in (-23100, -23101, -23102, -23103, -23104, -23105);
+delete from page_processing_source where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23190);
+delete from page_processing where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23190);
 delete from field_label where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106);
 delete from label where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106);
-delete from field_source where id in (-23001, -23002, -23101, -23102, -23103, -23104, -23105);
-delete from region_field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112);
-delete from field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112);
+delete from field_source where id in (-23001, -23002, -23101, -23102, -23103, -23104, -23105, -23191, -23192, -23193);
+delete from region_field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193);
+delete from field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193);
 delete from region_source where id in (-23000);
-delete from source where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23112, -23113, -23114, -23115, -23116, -23117, -23118);
+delete from source where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23112, -23113, -23114, -23115, -23116, -23117, -23118, -23190, -23191, -23192, -23193, -23194);
 delete from page_region where id in (-23000, -23100);
 delete from region where id in (-23000, -23100);
 delete from application_page where id in (-23000, -23100);
@@ -182,22 +182,30 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-23109, -80, 'Save',                 'static',     'SUBMIT',   null),
   (-23110, -80, 'Update',               'static',     'SUBMIT',   null),
   (-23111, -81, 'Fields',               'static',     'SUBMIT',   'static'),
-  (-23112, -83, 'Delete',               'static',     'SUBMIT',   null);
+  (-23112, -83, 'Delete',               'static',     'SUBMIT',   null),
+  (-23190, -84, 'Save without checking', 'static',    'SUBMIT',   null),
+  (-23191, -90, 'help_type',            'static',     'TEXT',     'static'),
+  (-23192, -90, 'help_source',          'static',     'TEXT',     'static'),
+  (-23193, -90, 'help_number',          'static',     'TEXT',     'static');
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-23100, -23100, -23100, 1),
   (-23101, -23100, -23101, 2),
   (-23102, -23100, -23102, 3),
   (-23103, -23100, -23103, 4),
-  (-23104, -23100, -23104, 5),
-  (-23105, -23100, -23105, 6),
-  (-23106, -23100, -23106, 7),
-  (-23107, -23100, -23107, 8),
-  (-23108, -23100, -23108, 9),
-  (-23109, -23100, -23109, 10),
-  (-23110, -23100, -23110, 11),
-  (-23111, -23100, -23111, 12),
-  (-23112, -23100, -23112, 13);
+  (-23193, -23100, -23193, 5),
+  (-23104, -23100, -23104, 6),
+  (-23105, -23100, -23105, 7),
+  (-23106, -23100, -23106, 8),
+  (-23107, -23100, -23107, 9),
+  (-23191, -23100, -23191, 10),
+  (-23108, -23100, -23108, 11),
+  (-23192, -23100, -23192, 12),
+  (-23109, -23100, -23109, 13),
+  (-23110, -23100, -23110, 14),
+  (-23190, -23100, -23190, 15),
+  (-23111, -23100, -23111, 16),
+  (-23112, -23100, -23112, 17);
 
 -- Labels
 insert into label (id, template_id, label_type_code, text, notes) values
@@ -221,9 +229,9 @@ insert into field_label (id, field_id, label_id) values
 -- Dropdown option sources (two columns: key, display value; bind-free SQL -
 -- the dropdown processor passes no bind variables).
 -- Region templates have no common class_name (-200 is SourceProcessorResultTable,
--- -103 is EditRegionDto), so list the two usable ones explicitly.
+-- -103 is EditRegionDto), so list the usable ones explicitly.
 insert into source (id, "source") values
-  (-23101, 'select id, description from template where id in (-200, -103) order by id desc'),
+  (-23101, 'select id, description from template where id in (-200, -102, -103) order by id desc'),
   (-23102, 'select code, description from code_region_position order by sort_order'),
   (-23103, 'select code, description from code_region_type order by sort_order'),
   (-23104, 'select code, description from code_source_type order by sort_order');
@@ -241,6 +249,17 @@ values (-23110, 'location.href=''##__CONTEXTPATH__##/run/-20000/-24000?pageParam
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-23105, -23111, -23110, 'Y');
+
+-- Help texts
+insert into source (id, "source") values
+  (-23191, 'A report shows the rows of a query: choose the report template and type, and the source type with "report". A form holds fields and buttons: choose the form template and type, and the static source type.'),
+  (-23192, 'Only for a report: a query, whose column aliases are the headings. To open a page when a row is clicked, the first column must be the key of the row with the alias id, for example: select id, name as "Name" from customer order by name. Write :shopId for the value of a (hidden) field shopId of this region; add that field after saving. Compare a number column with a Whole Number field.'),
+  (-23193, 'Regions show from top to bottom in the order of their numbers.');
+
+insert into field_source (id, field_id, source_id, flag_default_value) values
+  (-23191, -23191, -23191, 'Y'),
+  (-23192, -23192, -23192, 'Y'),
+  (-23193, -23193, -23193, 'Y');
 
 -- POST: Save = one CTE inserting REGION + PAGE_REGION + SOURCE + REGION_SOURCE,
 --       Update = one CTE updating REGION, PAGE_REGION.region_num and SOURCE.
@@ -262,8 +281,16 @@ insert into page_processing_source_select (id, page_processing_source_id, field_
 values (-23109, -23101, 0, 'id');
 
 insert into source (id, "source") values
-  (-23107, 'select ''true'' where :REQUEST = ''Save'''),
-  (-23108, 'select ''true'' where :REQUEST = ''Update''');
+  (-23107, 'select ''true'' where :REQUEST = ''Save'' or (:REQUEST = ''Save without checking'' and not exists (select 1 from region where CAST(id as VARCHAR) = :id))'),
+  (-23108, 'select ''true'' where :REQUEST = ''Update'' or (:REQUEST = ''Save without checking'' and exists (select 1 from region where CAST(id as VARCHAR) = :id))'),
+  (-23190, 'select ''true'' where :REQUEST in (''Save'', ''Update'')'),
+  (-23194, 'select summit_ide_check_region(:id, :code_region_type, :source_type_code, :source)');
+
+-- Before either: reject SQL with errors, without running it (summitdev-20261224-ide-p8-1-functions.sql).
+insert into page_processing (id, page_id, processing_type_code, processing_num) values (-23190, -23100, 'POST1', 0);
+insert into page_processing_source (id, page_processing_id, source_id, source_type_code) values (-23190, -23190, -23194, 'dml_selcel');
+insert into conditional (id, source_id, source_type_code, conditional_type_code) values (-23190, -23190, 'dml_selcel', 'TEXT_TRUE');
+insert into page_processing_conditional (id, page_processing_id, conditional_id) values (-23190, -23190, -23190);
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code) values
   (-23100, -23107, 'dml_selcel', 'TEXT_TRUE'),
@@ -299,7 +326,7 @@ values (-23103, -23104, -23105);
 ---------------------------------------------------------------------------
 
 insert into source (id, "source")
-values (-23117, 'select ''true'' where :REQUEST in (''Save'', ''Update'')');
+values (-23117, 'select ''true'' where :REQUEST <> ''Delete''');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-23107, -23117, 'dml_selcel', 'TEXT_TRUE');
@@ -313,7 +340,7 @@ values (-23100, -23100, -23107);
 ---------------------------------------------------------------------------
 -- Branches: after a Save, land on the NEW region's edit page (the POST1
 -- write-back replaced :id with the generated id); after an Update or Delete,
--- land back on the Regions-on-Page report. The :name variables in the static
+-- land on the page overview (-28000, p8). The :name variables in the static
 -- URL templates substitute from the (post-write-back) submitted form.
 ---------------------------------------------------------------------------
 
@@ -323,7 +350,7 @@ where not exists (select 1 from code_processing_type where code = 'BRANCH1');
 
 insert into source (id, "source") values
   (-23112, 'select ''true'' where :REQUEST in (''Update'', ''Delete'')'),
-  (-23113, '/run/-20000/-23000?pageId=:pageId'),
+  (-23113, '/run/-20000/-28000?id=:pageId'),
   (-23118, '/run/-20000/-23100?id=:id');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num) values
@@ -334,9 +361,9 @@ insert into page_processing_source (id, page_processing_id, source_id, source_ty
   (-23105, -23105, -23118, 'static'),
   (-23103, -23103, -23113, 'static');
 
--- The Save branch reuses the :REQUEST = 'Save' conditional source (-23107).
+-- The Save branch is first, and also takes any other button that is not Update or Delete.
 insert into conditional (id, source_id, source_type_code, conditional_type_code) values
-  (-23108, -23107, 'dml_selcel', 'TEXT_TRUE'),
+  (-23108, -23112, 'dml_selcel', 'NOTEXISTS'),
   (-23104, -23112, 'dml_selcel', 'TEXT_TRUE');
 
 insert into page_processing_conditional (id, page_processing_id, conditional_id) values

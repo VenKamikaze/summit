@@ -8,6 +8,7 @@ require_app
 
 FORM="/run/-10000/-30210"
 IDE_FORM="/run/-20000/-24100"
+NO_EXTRAS=("source=" "label=" "label_type_code=LEFT_OPT" "condition_type=none" "condition_source=")
 
 # Undoes the temporary changes to the demo's metadata
 restore_demo() {
@@ -146,7 +147,7 @@ for item in "-65|Date" "-66|Date and Time" "-67|Checkbox" "-68|Radio Group" "-69
   assert_contains "template ${item#*|}" "<option  value=\"${item%%|*}\">Input Item - ${item#*|}</option>"
 done
 http_post_form "${IDE_FORM}" "__SUMMIT_FORM_ID__=form--24100" "id=0" "regionId=-30210" "name=zzverifyitem" "field_num=20" "template_id=-67" \
-  "field_type_code=TEXT" "source_type_code=static" "default_source_type_code=none" "default_source=" \
+  "field_type_code=TEXT" "source_type_code=static" "default_source_type_code=none" "default_source=" "${NO_EXTRAS[@]}" \
   "help_text=5 < 6" "placeholder=" "max_length=" "checked_value=open" "unchecked_value=shut" "Save=Save"
 FIELD="$(sql "select id from field where name = 'zzverifyitem'")"
 assert_sql "Save stores the settings" "5 < 6|true|true|open|shut" \
@@ -157,7 +158,7 @@ http_get "${FORM}?pageParams=id:0"
 assert_contains "the new checkbox is on the form" "name=\"zzverifyitem\" id=\"${FIELD}\" value=\"open\"  aria-describedby=\"${FIELD}-help\" /><input type=\"hidden\" name=\"zzverifyitem\" value=\"shut\" /><div class=\"field-help\" id=\"${FIELD}-help\">5 &lt; 6</div>"
 http_get "${IDE_FORM}?id=${FIELD}"
 http_post_form "${IDE_FORM}" "__SUMMIT_FORM_ID__=form--24100" "id=${FIELD}" "regionId=-30210" "name=zzverifyitem" "field_num=20" "template_id=-61" \
-  "field_type_code=TEXT" "source_type_code=static" "default_source_type_code=none" "default_source=" \
+  "field_type_code=TEXT" "source_type_code=static" "default_source_type_code=none" "default_source=" "${NO_EXTRAS[@]}" \
   "help_text=" "placeholder=here" "max_length=7" "checked_value=" "unchecked_value=" "Update=Update"
 assert_sql "Update changes them" "true|here|7|true" \
   "select (help_text is null) || '|' || placeholder || '|' || max_length || '|' || (checked_value is null) from field where id = ${FIELD:-0}"

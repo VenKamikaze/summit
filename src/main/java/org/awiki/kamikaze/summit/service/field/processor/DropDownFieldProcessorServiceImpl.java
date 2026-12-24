@@ -21,10 +21,10 @@ import org.awiki.kamikaze.summit.dto.render.SourceDto;
 import org.awiki.kamikaze.summit.dto.render.TemplateDto;
 import org.awiki.kamikaze.summit.mapper.SourceProcessorResultTableRowMapper;
 import org.awiki.kamikaze.summit.repository.FieldRepository;
+import org.awiki.kamikaze.summit.service.BindVarService;
 import org.awiki.kamikaze.summit.service.field.TemplateFetchForKeyValuePairItemClosure;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.TabularQuerySourceProcessorService;
-import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
 import org.awiki.kamikaze.summit.util.component.CycleAvoidingMappingContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +35,7 @@ import org.springframework.util.MultiValueMap;
 public class DropDownFieldProcessorServiceImpl implements FieldProcessorService {
 
   private ProxySourceProcessorService sourceProcessors;
+  private BindVarService bindVarService;
   private SourceProcessorResultTableRowMapper rowToOptionItemMapper;
   private TemplateFetchForKeyValuePairItemClosure templateFetcher;
   
@@ -44,6 +45,11 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
   @Autowired
   public void setSourceProcessors(ProxySourceProcessorService sourceProcessors) {
     this.sourceProcessors = sourceProcessors;
+  }
+
+  @Autowired
+  public void setBindVarService(BindVarService bindVarService) {
+    this.bindVarService = bindVarService;
   }
 
   @Autowired
@@ -81,12 +87,13 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
   {
     // process the source content to get the contents of the drop-down
     DropDownFieldDto dropdown = ((DropDownFieldDto)fieldDto);
-    dropdown.setOptions(ListUtils.emptyIfNull(fieldDto.getSource()).isEmpty() ? new ArrayList<>() : processSource(fieldDto.getSource(), fieldDto.getCodeFieldSourceType(), null));  // TODO FIXME handle bind vars
+    dropdown.setOptions(ListUtils.emptyIfNull(fieldDto.getSource()).isEmpty() ? new ArrayList<>()
+            : processSource(fieldDto.getSource(), fieldDto.getCodeFieldSourceType(), fieldsToPopulate, parameterMap));
     
     // Default value is optional, if set, then it is the selected option unless there is an actual value below
     if(fieldDto.getDefaultValueSource() != null && fieldDto.getDefaultValueSource().size() > 0)
     {
-      List<DropDownOptionItemDto> defaultOption = processSource(fieldDto.getDefaultValueSource(), fieldDto.getCodeFieldDefaultValueSourceType(), null); // TODO FIXME handle bind vars
+      List<DropDownOptionItemDto> defaultOption = processSource(fieldDto.getDefaultValueSource(), fieldDto.getCodeFieldDefaultValueSourceType(), fieldsToPopulate, parameterMap);
       if(ListUtils.emptyIfNull(defaultOption).size() == 1)
       {
         dropdown.setKeyAsSelected(defaultOption.get(0).getKey());
@@ -140,13 +147,15 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
     }
   }
   
-  private List<DropDownOptionItemDto> processSource(final List<SourceDto> sourceToProcess, final String sourceType, final List<BindVar> bindVars)
+  private List<DropDownOptionItemDto> processSource(final List<SourceDto> sourceToProcess, final String sourceType,
+          final Map<String, PageProcessingSourceSelectDto> fieldsToPopulate, final MultiValueMap<String, String> parameterMap)
   {
     List<DropDownOptionItemDto> items = new ArrayList<>();
 
     TabularQuerySourceProcessorService processor = sourceProcessors.getTabularSourceProcessorService(sourceType);
     for(SourceDto source : sourceToProcess) {
-      SourceProcessorResultTable table = processor.executeQuery(source.getSource(), bindVars);
+      SourceProcessorResultTable table = processor.executeQuery(source.getSource(),
+              bindVarService.createBindVarsForFieldSource(source.getSource(), fieldsToPopulate, parameterMap));
       
       if(table.getColumns().size() != 2) {
         throw new UnsupportedOperationException("DropDownFields must provide only two columns, a key and a value, in that order.");

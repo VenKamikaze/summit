@@ -1,32 +1,57 @@
 package org.awiki.kamikaze.summit.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
 
+import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
+import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResult;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
 class BindVarServiceImplTest {
 
-    private List<String> binds(String sql) {
+    private static List<String> names(String sql) {
+        return List.copyOf(BindVarServiceImpl.findBindVarNames(sql));
+    }
+
+    @Test
+    void findsBindsWhateverLiteralFollows() {
+        assertEquals(List.of("x"), names("select NULLIF(:x, '')"));
+        assertEquals(List.of("a", "b"), names("select :a || ' - ' || :b || '%' || :a"));
+        assertEquals(List.of("REQUEST"), names("select 'true' where :REQUEST = 'Save'"));
+        assertEquals(List.of("a", "b"), names("select '' where :a = '-' and CAST(NULLIF(:b, '') as DATE) in ('(none)', 'it''s')"));
+    }
+
+    @Test
+    void skipsLiteralsIdentifiersCommentsAndCasts() {
+        assertEquals(List.of("id"), names("select 'it''s :no', \"a:no\", x::text -- :no\n, '10:30' /* :no ' */ where id = :id"));
+        assertEquals(List.of("a"), names("select to_char(now(), 'HH24:MI:SS'), ':b', x::text where y = :a"));
+    }
+
+    @Test
+    void apostrophesInCommentsAndAliasesHideNothing() {
+        assertEquals(List.of("id"), names("select name -- the customer's name\n from customer where id = :id"));
+        assertEquals(List.of("id"), names("select name as \"Customer's name\" /* don't */ from customer where id = :id"));
+    }
+
+    @Test
+    void fieldSourceBindsPreferParametersAndAreNullWhenUnknown() {
         MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        List.of("a", "b", "MI", "SS", "text").forEach(name -> params.add(name, "x"));
-        return new BindVarServiceImpl().createVarcharBindVarsFromParameterMap(sql, params).stream()
-                .map(BindVar::getBindParameter).collect(Collectors.toList());
-    }
+        params.add("id", "1");
+        PageProcessingSourceSelectDto populated = new PageProcessingSourceSelectDto();
+        populated.setFieldValue(new SourceProcessorResult(0L, 0, "", "populated"));
 
-    @Test
-    void findsBindsBeforeAnyLiteral() {
-        assertEquals(List.of("a", "b"), binds("select NULLIF(:a, ''), CAST(NULLIF(:b, '') as DATE)"));
-        assertEquals(List.of("a", "b"), binds("select '' where :a = '-' and :b in ('(none)', 'it''s')"));
-    }
+        List<BindVar> binds = new BindVarServiceImpl().createBindVarsForFieldSource("select :id, :name, :other",
+                Map.of("id", populated, "name", populated), params);
 
-    @Test
-    void skipsLiteralsAndCasts() {
-        assertEquals(List.of("a"), binds("select to_char(now(), 'HH24:MI:SS'), ':b', x::text where y = :a"));
+        assertEquals("1", binds.get(0).getValue());
+        assertEquals("populated", binds.get(1).getValue());
+        assertEquals("other", binds.get(2).getBindParameter());
+        assertNull(binds.get(2).getValue());
     }
 }

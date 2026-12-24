@@ -5,9 +5,9 @@
  * /run/-20000/-20102?pageParams=id:0,applicationId:<appId>  -> blank form, Save
  * /run/-20000/-20102?pageParams=id:<pageId>                 -> populated form, Update
  *
- * Reached from the Pages-in-Application report (page -20002): row click passes
- * the page id (edit mode; the applicationId is derived from the page id by the
- * render query), the Create button passes id:0 plus the applicationId.
+ * Reached from the page overview (-28000) with the page id (edit mode; the applicationId
+ * is derived from the page id by the render query), and from the Create button of the
+ * Pages-in-Application report (-20002) with id:0 plus the applicationId.
  *
  * This page owns the PAGE/APPLICATION_PAGE rows for -20102 (moved out of
  * summitdev-20241102.sql) - load that file first, then this one.
@@ -42,7 +42,7 @@ delete from label where id in (-22000, -22001, -22002);
 delete from field_source where id in (-22001, -22007);
 delete from region_field where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008);
 delete from field where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008);
-delete from source where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009, -22010, -22011, -22012, -22013, -22014);
+delete from source where id in (-22000, -22001, -22002, -22003, -22004, -22005, -22006, -22007, -22008, -22009, -22010, -22011, -22012, -22013, -22014, -22015);
 delete from page_region where id = -22000;
 delete from region where id = -22000;
 delete from application_page where id = -20102;
@@ -216,8 +216,8 @@ insert into validation_conditional (id, validation_id, conditional_id)
 values (-22000, -22000, -22007);
 
 ---------------------------------------------------------------------------
--- Branches: after a Save, land on the NEW page's edit page (the POST1
--- write-back replaced :id with the generated id); after an Update or Delete,
+-- Branches: after a Save or Update, land on the page overview (-28000, p8;
+-- the POST1 write-back replaced :id with the generated id); after a Delete,
 -- land back on the Pages-in-Application report. The :name variables in the
 -- static URL templates substitute from the (post-write-back) submitted form.
 ---------------------------------------------------------------------------
@@ -227,9 +227,10 @@ select 'BRANCH1', 'Page Branch After Page POST Processing', 3
 where not exists (select 1 from code_processing_type where code = 'BRANCH1');
 
 insert into source (id, "source") values
-  (-22008, 'select ''true'' where :REQUEST in (''Update'', ''Delete'')'),
+  (-22008, 'select ''true'' where :REQUEST = ''Delete'''),
   (-22009, '/run/-20000/-20002?applicationId=:applicationId'),
-  (-22014, '/run/-20000/-20102?id=:id');
+  (-22014, '/run/-20000/-28000?id=:id'),
+  (-22015, 'select ''true'' where :REQUEST in (''Save'', ''Update'')');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num) values
   (-22005, -20102, 'BRANCH1', 4),
@@ -239,9 +240,8 @@ insert into page_processing_source (id, page_processing_id, source_id, source_ty
   (-22005, -22005, -22014, 'static'),
   (-22003, -22003, -22009, 'static');
 
--- The Save branch reuses the :REQUEST = 'Save' conditional source (-22004).
 insert into conditional (id, source_id, source_type_code, conditional_type_code) values
-  (-22008, -22004, 'dml_selcel', 'TEXT_TRUE'),
+  (-22008, -22015, 'dml_selcel', 'TEXT_TRUE'),
   (-22004, -22008, 'dml_selcel', 'TEXT_TRUE');
 
 insert into page_processing_conditional (id, page_processing_id, conditional_id) values

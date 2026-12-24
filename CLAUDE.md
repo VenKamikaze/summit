@@ -155,7 +155,8 @@ report row-link -50.
 
 - Field values from request parameters or page processing are DATA: the formatter
   HTML-escapes them and does not substitute `##__VAR__##` inside them. Field sources and
-  default sources are authored metadata: substituted, and escaped only as the value of an input.
+  default sources are authored metadata if static: substituted, and escaped only as the value of an
+  input. The result of a query is data.
 - `InputValue` fits a value to its input type: what a date, date-time or number input cannot hold is shown in a
   text input, because a browser would blank it. A list gets an extra option for an unknown value.
 - Only the first value of a parameter counts: a hidden companion of a checkbox or radio group goes after it.
@@ -176,9 +177,11 @@ report row-link -50.
 - A page parameter that was not passed binds as NULL in render processing (blank form),
   but fails a submit ("No value supplied for the SQL parameter"). "Create" links pass
   `pageParams=id:0` (id 0 never exists → blank form, NOTEXISTS → Save).
-- `BindVarServiceImpl` finds binds outside quoted literals; `::` casts are no binds. Empty inputs
-  submit `''`: use `CAST(NULLIF(:x, '') as DATE)`. (Older metadata avoids `''` after a bind,
-  which hid the bind until 2026-12-24.)
+- Field sources, default sources and dropdown options (since 2026-12-24): binds come from the
+  request parameters, else the values RENDER_PG1 selected, ALWAYS VARCHAR; unknown → NULL.
+- `BindVarServiceImpl` finds binds with a tokenizer: `:x` in literals, comments and `::casts` is not a
+  bind. `summit_ide_sql_tokens` (p8-1) must agree with it.
+- Empty inputs submit `''`: use `CAST(NULLIF(:x, '') as DATE)`.
 - An empty pageParams value (`id:`) is an empty string; a blank NUMBER field binds as
   SQL NULL. Create links should still pass `id:0`, see above.
 - Fields are only visible as binds to sources in the SAME region — duplicate
@@ -271,7 +274,14 @@ id onto :id, and each form gained a Save-gated branch to its own page with
 `?id=:id` (the old report-page branch is re-gated to Update/Delete). Save now
 lands on the new row's edit page with the 'created' flash. All verified
 (t_040–t_070; suite green). Next agreed scope: none yet — candidates are the
-deferred items: IDE
-maintenance pages for processing/branch/validation/conditional metadata,
+deferred items:
 Oracle pagination ordering; `dto/edit` + `PageEditController` are an older
 abandoned approach (`Old*` services too) — ignore them.
+
+**2026-12-24**: IDE pages for what a page does (`summitdev-20261224-ide-p8-*.sql`, ids -28000..-28499,
+t_130–t_132): page overview (-28000, target of the pages report), processing form (-28100), validation
+form (-28200), navigation report and form (-28300, -28400). The field form also maintains label, dropdown
+options and display condition. The forms call PL/pgSQL functions `summit_ide_*`; `p8-1-functions.sql` has
+the shared ones. `summit_ide_sql_error` checks SQL by creating a function with it that is rolled back, so
+it is never executed; never replace that by EXPLAIN or PREPARE with the text concatenated. `Save without
+checking` skips the check. A SOURCE or CONDITIONAL that others use too is copied, not changed.

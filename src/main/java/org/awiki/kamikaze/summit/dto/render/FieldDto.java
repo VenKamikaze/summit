@@ -237,12 +237,13 @@ public class FieldDto implements PageItem<String> {
   
   /**
    * @return true if getProcessedSource() is a data value (from a request parameter
-   *   or page processing), which must be escaped when it is put in a template.
+   *   page processing, or a query), which must be escaped when it is put in a template.
    *   False for authored metadata, which may hold markup and replacement variables.
    */
   public boolean isProcessedSourceData()
   {
-    return postProcessedSource != null && postProcessedSource.isData();
+    final PostProcessedFieldContentDto content = postProcessedSource != null ? postProcessedSource : postProcessedDefaultValue;
+    return content != null && content.isData();
   }
 
   @Override
