@@ -93,8 +93,7 @@ public class PageRenderController {
      // Re-render this page directly (no redirect): the submitted values are the
      // parameter map, so the fields keep what the user typed, and the errors
      // render in the notification area.
-     final String page = renderService.renderPageToString(toId(applicationId), toId(pageId),
-             formData, result.getErrors(), true);
+     final String page = renderService.renderPageAfterFailedSubmit(toId(applicationId), toId(pageId), formData, result);
      return ResponseEntity.ok().contentType(HTML_UTF8).body(page);
    }
 

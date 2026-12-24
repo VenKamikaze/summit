@@ -12,6 +12,7 @@ import java.util.Map;
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.awiki.kamikaze.summit.domain.ApplicationPage;
+import org.awiki.kamikaze.summit.dto.render.FieldDto;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.PageProcessingDto;
@@ -20,6 +21,7 @@ import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.dto.render.PageRegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionFieldDto;
+import org.awiki.kamikaze.summit.dto.render.ValidationDto;
 import org.awiki.kamikaze.summit.exception.ErrorDescriber;
 import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
@@ -27,6 +29,7 @@ import org.awiki.kamikaze.summit.mapper.PageMapper;
 import org.awiki.kamikaze.summit.repository.ApplicationPageRepository;
 import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.service.formatter.FormatterService;
+import org.awiki.kamikaze.summit.service.formatter.InputValue;
 import org.awiki.kamikaze.summit.service.formatter.ProxyFormatterService;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.ReportSourceProcessorService;
@@ -143,13 +146,38 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   @Override
   public String renderPageToString(long applicationId, long pageId, final MultiValueMap<String, String> parameterMap,
           final List<String> notificationMessages, final boolean isError) {
+    return renderPage(applicationId, pageId, parameterMap, notificationMessages, isError, Collections.emptyMap());
+  }
+
+  @Override
+  public String renderPageAfterFailedSubmit(long applicationId, long pageId, final MultiValueMap<String, String> submittedFormParams,
+          final PageSubmitResult failure) {
+    return renderPage(applicationId, pageId, submittedFormParams, failure.getErrors(), true, failure.getFieldErrors());
+  }
+
+  private String renderPage(final long applicationId, final long pageId, final MultiValueMap<String, String> parameterMap,
+          final List<String> notificationMessages, final boolean isError, final Map<String, List<String>> fieldErrors) {
     ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
     if(appPage == null) {
       throw pageNotFound(applicationId, pageId);
     }
     PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    setFieldErrors(pageDto, parameterMap.getFirst(FieldService.FIELD_SUBMITTED_FORM_NAME), fieldErrors);
     pageDto.setShellVariables(navigationService.getShellVariables(appPage.getApplication(), pageDto, parameterMap));
     return substituteNotification(renderPageItems(pageDto, parameterMap), notificationMessages, isError);
+  }
+
+  /** Marks the fields of the submitted form only: other forms on the page can have fields of the same name. */
+  private void setFieldErrors(final PageDto pageDto, final String submittedFormId, final Map<String, List<String>> fieldErrors) {
+    final RegionDto region = fieldErrors.isEmpty() ? null : getRegionWithFormId(pageDto, submittedFormId);
+    if(region != null) {
+      fieldErrors.forEach((fieldName, errors) -> {
+        final FieldDto field = fieldService.findFieldWithName(region, fieldName);
+        if(field != null) {
+          field.setErrors(errors);
+        }
+      });
+    }
   }
 
   private ResourceNotFoundException pageNotFound(final long applicationId, final long pageId) {
@@ -420,16 +448,19 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     submittedFormParams.set(REQUEST, submitAction); // set, not add: a submitted REQUEST parameter must never win. Set it even if it's empty, so we don't get null pointers if :REQUEST is used in a source statement.
 
     try {
-      final List<String> validationErrors = validationService.validate(pageDto.getValidations(), submittedFormParams);
-      if(! validationErrors.isEmpty()) {
+      final List<ValidationDto> failedValidations = validationService.validate(pageDto.getValidations(), submittedFormParams);
+      if(! failedValidations.isEmpty()) {
         final PageSubmitResult result = new PageSubmitResult();
-        result.getErrors().addAll(validationErrors);
+        failedValidations.forEach(failed -> result.addError(failed.getErrorMessage(), failed.getFieldName()));
         return result; // no processing, no branch: the controller re-renders the page with the errors.
       }
 
       final MultiValueMap<String, String> pageState = new LinkedMultiValueMap<>(submittedFormParams);
       final PageSubmitResult result = transaction.execute(status -> runPostProcessings(pageDto, pageState));
       submittedFormParams.putAll(pageState);
+      if(result.getBranchTarget() == null) {
+        removePasswords(pageDto, submittedFormParams); // the redirect has the parameters in its URL
+      }
       return result;
     }
     catch(RuntimeException e) {
@@ -437,6 +468,16 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       final PageSubmitResult result = new PageSubmitResult();
       result.getErrors().add(errorDescriber.describeFailedSubmit(e));
       return result;
+    }
+  }
+
+  private void removePasswords(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
+    for(final PageRegionDto pageRegion : pageDto.getPageRegions()) {
+      for(final RegionFieldDto regionField : pageRegion.getRegionDto().getRegionFields()) {
+        if(InputValue.isPassword(regionField.getField().getTemplate())) {
+          parameterMap.remove(regionField.getField().getName());
+        }
+      }
     }
   }
 

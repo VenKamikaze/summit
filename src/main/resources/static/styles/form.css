@@ -1,4 +1,4 @@
-/* Forms: form region -103 and the field templates -60 to -64, -80 and up. */
+/* Forms: form region -103 and the field templates -60 to -74, -80 and up. */
 @import url("theme.css");
 
 .region > form {
@@ -82,15 +82,73 @@ label.label_mandatory::after {
   margin-left: auto;
 }
 
-.field .fielderror {
-  flex-basis: 100%;
+/* Checkboxes and radio groups */
+.field > input[type="checkbox"],
+.field-option > input[type="radio"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--summit-accent);
+}
+
+.field > input[type="checkbox"] {
+  align-self: center;
+}
+
+.field-options {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+
+.field-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+}
+
+.field-display {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Below the input, in line with it */
+.field > .field-help,
+.field > .fielderror {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+}
+
+.field > label:first-child ~ :is(.field-help, .fielderror) {
+  padding-left: calc(var(--summit-label-width) + 1rem);
+}
+
+.field-help {
+  color: var(--summit-muted);
+  font-size: 0.875rem;
+}
+
+.fielderror {
   color: var(--summit-danger);
   font-weight: 600;
+}
+
+.field > [aria-invalid="true"]:is(input, select, textarea) {
+  border-color: var(--summit-danger);
+  box-shadow: 0 0 0 1px var(--summit-danger);
 }
 
 @media (max-width: 48rem) {
   .region > form > .field > label:first-child {
     flex-basis: 100%;
+  }
+
+  .field > label:first-child ~ :is(.field-help, .fielderror) {
+    padding-left: 0;
   }
 
   .field > input,

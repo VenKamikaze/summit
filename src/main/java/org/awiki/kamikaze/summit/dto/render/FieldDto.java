@@ -1,14 +1,18 @@
 package org.awiki.kamikaze.summit.dto.render;
 
+import static org.awiki.kamikaze.summit.util.StringUtils.escapeDataForTemplate;
+
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import jakarta.validation.constraints.Size;
 
-import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.awiki.kamikaze.summit.service.formatter.FormatEnums;
 import jakarta.validation.constraints.NotBlank;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -31,7 +35,13 @@ public class FieldDto implements PageItem<String> {
   private String                codeFieldDefaultValueSourceType;
   private List<SourceDto>       defaultValueSource;
   private String                notes;
-  
+  private String                helpText;
+  private String                placeholder;
+  private Integer               maxLength;     // enforced by the browser only
+  private String                checkedValue;
+  private String                uncheckedValue;
+  private List<String>          errors = Collections.emptyList(); // of failed validations, unescaped
+
   @JsonIgnore
   private Set<RegionFieldDto>   regionFields = new HashSet<>(0);
   
@@ -44,6 +54,14 @@ public class FieldDto implements PageItem<String> {
   private LabelDto              label = null;
   private ConditionalDto        conditional = new ConditionalDto();
   
+  public static final String CHECKED = "checked=\"checked\"";
+  public static final String DEFAULT_CHECKED_VALUE = "Y";
+  public static final String DEFAULT_UNCHECKED_VALUE = "N";
+
+  // What PostgreSQL accepts as booleans
+  private static final Set<String> TRUE_VALUES = Set.of("t", "true", "y", "yes", "on", "1");
+  private static final Set<String> FALSE_VALUES = Set.of("f", "false", "n", "no", "off", "0");
+
   public Long getId() {
     return id;
   }
@@ -94,6 +112,42 @@ public class FieldDto implements PageItem<String> {
   }
   public void setNotes(String notes) {
     this.notes = notes;
+  }
+  public String getHelpText() {
+    return helpText;
+  }
+  public void setHelpText(String helpText) {
+    this.helpText = helpText;
+  }
+  public String getPlaceholder() {
+    return placeholder;
+  }
+  public void setPlaceholder(String placeholder) {
+    this.placeholder = placeholder;
+  }
+  public Integer getMaxLength() {
+    return maxLength;
+  }
+  public void setMaxLength(Integer maxLength) {
+    this.maxLength = maxLength;
+  }
+  public String getCheckedValue() {
+    return StringUtils.defaultIfEmpty(checkedValue, DEFAULT_CHECKED_VALUE);
+  }
+  public void setCheckedValue(String checkedValue) {
+    this.checkedValue = checkedValue;
+  }
+  public String getUncheckedValue() {
+    return StringUtils.defaultIfEmpty(uncheckedValue, DEFAULT_UNCHECKED_VALUE);
+  }
+  public void setUncheckedValue(String uncheckedValue) {
+    this.uncheckedValue = uncheckedValue;
+  }
+  public List<String> getErrors() {
+    return errors;
+  }
+  public void setErrors(List<String> errors) {
+    this.errors = errors;
   }
   public Set<RegionFieldDto> getRegionFields() {
     return regionFields;
@@ -217,11 +271,86 @@ public class FieldDto implements PageItem<String> {
     return getTemplate();
   }
 
-  @SuppressWarnings("unchecked")
+  /**
+   * Every variable is always present, because these end up in a cache shared with the fields
+   * that follow. All values are safe to insert in a template.
+   */
   @Override
   public Map<String, String> getCustomReplacementVariables()
   {
-    return MapUtils.EMPTY_SORTED_MAP;
+    final Map<String, String> vars = new TreeMap<>();
+    vars.put(FormatEnums.REPLACEMENT_ATTRIBUTES_VARIABLE.toString(), getInputAttributes());
+    vars.put(FormatEnums.REPLACEMENT_HELP_VARIABLE.toString(), hasHelp()
+            ? "<div class=\"field-help\" id=\"" + getHelpElementId() + "\">" + escapeDataForTemplate(helpText) + "</div>" : StringUtils.EMPTY);
+    vars.put(FormatEnums.REPLACEMENT_FIELD_ERROR_VARIABLE.toString(), errors.isEmpty() ? StringUtils.EMPTY
+            : "<div class=\"fielderror\" id=\"" + getErrorElementId() + "\">" + escapeDataForTemplate(String.join(" ", errors)) + "</div>");
+    vars.put(FormatEnums.REPLACEMENT_FIELD_NAME_VARIABLE.toString(), escapeDataForTemplate(StringUtils.defaultString(name)));
+    vars.put(FormatEnums.REPLACEMENT_LABEL_ID_VARIABLE.toString(), hasLabel() ? label.getElementId() : StringUtils.EMPTY);
+    vars.put(FormatEnums.REPLACEMENT_CHECKED_VARIABLE.toString(), isChecked() ? CHECKED : StringUtils.EMPTY);
+    vars.put(FormatEnums.REPLACEMENT_CHECKED_VALUE_VARIABLE.toString(), escapeDataForTemplate(getCheckedValue()));
+    vars.put(FormatEnums.REPLACEMENT_UNCHECKED_VALUE_VARIABLE.toString(), escapeDataForTemplate(getValueIfUnchecked()));
+    return vars;
+  }
+
+  private boolean hasHelp()
+  {
+    return StringUtils.isNotBlank(helpText);
+  }
+
+  private String getHelpElementId()
+  {
+    return getId() + "-help";
+  }
+
+  private String getErrorElementId()
+  {
+    return getId() + "-error";
+  }
+
+  private String getInputAttributes()
+  {
+    final StringBuilder attributes = new StringBuilder();
+    if(StringUtils.isNotEmpty(placeholder)) {
+      attributes.append(" placeholder=\"").append(escapeDataForTemplate(placeholder)).append('"');
+    }
+    if(maxLength != null && maxLength > 0) {
+      attributes.append(" maxlength=\"").append(maxLength).append('"');
+    }
+    if(! errors.isEmpty()) {
+      attributes.append(" aria-invalid=\"true\"");
+    }
+    if(hasHelp() || ! errors.isEmpty()) {
+      attributes.append(" aria-describedby=\"")
+          .append(StringUtils.joinWith(" ", errors.isEmpty() ? null : getErrorElementId(), hasHelp() ? getHelpElementId() : null).trim())
+          .append('"');
+    }
+    return attributes.toString();
+  }
+
+  /**
+   * A boolean column arrives as t or f whatever the checked value is, so two spellings of the
+   * same boolean are the same value.
+   */
+  private boolean isChecked()
+  {
+    return isSameValue(getProcessedSource(), getCheckedValue()) && ! getUncheckedValue().equals(getProcessedSource());
+  }
+
+  /**
+   * What a checkbox submits if it is not checked: a value that means neither checked nor
+   * unchecked is passed on, so that saving a form does not change it unnoticed.
+   */
+  private String getValueIfUnchecked()
+  {
+    final String value = getProcessedSource();
+    return StringUtils.isBlank(value) || isChecked() || isSameValue(value, getUncheckedValue()) ? getUncheckedValue() : value;
+  }
+
+  private static boolean isSameValue(final String value, final String other)
+  {
+    return value != null && (value.equals(other) ||
+            TRUE_VALUES.contains(value.toLowerCase()) && TRUE_VALUES.contains(other.toLowerCase()) ||
+            FALSE_VALUES.contains(value.toLowerCase()) && FALSE_VALUES.contains(other.toLowerCase()));
   }
   
   @Override

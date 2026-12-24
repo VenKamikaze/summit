@@ -2,9 +2,8 @@ package org.awiki.kamikaze.summit.dto.render;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
-import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 
 
 public class DropDownFieldDto extends FieldDto {
@@ -27,6 +26,13 @@ public class DropDownFieldDto extends FieldDto {
     }
   }
   
+  /**
+   * Adds an option for a value that is not in the list. A blank one goes first.
+   */
+  public void addOption(DropDownOptionItemDto option) {
+    options.add(StringUtils.isEmpty(option.getKey()) ? 0 : options.size(), option);
+  }
+
   public boolean containsKey(String key) {
     for(PageItem<String> item : options) {
       if(key.equals( ((DropDownOptionItemDto) item).getKey() ) ) {
@@ -47,14 +53,6 @@ public class DropDownFieldDto extends FieldDto {
   {
     return options;
   }
-
-  @SuppressWarnings("unchecked")
-  @Override
-  public Map<String, String> getCustomReplacementVariables()
-  {
-    return MapUtils.EMPTY_SORTED_MAP; 
-  }
-
 
   @Override
   public String getProcessedSource()

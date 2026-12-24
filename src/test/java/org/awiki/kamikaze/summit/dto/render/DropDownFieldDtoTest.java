@@ -24,4 +24,18 @@ class DropDownFieldDtoTest {
         field.setKeyAsSelected(null); // a null column value selects nothing
         assertEquals("", a.getSelected());
     }
+
+    @Test
+    void anAddedBlankOptionIsTheFirst() {
+        DropDownFieldDto field = new DropDownFieldDto();
+        field.setOptions(List.of(new DropDownOptionItemDto("a", "A")));
+
+        field.addOption(new DropDownOptionItemDto("", ""));
+        field.addOption(new DropDownOptionItemDto("z", "z"));
+
+        assertEquals(List.of("", "a", "z"), field.getChildPageItems().stream().map(o -> ((DropDownOptionItemDto) o).getKey()).toList());
+        field.setKeyAsSelected("z");
+        assertEquals("checked=\"checked\"", field.getChildPageItems().get(2).getCustomReplacementVariables().get("##__CHECKED__##"));
+        assertEquals("", field.getChildPageItems().get(1).getCustomReplacementVariables().get("##__CHECKED__##"));
+    }
 }

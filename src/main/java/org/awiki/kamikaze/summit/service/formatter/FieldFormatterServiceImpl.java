@@ -21,6 +21,7 @@ import org.awiki.kamikaze.summit.dto.render.TemplateDto;
 import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.security.CsrfTokenProvider;
 import org.awiki.kamikaze.summit.service.ConditionalEvaluatorService;
+import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.util.component.VariableManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,16 +107,18 @@ public class FieldFormatterServiceImpl implements FieldFormatterService
     // A template can be null, for example with Mustache templating you can handle Row/HeaderRow/Cell objects at a higher level template
     if(null != template) {
       logger.debug("Formatting field : " + fieldDto.getClass().getCanonicalName());
-      String templateSource = replaceInternalVariables(template.getSource(), fieldDto, replacementVariableCache);
-      templateSource = replaceApplicationVariables(templateSource, summitGlobalsVariableManager.getReplacementVars());
       String processedSource = StringUtils.defaultString(fieldDto.getProcessedSource());
-      if(fieldDto.isProcessedSourceData()) {
-        processedSource = escapeDataForTemplate(processedSource);
-      }
-      else {
+      if(! fieldDto.isProcessedSourceData()) {
         processedSource = replaceInternalVariables(processedSource, fieldDto, replacementVariableCache);
         processedSource = replaceApplicationVariables(processedSource, summitGlobalsVariableManager.getReplacementVars());
       }
+      final InputValue input = InputValue.fit(template.getSource(), processedSource);
+      processedSource = input.value();
+      if(fieldDto.isProcessedSourceData() || (! FieldService.isAction(fieldDto) && InputValue.isInput(template.getSource()))) {
+        processedSource = escapeDataForTemplate(processedSource);
+      }
+      String templateSource = replaceInternalVariables(input.template(), fieldDto, replacementVariableCache);
+      templateSource = replaceApplicationVariables(templateSource, summitGlobalsVariableManager.getReplacementVars());
       
       int labelReplaceLocation = -1;
       if(fieldDto.hasLabel()) {

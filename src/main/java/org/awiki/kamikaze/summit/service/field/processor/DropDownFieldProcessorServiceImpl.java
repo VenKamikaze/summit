@@ -6,10 +6,11 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
-import org.apache.commons.collections4.IteratorUtils;
 import org.apache.commons.collections4.ListUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.awiki.kamikaze.summit.dto.render.DropDownFieldDto;
 import org.awiki.kamikaze.summit.dto.render.DropDownOptionItemDto;
 import org.awiki.kamikaze.summit.dto.render.FieldDto;
@@ -17,6 +18,7 @@ import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.dto.render.RegionFieldDto;
 import org.awiki.kamikaze.summit.dto.render.SourceDto;
+import org.awiki.kamikaze.summit.dto.render.TemplateDto;
 import org.awiki.kamikaze.summit.mapper.SourceProcessorResultTableRowMapper;
 import org.awiki.kamikaze.summit.repository.FieldRepository;
 import org.awiki.kamikaze.summit.service.field.TemplateFetchForKeyValuePairItemClosure;
@@ -77,15 +79,9 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
   public FieldDto processFieldForRender(FieldDto fieldDto,
           Map<String, PageProcessingSourceSelectDto> fieldsToPopulate, MultiValueMap<String, String> parameterMap)
   {
-    if(ListUtils.emptyIfNull(fieldDto.getSource()).size() == 0)
-    {
-      // if we have no source, then we cannot set any default values/parameters/pre-processing as the dropdown has no option items.
-      return fieldDto;
-    }
-
     // process the source content to get the contents of the drop-down
     DropDownFieldDto dropdown = ((DropDownFieldDto)fieldDto);
-    dropdown.setOptions(processSource(fieldDto.getSource(), fieldDto.getCodeFieldSourceType(), null));  // TODO FIXME handle bind vars
+    dropdown.setOptions(ListUtils.emptyIfNull(fieldDto.getSource()).isEmpty() ? new ArrayList<>() : processSource(fieldDto.getSource(), fieldDto.getCodeFieldSourceType(), null));  // TODO FIXME handle bind vars
     
     // Default value is optional, if set, then it is the selected option unless there is an actual value below
     if(fieldDto.getDefaultValueSource() != null && fieldDto.getDefaultValueSource().size() > 0)
@@ -100,16 +96,48 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
     // Then check if any pre-region processing if exists - set the option item to selected that corresponds to this
     if (fieldsToPopulate != null && fieldsToPopulate.containsKey(fieldDto.getName()) ) {
       String value = fieldsToPopulate.get(fieldDto.getName()).getFieldValue().getResultValue();
-      dropdown.setKeyAsSelected(value);
+      selectValue(dropdown, value);
     }
 
     // Parameters in request can override pre-region processing, so next, set the selected option item from the page parameter if it exists
     if(parameterMap.containsKey(dropdown.getName())) {
       String value = parameterMap.get(dropdown.getName()).get(0); // TODO FIXME make this work with multiple values
-      dropdown.setKeyAsSelected(value);
+      selectValue(dropdown, value);
     }
-    
+
+    for(PageItem<String> option : dropdown.getChildPageItems()) {
+      setOptionTemplate(dropdown, (DropDownOptionItemDto) option);
+    }
     return dropdown;
+  }
+
+  /**
+   * Selects the current value, which becomes an option of its own if it is not one already:
+   * a browser would select the first option instead, and saving the form would store that.
+   */
+  private void selectValue(final DropDownFieldDto dropdown, final String currentValue) {
+    final String value = StringUtils.defaultString(currentValue);
+    // A radio group can have no selection
+    final boolean needsOption = ! value.isEmpty() || StringUtils.contains(dropdown.getTemplate().getSource(), "<select");
+    if(needsOption && ! dropdown.containsKey(value)) {
+      dropdown.addOption(new DropDownOptionItemDto(value, value));
+    }
+    dropdown.setKeyAsSelected(value);
+  }
+
+  /**
+   * The options use the child of the field's template that is meant for them, or the one of
+   * the standard dropdown.
+   */
+  private void setOptionTemplate(final DropDownFieldDto dropdown, final DropDownOptionItemDto option) {
+    final Optional<TemplateDto> own = dropdown.getTemplate().getChildren().stream()
+        .filter(child -> DropDownOptionItemDto.class.getCanonicalName().equals(child.getClassName())).findFirst();
+    if(own.isPresent()) {
+      option.setTemplate(own.get());
+    }
+    else {
+      templateFetcher.execute(option);
+    }
   }
   
   private List<DropDownOptionItemDto> processSource(final List<SourceDto> sourceToProcess, final String sourceType, final List<BindVar> bindVars)
@@ -127,7 +155,6 @@ public class DropDownFieldProcessorServiceImpl implements FieldProcessorService 
       items.addAll(table.getBody().stream().map(b -> rowToOptionItemMapper.map(b)).collect(Collectors.toList()));
     }
 
-    IteratorUtils.forEach(items.iterator(), templateFetcher);
     return items;
   }
   

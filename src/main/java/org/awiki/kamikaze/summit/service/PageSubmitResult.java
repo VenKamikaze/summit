@@ -1,7 +1,9 @@
 package org.awiki.kamikaze.summit.service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Outcome of processing a page POST.
@@ -16,6 +18,7 @@ public class PageSubmitResult
 {
   private String branchTarget;
   private final List<String> errors = new ArrayList<>();
+  private final Map<String, List<String>> fieldErrors = new HashMap<>();
   private final List<String> successMessages = new ArrayList<>();
 
   public String getBranchTarget()
@@ -26,6 +29,25 @@ public class PageSubmitResult
   public void setBranchTarget(String branchTarget)
   {
     this.branchTarget = branchTarget;
+  }
+
+  /**
+   * @param fieldName the field the error is about, null if it is not about one
+   */
+  public void addError(String message, String fieldName)
+  {
+    errors.add(message);
+    if(fieldName != null) {
+      fieldErrors.computeIfAbsent(fieldName, name -> new ArrayList<>()).add(message);
+    }
+  }
+
+  /**
+   * @return the errors that are about a field, by field name. They are in getErrors() as well.
+   */
+  public Map<String, List<String>> getFieldErrors()
+  {
+    return fieldErrors;
   }
 
   public List<String> getErrors()

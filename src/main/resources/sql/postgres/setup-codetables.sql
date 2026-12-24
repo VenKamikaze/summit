@@ -37,7 +37,7 @@ insert into CODE_FIELD_TYPE
 insert into CODE_FIELD_TYPE
  values ('NUMBER', 'Whole Number Field', 2);
 insert into CODE_FIELD_TYPE
- values ('DROPDOWN', 'Drop-Down Field', 3);
+ values ('DROPDOWN', 'Drop-Down or Radio Group', 3);
 
 -- Button type (still treated as a field)
 insert into CODE_FIELD_TYPE

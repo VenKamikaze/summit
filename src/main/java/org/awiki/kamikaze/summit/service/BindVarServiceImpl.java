@@ -27,6 +27,9 @@ public class BindVarServiceImpl implements BindVarService
   //  https://stackoverflow.com/questions/2309970/named-parameters-in-jdbc for regex
   static Pattern bindParameters = Pattern.compile("(?!\\B'[^']*):(\\w+)(?![^']*'\\B)", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
 
+  // Skips quoted text (only then group 1 is null) and :: casts, as Spring does when it substitutes the binds.
+  private static final Pattern sqlBindParameters = Pattern.compile("'[^']*'|(?<!:):(\\w+)");
+
   @Autowired
   public void setMapper(BindVarMapper mapper) {
     this.mapper = mapper;
@@ -34,7 +37,7 @@ public class BindVarServiceImpl implements BindVarService
 
   @Override
   public List<BindVar> createBindVarsFromFields(String regionQuery, final Map<String, PageItem<String>> fields) {
-    final Matcher m = bindParameters.matcher(regionQuery);
+    final Matcher m = sqlBindParameters.matcher(regionQuery);
     
     Map<String, PageItem<String>> fieldsForBinding = new HashMap<String, PageItem<String>>();
     
@@ -49,7 +52,7 @@ public class BindVarServiceImpl implements BindVarService
 
   @Override
   public List<BindVar> createVarcharBindVarsFromParameterMap(String regionQuery, final MultiValueMap<String, String> parameterMap) {
-    final Matcher m = bindParameters.matcher(regionQuery);
+    final Matcher m = sqlBindParameters.matcher(regionQuery);
     
     final List<BindVar> bindVars = new ArrayList<>(parameterMap.size());
     
