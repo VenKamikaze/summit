@@ -67,14 +67,16 @@ assert_sql "application_page row created in the same statement" "-20000|${TEST_N
 assert_sql "application_page id came from application_page_seq" "t" \
   "select ap.id > 0 from application_page ap join page p on ap.page_id = p.id where p.name = '${TEST_NAME}'"
 NEW_ID="$(sql "select id from page where name = '${TEST_NAME}'")"
-assert_eq "Save branches to the new page's edit page (generated-id write-back)" \
-  "${SUMMIT_URL}${PAGE}?id=${NEW_ID}" "${REDIRECT_URL}"
+assert_eq "Save branches to the overview of the new page (generated-id write-back)" \
+  "${SUMMIT_URL}/run/-20000/-28000?applicationId=-20000&id=${NEW_ID}" "${REDIRECT_URL}"
 
-echo "The redirect after Save renders the new row in edit mode"
+echo "The redirect after Save shows the overview; its page settings are the form in edit mode"
 http_get "${REDIRECT_URL#${SUMMIT_URL}}"
-assert_http_ok "GET post-submit redirect target (edit form for the new page)"
+assert_http_ok "GET post-submit redirect target (overview of the new page)"
 assert_contains "success message flashed across the redirect" \
   '<div class="summit-success">Page created.</div>'
+http_get "${PAGE}?id=${NEW_ID}"
+assert_http_ok "GET form of the new page"
 assert_contains "form populated with new page name" "value=\"${TEST_NAME}\""
 assert_contains "Update button shown for new page" 'name="Update"'
 assert_not_contains "Save button hidden for new page" 'name="Save"'
@@ -94,8 +96,8 @@ http_post_form "${PAGE}" \
   "id=${NEW_ID}" "applicationId=-20000" "name=${TEST_NAME} Renamed" \
   "page_num=999002" "template_id=-100" "Update=Update"
 assert_eq "POST Update redirects" "302" "${RESPONSE_CODE}"
-assert_eq "Update branches to the pages report for this application" \
-  "${SUMMIT_URL}/run/-20000/-20002?applicationId=-20000" "${REDIRECT_URL}"
+assert_eq "Update branches to the page overview" \
+  "${SUMMIT_URL}/run/-20000/-28000?applicationId=-20000&id=${NEW_ID}" "${REDIRECT_URL}"
 assert_sql "page row updated" "${TEST_NAME} Renamed" \
   "select name from page where id = ${NEW_ID}"
 assert_sql "application_page row updated in the same statement" "999002" \

@@ -19,6 +19,8 @@ http_get "/run/-20000/-21100?pageParams=id:0"
 assert_not_contains "but not for a new application" "/run/-20000/-29000?id="
 http_get "/run/-20000/-20102?id=-37002"
 assert_contains "page form has Copy" "/run/-20000/-29400?id="
+http_get "/run/-20000/-28000?id=-37002"
+assert_contains "page overview has Copy" 'name="Copy page"'
 
 echo "Element ids"
 http_get "/run/-37000/-37002?id=1"
@@ -89,6 +91,9 @@ check_script "every id in a jQuery selector" "\$('#-37011, #region--37002 .x, in
 check_script "jQuery()" 'jQuery( "#-37011 option" );' 'jQuery( "#{{summit:field:2.r1.f2}} option" );'
 check_script "querySelector() and querySelectorAll()" "document.querySelector('#-37011').x(document.querySelectorAll(\"#form--37002 input\"));" \
   "document.querySelector('#{{summit:field:2.r1.f2}}').x(document.querySelectorAll(\"#form-{{summit:region:2.r1}} input\"));"
+check_script "links relative to the page" "select '-37002?pageParams=kind:' || :kind || ',id:', '-37002', '-370020?id=1', 'x-37002?id=1'" \
+  "select '{{summit:page:2}}?pageParams=kind:' || :kind || ',id:', '-37002', '-370020?id=1', 'x-37002?id=1'"
+check_script "as a text" "-37002?id=1" "{{summit:page:2}}?id=1"
 check_script "the report API with an application and a page" "fetch('/api/filter/json/-37000/-37002?x=1'); fetch('/api/filter/json/-37001');" \
   "fetch('/api/filter/json/{{summit:app}}/{{summit:page:2}}?x=1'); fetch('/api/filter/json/{{summit:region:1.r1}}');"
 for script in "open('https://summit.example.com/run/-37000/-37002');" "open('//summit.example.com/s/api/filter/json/-37001');" \
@@ -149,7 +154,7 @@ submit_refused "/run/-20000/-29400?id=-37002&applicationId=-37000" -29400 "id=-3
 assert_contains "a page number in use is refused" 'Page number 1 is already used by &quot;Items&quot; in that application.'
 submit "/run/-20000/-29400?id=-37002&applicationId=-37000" -29400 "id=-37002" "applicationId=-37000" "to_application=-37000" "page_num=" "name=ZZ Second" "Copy=Copy"
 SECOND="$(id_of -37000 page "ZZ Second")"
-assert_eq "lands on the form of the new page" "${SUMMIT_URL}/run/-20000/-20102?id=${SECOND}" "${REDIRECT_URL}"
+assert_eq "lands on the overview of the new page" "${SUMMIT_URL}/run/-20000/-28000?applicationId=-37000&id=${SECOND}" "${REDIRECT_URL}"
 http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
 assert_contains "message" "Page copied."
 assert_sql "next free page number" "5" "select page_num from application_page where page_id = ${SECOND}"
@@ -188,7 +193,7 @@ sleep 0.2
 kill -0 "${HOLDER}" 2> /dev/null; assert_eq "the page form waits for others that pick a number" "1" "$?"
 wait "${HOLDER}"
 WAITED="$(id_of -37000 page "ZZ Waited")"
-assert_eq "and then saves" "${SUMMIT_URL}/run/-20000/-20102?id=${WAITED}" "${REDIRECT_URL}"
+assert_eq "and then saves" "${SUMMIT_URL}/run/-20000/-28000?applicationId=-37000&id=${WAITED}" "${REDIRECT_URL}"
 http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
 sql "select summit_ide_delete_page(${WAITED}, -37000, '70')" > /dev/null
 
@@ -196,11 +201,11 @@ echo "The IDE offers no copies of itself, which would be open to everyone"
 sql "insert into page (id, template_id, name) values (-37090, -100, 'ZZ With IDE region');
      insert into application_page (id, application_id, page_id, page_num) values (-37090, -37050, -37090, 90);
      insert into page_region (id, page_id, region_id, region_num) values (-37090, -37090, -21000, 1)" > /dev/null
-for page in "-21100?id=-20000" "-21100?id=-1" "-21100?id=-37050" "-20102?id=-21000" "-20102?id=-37090" \
+for page in "-21100?id=-20000" "-21100?id=-1" "-21100?id=-37050" "-20102?id=-21000" "-20102?id=-37090" "-28000?id=-21000" "-28000?id=-37090" \
             "-29000?id=-20000" "-29000?id=-37050" "-29400?id=-21000" "-29400?id=-37090"; do
   http_get "/run/-20000/${page}"
   assert_http_ok "GET ${page}"
-  assert_not_contains "no Copy" 'name="Copy"'
+  assert_not_contains "no Copy" 'name="Copy'
 done
 submit_refused "/run/-20000/-29000?id=-20000" -29000 "id=-20000" "application_num=37053" "name=ZZ IDE" "Copy=Copy"
 assert_contains "refused if asked for anyway" 'This application has pages of the Summit IDE.'
@@ -249,6 +254,8 @@ assert_http_ok "GET application form of the copy"
 assert_contains "shows an application" 'value="ZZ Neighbour"'
 assert_contains "buttons stay in the copy" "location.href='/run/${IDE}/"
 assert_not_contains "nothing leads to the original" "/run/-20000/"
+http_get "/run/${IDE}/$(id_of "${IDE}" page Pages)?applicationId=-37050"
+assert_contains "relative links as well" "value=\"$(id_of "${IDE}" page "Page overview")?pageParams=applicationId:-37050,id:\""
 
 echo "Clean up through the delete functions"
 sql "select summit_ide_delete_application(id, name) from application where application_num in (37051, 37090)" > /dev/null

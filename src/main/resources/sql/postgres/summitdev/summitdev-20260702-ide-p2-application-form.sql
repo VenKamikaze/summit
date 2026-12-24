@@ -32,20 +32,20 @@ delete from region_field where id in (-21150, -21151, -21152);
 delete from field where id in (-21150, -21151, -21152);
 delete from source where id in (-21150, -21151, -21152, -21153, -21154);
 
-delete from field_conditional where id in (-21100, -21101, -21102, -21103, -21104);
+delete from field_conditional where id in (-21100, -21101, -21102, -21103, -21104, -21190, -21191);
 delete from page_processing_conditional where id in (-21100, -21101, -21102, -21103, -21104);
 delete from validation_conditional where id in (-21100);
 delete from validation where id in (-21100);
-delete from conditional where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107, -21108);
+delete from conditional where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107, -21108, -21191);
 delete from page_processing_source_select where id in (-21100, -21101, -21102, -21103);
 delete from page_processing_source where id in (-21100, -21101, -21102, -21103, -21104, -21105);
 delete from page_processing where id in (-21100, -21101, -21102, -21103, -21104, -21105);
 delete from field_label where id in (-21100, -21101);
 delete from label where id in (-21100, -21101);
-delete from field_source where id in (-21105, -21107);
-delete from region_field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107);
-delete from field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107);
-delete from source where id in (-21100, -21105, -21106, -21107, -21108, -21109, -21110, -21111, -21112, -21113, -21114, -21115, -21116, -21117, -21118);
+delete from field_source where id in (-21105, -21107, -21190, -21191);
+delete from region_field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107, -21190, -21191);
+delete from field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107, -21190, -21191);
+delete from source where id in (-21100, -21105, -21106, -21107, -21108, -21109, -21110, -21111, -21112, -21113, -21114, -21115, -21116, -21117, -21118, -21190, -21191, -21192);
 delete from page_region where id = -21100;
 delete from region where id = -21100;
 delete from application_page where id = -21100;
@@ -151,7 +151,7 @@ values (-21107, -21107, -21118, 'Y');
 
 insert into source (id, "source") values
   (-21106, 'with new_app as (insert into application (id, application_num, name) values (nextval(''application_seq''), CAST(:application_num as NUMERIC), :name) returning id) select id from new_app'),
-  (-21107, 'update application set application_num = CAST(:application_num as NUMERIC), name = :name where CAST(id as VARCHAR) = :id');
+  (-21107, 'update application set application_num = CAST(:application_num as NUMERIC), name = case when name is null and :name = '''' then null else :name end where CAST(id as VARCHAR) = :id');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-21101, -21100, 'POST1', 1, 'Application created.'),
@@ -290,9 +290,9 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-21152, -81, 'Delete with contents', 'static', 'SUBMIT', 'static');
 
 insert into region_field (id, region_id, field_id, field_num) values
-  (-21150, -21100, -21150, 20),
-  (-21151, -21100, -21151, 21),
-  (-21152, -21100, -21152, 22);
+  (-21150, -21100, -21150, 21),
+  (-21151, -21100, -21151, 22),
+  (-21152, -21100, -21152, 23);
 
 insert into source (id, "source") values
   (-21150, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29000?id='' + document.getElementById(''-21100'').value;'),
@@ -326,5 +326,41 @@ insert into field_conditional (id, field_id, conditional_id) values
 -- Create from Table: shown when the app exists
 insert into field_conditional (id, field_id, conditional_id)
 values (-21104, -21107, -21103);
+
+-- Navigation button: the entries in the menu of this app (-28300, p8), shown when the app exists.
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-21190, -81, 'Navigation', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-21190, -21100, -21190, 20);
+
+insert into source (id, "source")
+values (-21190, 'location.href=''##__CONTEXTPATH__##/run/-20000/-28300?pageParams=applicationId:'' + document.getElementById(''-21100'').value;');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-21190, -21190, -21190, 'Y');
+
+insert into field_conditional (id, field_id, conditional_id)
+values (-21190, -21190, -21103);
+
+-- Instead of Delete: why it is not offered.
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-21191, -90, 'help_delete', 'dml_selcel', 'TEXT', null);
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-21191, -21100, -21191, 30);
+
+insert into source (id, "source") values
+  (-21191, 'select ''To delete this application, first delete its pages ('' || count(*) || ''). Or choose Delete with contents.'' from application_page where CAST(application_id as VARCHAR) = :id'),
+  (-21192, 'select 1 from application a where a.id = :id and a.id not in (-20000, -1) and exists (select 1 from application_page ap where ap.application_id = a.id)');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-21191, -21191, -21191, 'N');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-21191, -21192, 'dml_selcel', 'EXISTS');
+
+insert into field_conditional (id, field_id, conditional_id)
+values (-21191, -21191, -21191);
 
 COMMIT;

@@ -281,9 +281,8 @@ Learned 2026-07-02 while building the application form:
   -63, source_type_code 'dml_select', field_type_code 'DROPDOWN', field_source
   flag_default_value 'N', source returning exactly two columns (key, display
   value). The selected option follows the RENDER_PG1 source_select value (or a
-  page parameter) matching the option key by string equality; dropdown option
-  sources get NO bind variables (runtime passes null), so they must be
-  bind-free SQL.
+  page parameter) matching the option key by string equality. Since 2026-12-24
+  option sources can use binds (CLOSED: they had to be bind-free).
 - When one summitdev file's page links to another file's page (pages report ->
   page form), give the *target* page's PAGE/APPLICATION_PAGE rows to the file
   that builds the real page, and only ever reference the id from the linking
@@ -302,4 +301,4 @@ ids), copying a single region.
 
 - Hidden bind-variable fields must be duplicated into every region whose source uses them.
 - Page parameters are only usable if they populate a field on the page.
-- Bind variable scraping is a naive `:word` regex — avoid literal colons in IDE SQL sources.
+- CLOSED 2026-12-24: bind variable scraping was a naive `:word` regex; it now skips literals, comments and casts.

@@ -22,8 +22,8 @@ assert_contains "hidden applicationId field populated from pageParams" \
   'name="applicationId" id="-20002" value="-20000"'
 assert_contains "Create button passes id:0 + applicationId in pageParams format" \
   "location.href='/run/-20000/-20102?pageParams=id:0,applicationId:' + document.getElementById('-20002').value;"
-assert_contains "row link targets the page form in edit mode" \
-  'id="region--20000-sprt-link" value="/run/-20000/-20102?pageParams=id:"'
+assert_contains "row link targets the page overview" \
+  'id="region--20000-sprt-link" value="-28000?pageParams=applicationId:-20000,id:"'
 assert_contains "fields render outside the JS-owned report div" \
   'id="regionFields--20000"'
 

@@ -86,16 +86,16 @@ values (-20002, -20000, -20002, 1);
 
 -- Row link (template -50): renders hidden input id="region--20000-sprt-link";
 -- the report JS appends the clicked row's id (the page id) to this URL prefix,
--- opening the page form in edit mode. The form derives the applicationId from
--- the page id itself, so only id: is needed here.
+-- opening the page overview (p8-2). It passes the application, because a page can be
+-- in several. A queried link is relative to this page.
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
-values (-20103, -50, 'pages-sprt-link', 'static', 'TEXT', 'static');
+values (-20103, -50, 'pages-sprt-link', 'static', 'TEXT', 'dml_selcel');
 
 insert into region_field (id, region_id, field_id, field_num)
 values (-20104, -20000, -20103, 3);
 
 insert into source (id, "source")
-values (-20103, '##__CONTEXTPATH__##/run/-20000/-20102?pageParams=id:');
+values (-20103, 'select ''-28000?pageParams=applicationId:'' || :applicationId || '',id:''');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-20103, -20103, -20103, 'Y');

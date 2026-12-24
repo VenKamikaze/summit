@@ -52,9 +52,11 @@ const check = (name, ok, info) => console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${
   check('application is gone from the list', await page.locator('td:has-text("ZZ From file")').count() === 0, 'still there');
 
   // The shared page: choose the application, then delete it there.
-  await page.goto(`${url}/run/-20000/-20102?id=-37004`);
-  await page.click('input[name="Delete with contents"]');
-  await page.waitForURL(/-29500/);
+  await page.goto(`${url}/run/-20000/-20002?applicationId=-37000`);
+  await page.click('td:has-text("Shared page")');
+  await page.waitForURL(/-28000\?pageParams=applicationId:-37000,id:-37004/);
+  await page.click('input[name="Delete page"]');
+  await page.waitForURL(/-29500.*applicationId=-37000/);
   await page.click('td:has-text("ZZ Neighbour")');
   await page.waitForURL(/applicationId:-37050/);
   await page.fill('input[name="confirm"]', '9');

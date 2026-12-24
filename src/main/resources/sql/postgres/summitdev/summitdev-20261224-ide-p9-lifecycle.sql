@@ -152,6 +152,7 @@ $fn$;
 -- field 2. Only these are replaced:
 --   /run/<application>/<page> and /filter/json/<application>/<page>
 --   /filter/json/<region>
+--   <page>? at the start of a text or literal, the form of a link relative to the page
 --   in getElementById('...'), and after each # in the text given to $(), jQuery(),
 --   querySelector() and querySelectorAll(): the id of a field, or of an element that the
 --   standard region templates make (such as region-<region>-sprt-link)
@@ -165,7 +166,7 @@ language sql immutable as $fn$
 $fn$;
 
 -- The matches of a pattern in a text, and what is between them (one more).
-create or replace function summit_ide_split(p_text text, p_pattern text, out parts text[], out found text[])
+create or replace function summit_ide_split_matches(p_text text, p_pattern text, out parts text[], out found text[])
 language sql immutable as $fn$
   select regexp_split_to_array(p_text, p_pattern),
          array(select m.x[1] from regexp_matches(p_text, '(' || p_pattern || ')', 'g') with ordinality m(x, n) order by m.n)
@@ -197,6 +198,7 @@ declare
   c_pattern constant text := '//[^\s"''<>]+'
     '|/(?:run|filter/json)/(?:-?\d+|##__APPLICATION-ID__##)/-?\d+(?!\w)'
     '|/filter/json/-?\d+(?!\w)'
+    '|(?:^|["''])-?\d+(?=\?\w+=)'
     '|getElementById\(\s*["''](?:[A-Za-z]+-)?-?\d+(?!\w)'
     '|(?:\$|jQuery|querySelector|querySelectorAll)\(\s*(?:"[^"]*"|''[^'']*'')';
   c_id_pattern constant text := '#(?:[A-Za-z]+-)?-?\d+(?!\w)';
@@ -208,7 +210,7 @@ declare
   v_item text;
   v_result text;
 begin
-  v_split := summit_ide_split(v_text, c_pattern);
+  v_split := summit_ide_split_matches(v_text, c_pattern);
   v_result := v_split.parts[1];
   for i in 1 .. cardinality(v_split.found) loop
     v_item := v_split.found[i];
@@ -225,10 +227,14 @@ begin
     elsif v_item like '/filter/%' then
       select n.key into v_key from summit_ide_node n where n.tab = 'region' and n.id = substring(v_item from '-?\d+$')::numeric;
       v_item := coalesce('/filter/json/{{summit:region:' || v_key || '}}', v_item);
+    elsif v_item ~ '^["'']?-?\d+$' then
+      v_part := regexp_match(v_item, '^(["'']?)(-?\d{1,18})$');
+      select n.key into v_key from summit_ide_node n where n.tab = 'page' and n.id = v_part[2]::bigint;
+      v_item := coalesce(v_part[1] || '{{summit:page:' || v_key || '}}', v_item);
     elsif v_item like 'getElementById%' then
       v_item := summit_ide_element_to_token(v_item);
     else
-      v_ids := summit_ide_split(v_item, c_id_pattern);
+      v_ids := summit_ide_split_matches(v_item, c_id_pattern);
       v_item := v_ids.parts[1];
       for j in 1 .. cardinality(v_ids.found) loop
         v_item := v_item || summit_ide_element_to_token(v_ids.found[j]) || v_ids.parts[j + 1];
@@ -559,7 +565,7 @@ begin
   perform summit_ide_collect(p_table, p_id);
 
   for r in select n.tab, n.id, n.data from summit_ide_node n
-            where n.data::text ~ '/run/|/filter/json/|getElementById|querySelector|jQuery|\$\(|\{\{summit:' loop
+            where n.data::text ~ '/run/|/filter/json/|getElementById|querySelector|jQuery|\$\(|\d\?\w+=|\{\{summit:' loop
     update summit_ide_node n
        set data = (select jsonb_object_agg(e.key, case when jsonb_typeof(e.value) = 'string'
                             then to_jsonb(summit_ide_text_to_tokens(e.value #>> '{}', p_application_id)) else e.value end)
@@ -969,6 +975,9 @@ begin
   elsif p_kind = 'region' then
     insert into summit_ide_delete select 'page_region', pr.id from page_region pr
      where pr.region_id = p_id and pr.page_id = p_parent_id;
+  elsif p_kind = 'field' then
+    insert into summit_ide_delete select 'region_field', rf.id from region_field rf
+     where rf.field_id = p_id and rf.region_id = p_parent_id;
   end if;
 
   loop
@@ -1266,9 +1275,9 @@ insert into page_breadcrumb (id, page_id, parent_page_id, source) values
   (-29100, -29100, -21100, 'select ''Export'', CAST(:id as VARCHAR) as "id"'),
   (-29200, -29200, -21000, 'select ''Import application'''),
   (-29300, -29300, -21100, 'select ''Delete'', CAST(:id as VARCHAR) as "id"'),
-  (-29400, -29400, -20102, 'select ''Copy'', CAST(:id as VARCHAR) as "id"'),
-  (-29500, -29500, -20102, 'select ''Delete'', CAST(:id as VARCHAR) as "id"'),
-  (-29600, -29600, -23100, 'select ''Delete'', CAST(:id as VARCHAR) as "id"');
+  (-29400, -29400, -28000, 'select ''Copy'', CAST(:id as VARCHAR) as "id", CAST(:applicationId as VARCHAR) as "applicationId"'),
+  (-29500, -29500, -28000, 'select ''Delete'', CAST(:id as VARCHAR) as "id", CAST(:applicationId as VARCHAR) as "applicationId"'),
+  (-29600, -29600, -23100, 'select ''Delete'', CAST(:id as VARCHAR) as "id", CAST(:pageId as VARCHAR) as "pageId"');
 
 insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code) values
   (-29000, -103, 'New application',        'body1', 'Form',   'static'),
@@ -1322,6 +1331,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-29202, -61,    'name',               'static',     'TEXT',     null),
   (-29203, -80,    'Import',             'static',     'SUBMIT',   null),
   (-29204, -81,    'Load from file',     'static',     'SUBMIT',   'static'),
+  (-29205, -60,    'id',                 'static',     'NUMBER',   null), -- receives the id of the new application
   -- Delete application
   (-29300, -60,    'id',                 'static',     'NUMBER',   null),
   (-29310, -60,    'id',                 'static',     'NUMBER',   null),
@@ -1338,7 +1348,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-29405, -61,    'name',               'static',     'TEXT',     null),
   (-29406, -80,    'Copy',               'static',     'SUBMIT',   null),
   (-29480, -60,    'id',                 'static',     'NUMBER',   null),
-  (-29481, -50,    'choose-sprt-link',   'static',     'TEXT',     null),
+  (-29481, -50,    'choose-sprt-link',   'static',     'TEXT',     'dml_selcel'),
   -- Delete page
   (-29500, -60,    'id',                 'static',     'NUMBER',   null),
   (-29501, -60,    'applicationId',      'static',     'NUMBER',   null),
@@ -1349,7 +1359,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-29514, -83,    'Delete',             'static',     'SUBMIT',   'static'),
   (-29515, -81,    'Cancel',             'static',     'SUBMIT',   'static'),
   (-29580, -60,    'id',                 'static',     'NUMBER',   null),
-  (-29581, -50,    'choose-sprt-link',   'static',     'TEXT',     null),
+  (-29581, -50,    'choose-sprt-link',   'static',     'TEXT',     'dml_selcel'),
   -- Delete region
   (-29600, -60,    'id',                 'static',     'NUMBER',   null),
   (-29601, -60,    'pageId',             'static',     'NUMBER',   null),
@@ -1360,7 +1370,7 @@ insert into field (id, template_id, name, source_type_code, field_type_code, def
   (-29614, -83,    'Delete',             'static',     'SUBMIT',   'static'),
   (-29615, -81,    'Cancel',             'static',     'SUBMIT',   'static'),
   (-29680, -60,    'id',                 'static',     'NUMBER',   null),
-  (-29681, -50,    'choose-sprt-link',   'static',     'TEXT',     null);
+  (-29681, -50,    'choose-sprt-link',   'static',     'TEXT',     'dml_selcel');
 
 -- A field belongs to the region with the closest id above its own.
 insert into region_field (id, region_id, field_id, field_num)
@@ -1411,24 +1421,29 @@ insert into source (id, source) values
   (-29314, 'location.href=''##__CONTEXTPATH__##/run/-20000/-21100?id='' + document.getElementById(''-29310'').value;'),
   (-29403, 'select CAST(id as VARCHAR), summit_ide_title(name, application_num) from application where not summit_ide_is_protected(id) order by name'),
   (-29514, 'Delete this page and everything listed above? This cannot be undone.'),
-  (-29515, 'location.href=''##__CONTEXTPATH__##/run/-20000/-20102?id='' + document.getElementById(''-29510'').value;'),
+  (-29515, 'location.href=''##__CONTEXTPATH__##/run/-20000/-28000?id='' + document.getElementById(''-29510'').value + ''&applicationId='' + document.getElementById(''-29511'').value;'),
   (-29614, 'Delete this region and everything listed above? This cannot be undone.'),
-  (-29615, 'location.href=''##__CONTEXTPATH__##/run/-20000/-23100?id='' + document.getElementById(''-29610'').value;');
+  (-29615, 'location.href=''##__CONTEXTPATH__##/run/-20000/-23100?id='' + document.getElementById(''-29610'').value + ''&pageId='' + document.getElementById(''-29611'').value;');
+-- For the rows of the list to choose from
+insert into source (id, source) values
+  (-29481, 'select ''?pageParams=id:'' || :id || '',applicationId:'''),
+  (-29581, 'select ''?pageParams=id:'' || :id || '',applicationId:'''),
+  (-29681, 'select ''?pageParams=id:'' || :id || '',pageId:''');
+
 insert into field_source (id, field_id, source_id, flag_default_value)
 select f.id, f.id, f.id, case when f.source_type_code = 'dml_select' then 'N' else 'Y' end
   from field f join source s on s.id = f.id
- where f.id between -29999 and -29000 and f.template_id in (-63, -81, -83);
+ where f.id between -29999 and -29000 and f.template_id in (-50, -63, -81, -83);
 
 -- GET: what the page is about, and suggestions. The id is null, and the buttons are not
--- shown, if it does not exist or has to be chosen first. choose-sprt-link is for the rows of
--- the list to choose from: a URL relative to this page.
+-- shown, if it does not exist or has to be chosen first.
 insert into source (id, source) values
   (-29001, 'select a.id, summit_ide_describe(''application'', summit_ide_to_id(q.id), null), summit_ide_next_application_num(), left(concat(''Copy of '', coalesce(a.name, CAST(a.application_num as VARCHAR))), 200) from (select :id as id) q left join application a on CAST(a.id as VARCHAR) = q.id'),
   (-29101, 'select a.id, concat(''application-'', a.application_num, ''.json''), summit_ide_describe(''application'', summit_ide_to_id(q.id), null), case when a.id is not null then summit_ide_export_application(a.id) end, case when a.id is not null then concat(''psql -tA -c "select summit_ide_export_application('', a.id, '')" > application-'', a.application_num, ''.json'') end from (select :id as id) q left join application a on CAST(a.id as VARCHAR) = q.id'),
   (-29301, 'select a.id, summit_ide_describe(''application'', summit_ide_to_id(q.id), null) from (select :id as id) q left join application a on CAST(a.id as VARCHAR) = q.id'),
-  (-29401, 'select case when q.place is not null then q.id end, q.place, summit_ide_describe(''page'', q.id, q.parent_id), q.place, left(concat(''Copy of '', (select coalesce(p.name, CAST(p.id as VARCHAR)) from page p where p.id = q.id)), 200), concat(''?pageParams=id:'', q.id, '',applicationId:'') from (select x.*, summit_ide_place(''page'', x.id, x.parent_id) as place from (select summit_ide_to_id(:id) as id, summit_ide_to_id(:applicationId) as parent_id) x) q'),
-  (-29501, 'select case when q.place is not null then q.id end, q.place, summit_ide_describe(''page'', q.id, q.parent_id), concat(''?pageParams=id:'', q.id, '',applicationId:'') from (select x.*, summit_ide_place(''page'', x.id, x.parent_id) as place from (select summit_ide_to_id(:id) as id, summit_ide_to_id(:applicationId) as parent_id) x) q'),
-  (-29601, 'select case when q.place is not null then q.id end, q.place, summit_ide_describe(''region'', q.id, q.parent_id), concat(''?pageParams=id:'', q.id, '',pageId:'') from (select x.*, summit_ide_place(''region'', x.id, x.parent_id) as place from (select summit_ide_to_id(:id) as id, summit_ide_to_id(:pageId) as parent_id) x) q');
+  (-29401, 'select case when q.place is not null then q.id end, q.place, summit_ide_describe(''page'', q.id, q.parent_id), q.place, left(concat(''Copy of '', (select coalesce(p.name, CAST(p.id as VARCHAR)) from page p where p.id = q.id)), 200) from (select x.*, summit_ide_place(''page'', x.id, x.parent_id) as place from (select summit_ide_to_id(:id) as id, summit_ide_to_id(:applicationId) as parent_id) x) q'),
+  (-29501, 'select case when q.place is not null then q.id end, q.place, summit_ide_describe(''page'', q.id, q.parent_id) from (select x.*, summit_ide_place(''page'', x.id, x.parent_id) as place from (select summit_ide_to_id(:id) as id, summit_ide_to_id(:applicationId) as parent_id) x) q'),
+  (-29601, 'select case when q.place is not null then q.id end, q.place, summit_ide_describe(''region'', q.id, q.parent_id) from (select x.*, summit_ide_place(''region'', x.id, x.parent_id) as place from (select summit_ide_to_id(:id) as id, summit_ide_to_id(:pageId) as parent_id) x) q');
 
 -- POST: one function call. An exception it raises is what the user sees, with nothing changed.
 insert into source (id, source) values
@@ -1444,9 +1459,9 @@ insert into source (id, source) values
   (-29003, '/run/-20000/-21100?id=:id'),
   (-29203, '/run/-20000/-21100?id=:id'),
   (-29303, '/run/-20000/-21000'),
-  (-29404, '/run/-20000/-20102?id=:id'),
+  (-29404, '/run/-20000/-28000?applicationId=:to_application&id=:id'),
   (-29503, '/run/-20000/-20002?applicationId=:applicationId'),
-  (-29603, '/run/-20000/-23000?pageId=:pageId');
+  (-29603, '/run/-20000/-28000?id=:pageId');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-29001, -29000, 'RENDER_PG1', 1, null),
@@ -1490,16 +1505,13 @@ insert into page_processing_source_select (id, page_processing_source_id, field_
   (-29402, -29401, 2, 'copy_of'),
   (-29403, -29401, 3, 'to_application'),
   (-29404, -29401, 4, 'name'),
-  (-29406, -29401, 5, 'choose-sprt-link'),
   (-29405, -29402, 0, 'id'),
   (-29500, -29501, 0, 'id'),
   (-29501, -29501, 1, 'applicationId'),
   (-29502, -29501, 2, 'page'),
-  (-29503, -29501, 3, 'choose-sprt-link'),
   (-29600, -29601, 0, 'id'),
   (-29601, -29601, 1, 'pageId'),
-  (-29602, -29601, 2, 'region'),
-  (-29603, -29601, 3, 'choose-sprt-link');
+  (-29602, -29601, 2, 'region');
 
 insert into validation (id, page_id, name, validation_num, validation_type_code, field_name, error_message) values
   (-29000, -29000, 'application_num not null', 1, 'NOT_NULL', 'application_num', 'Application Number is required.'),

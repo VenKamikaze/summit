@@ -93,9 +93,19 @@ http_get "/run/-20000/-29300?id=-20000"
 assert_not_contains "no Delete for the IDE" 'name="Delete"'
 
 echo "A page in two applications, a region on two pages"
-http_get "/run/-20000/-20102?id=-37004"
-assert_contains "Delete with contents, which asks" "/run/-20000/-29500?id=' + document.getElementById('-22000').value;"
-assert_not_contains "in place of Delete" 'name="Delete"'
+http_get_region_json -20000 "applicationId:-37050"
+assert_json "the pages report lists it" '[.body[].cells[0].value] | join(" ")' "-37051 -37004"
+http_get "/run/-20000/-20002?applicationId=-37050"
+assert_contains "and passes its application" 'value="-28000?pageParams=applicationId:-37050,id:"'
+for application in "-37000 4 Shop 9 Neighbour" "-37050 9 Neighbour 4 Shop"; do
+  read -r id num name other_num other <<< "${application}"
+  http_get "/run/-20000/-28000?pageParams=applicationId:${id},id:-37004"
+  RESPONSE_BODY="$(sed 's/ &lt;&amp;&gt; &quot;&Uuml;n&iuml;code&quot;//g' <<< "${RESPONSE_BODY}")"
+  assert_contains "the overview is about ${name}" "Page ${num} of ZZ ${name}, id -37004."
+  assert_contains "and says where the page is as well" "Also page ${other_num} of ZZ ${other}."
+  assert_contains "it passes the application on" "name=\"applicationId\" id=\"-28001\" value=\"${id}\""
+  assert_contains "Delete page" "/run/-20000/-29500?id=' + document.getElementById('-28000').value + '&applicationId=' + document.getElementById('-28001').value;"
+done
 http_get "/run/-20000/-20102?id=-37004&applicationId=-37000"
 assert_contains "the page form keeps to the application passed" 'value="-37000"'
 submit "/run/-20000/-20102?id=-37004&applicationId=-37000" -22000 "id=-37004" "applicationId=-37000" "name=Shared page" "page_num=44" "template_id=-100" "Update=Update"
@@ -114,9 +124,9 @@ assert_contains "Delete" 'name="Delete"'
 submit_refused "/run/-20000/-29500?id=-37004&applicationId=-37050" -29510 "id=-37004" "applicationId=" "confirm=9" "Delete=Delete"
 RESPONSE_BODY="$(sql "select summit_ide_delete_page(-37004, null, '9')" 2>&1)"
 assert_contains "from psql" 'Choose an application first: this page is in several.'
-http_get "/run/-20000/-23100?id=-37003"
-assert_not_contains "region form: no Delete" 'name="Delete"'
-assert_contains "but Delete with contents" 'name="Delete with contents"'
+http_get "/run/-20000/-23100?id=-37003&pageId=-37051"
+assert_contains "the region form keeps to the page passed" 'name="pageId" id="-23101" value="-37051"'
+assert_contains "and passes it on" "/run/-20000/-29600?id=' + document.getElementById('-23100').value + '&pageId=' + document.getElementById('-23101').value;"
 http_get "/run/-20000/-29600?id=-37003"
 assert_contains "the region page does not guess" 'Shared region - choose a page above</output>'
 http_get "/run/-20000/-29600?pageParams=id:-37003,pageId:-37051"
@@ -126,11 +136,30 @@ assert_contains "a page in one application needs no choice" 'Item (number 2), in
 assert_contains "Delete" 'name="Delete"'
 lifecycle_fixture_load
 
+echo "Delete on the forms works the same way"
+sql "delete from page_region where page_id = -37004;
+     insert into navigation_entry (id, application_id, navigation_num, label, page_id) values (-37006, -37050, 50, 'Shared', -37004);
+     insert into region_field (id, region_id, field_id, field_num) values (-37090, -37004, -37020, 9)" > /dev/null
+submit "/run/-20000/-20102?id=-37004&applicationId=-37050" -22000 "id=-37004" "applicationId=-37050" "name=" "page_num=" "template_id=-100" "Delete=Delete"
+assert_sql "an empty page is taken out of the application it was opened from, with its navigation entry" "-37000|0" \
+  "select application_id, (select count(*) from navigation_entry where id = -37006) from application_page where page_id = -37004"
+http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
+submit "/run/-20000/-24100?id=-37020&regionId=-37003" -24100 "id=-37020" "regionId=-37003" "name=" "field_num=" "Delete=Delete"
+assert_sql "a field out of the region it was opened from" "-37004|1" "select region_id, (select count(*) from field_label where field_id = -37020) from region_field where field_id = -37020"
+http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
+submit "/run/-20000/-24100?id=-37020&regionId=-37004" -24100 "id=-37020" "regionId=-37004" "name=" "field_num=" "Delete=Delete"
+assert_sql "and is gone with the last, but not the label another field has" "0|1" "select (select count(*) from field where id = -37020), (select count(*) from label where id = -37001)"
+http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
+submit "/run/-20000/-23100?id=-37003&pageId=-37051" -23100 "id=-37003" "pageId=-37051" "region_num=" "Delete=Delete"
+assert_sql "an empty region off the page it was opened from" "-37003" "select page_id from page_region where region_id = -37003"
+http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
+lifecycle_fixture_load
+
 echo "Delete a region"
 summary "-29600?id=-37001&pageId=-37001"
 assert_eq "summary" "Regions 1 0, Fields and buttons 3 0, Sources (SQL, text) 4 0" "${RESPONSE_BODY}"
 submit "/run/-20000/-29600?id=-37001&pageId=-37001" -29610 "id=-37001" "pageId=-37001" "confirm= items " "Delete=Delete"
-assert_eq "back to the regions of the page" "${SUMMIT_URL}/run/-20000/-23000?pageId=-37001" "${REDIRECT_URL}"
+assert_eq "back to the overview of the page" "${SUMMIT_URL}/run/-20000/-28000?id=-37001" "${REDIRECT_URL}"
 http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
 assert_contains "message" "Region deleted."
 assert_sql "region, fields, sources and their metadata are gone" "0" \

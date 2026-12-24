@@ -9,29 +9,14 @@
  *
  * ID blocks: report -24000..-24099, form -24100..-24199. Re-runnable.
  *
- * Form fields: name, field_num, template dropdown (field templates = the two
- * render field DTO class_names), field-type / source-type dropdowns (CODE_*),
- * optional default source type + default value source text.
+ * Form fields: name, label, field_num, template dropdown (field templates = the two
+ * render field DTO class_names), field-type dropdown (CODE_*), the source of the value or
+ * the options, the default value, and when to show the field.
  *
- * The "optional" default source type uses a 'none' sentinel option key and
- * NULLIF(:default_source_type_code, 'none') in the DML - 'none' starts with a
- * word character so the bind stays visible to the scraper ('' would hide it,
- * see doc/ide-plan.md). Same trick in reverse on render: coalesce(col, 'none')
- * selects the sentinel option for fields without a default source type.
- *
- * Save creates FIELD + REGION_FIELD always, and SOURCE + FIELD_SOURCE
- * (flag_default_value = 'Y') only when the default source text is non-empty
- * (the CTE's where length(:default_source) > 0 makes the last two inserts
- * no-ops otherwise - no literal traps).
- *
- * First-pass limitations (documented, not bugs):
- *  - Entering default source text requires also picking a default source type
- *    (usually 'static'), or the field fails to render - the standing
- *    flag_default_value='Y' + default_source_type_code=null gotcha.
- *  - Update only touches an existing default-value SOURCE; it won't create
- *    one for a field saved without (same shape as the region form).
- *  - field_source rows with flag 'N' (e.g. dropdown option sources) are not
- *    maintained here.
+ * Saving goes through summit_ide_save_field (summitdev-20261224-ide-p8-1-functions.sql), which
+ * maintains FIELD, REGION_FIELD, the two FIELD_SOURCE rows (value or options, and default value),
+ * the label and the display condition, and rejects SQL with errors unless the user chose
+ * "Save without checking". The dropdowns have a 'none' option for what is optional.
  */
 
 START TRANSACTION;
@@ -45,16 +30,16 @@ delete from page_processing_conditional where id in (-24100, -24101, -24102, -24
 delete from validation_conditional where id in (-24100, -24101);
 delete from validation where id in (-24100, -24101);
 delete from conditional where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107);
-delete from page_processing_source_select where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109);
+delete from page_processing_source_select where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24112, -24113, -24114);
 delete from page_processing_source where id in (-24100, -24101, -24102, -24103, -24104, -24105);
 delete from page_processing where id in (-24100, -24101, -24102, -24103, -24104, -24105);
-delete from field_label where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106);
-delete from label where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106);
-delete from field_source where id in (-24001, -24002, -24101, -24102, -24103, -24104);
-delete from region_field where id in (-24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111);
-delete from field where id in (-24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111);
+delete from field_label where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24190, -24191, -24192, -24193, -24194);
+delete from label where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24190, -24191, -24192, -24193, -24194);
+delete from field_source where id in (-24001, -24002, -24101, -24102, -24103, -24104, -24190, -24191, -24192, -24193, -24194, -24195, -24196, -24197, -24198);
+delete from region_field where id in (-24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195);
+delete from field where id in (-24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195);
 delete from region_source where id in (-24000);
-delete from source where id in (-24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24112, -24113, -24114, -24115);
+delete from source where id in (-24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24112, -24113, -24114, -24115, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195);
 delete from page_region where id in (-24000, -24100);
 delete from region where id in (-24000, -24100);
 delete from application_page where id in (-24000, -24100);
@@ -100,13 +85,13 @@ values (-24000, -24000, -24000, 1);
 -- Row link -> field form in edit mode (the form derives regionId from the
 -- field id, so only id: is passed)
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
-values (-24001, -50, 'fields-sprt-link', 'static', 'TEXT', 'static');
+values (-24001, -50, 'fields-sprt-link', 'static', 'TEXT', 'dml_selcel');
 
 insert into region_field (id, region_id, field_id, field_num)
 values (-24001, -24000, -24001, 2);
 
 insert into source (id, "source")
-values (-24001, '##__CONTEXTPATH__##/run/-20000/-24100?pageParams=id:');
+values (-24001, 'select ''-24100?pageParams=regionId:'' || :regionId || '',id:''');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-24001, -24001, -24001, 'Y');
@@ -140,10 +125,9 @@ values (-24100, -103, 'Field settings', 'body1', 'Form', 'static');
 insert into page_region (id, page_id, region_id, region_num)
 values (-24100, -24100, -24100, 1);
 
--- GET: populate the form from FIELD + REGION_FIELD + (optional) default SOURCE.
--- All quoted literals sit BEFORE the only bind (:id), so the scraper is safe.
+-- GET: populate the form
 insert into source (id, "source")
-values (-24100, 'select f.id, rf.region_id, f.name, rf.field_num, f.template_id, f.field_type_code, f.source_type_code, coalesce(f.default_source_type_code, ''none''), coalesce(s.source, '''') from field f join region_field rf on rf.field_id = f.id left join field_source fs on fs.field_id = f.id and fs.flag_default_value = ''Y'' left join source s on s.id = fs.source_id where CAST(f.id as VARCHAR) = :id');
+values (-24100, 'select * from summit_ide_field(:id, :regionId)');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num)
 values (-24100, -24100, 'RENDER_PG1', 1);
@@ -159,8 +143,13 @@ values (-24100, -24100, 0, 'id'),
        (-24104, -24100, 4, 'template_id'),
        (-24105, -24100, 5, 'field_type_code'),
        (-24106, -24100, 6, 'source_type_code'),
-       (-24107, -24100, 7, 'default_source_type_code'),
-       (-24108, -24100, 8, 'default_source');
+       (-24110, -24100, 7, 'source'),
+       (-24107, -24100, 8, 'default_source_type_code'),
+       (-24108, -24100, 9, 'default_source'),
+       (-24111, -24100, 10, 'label'),
+       (-24112, -24100, 11, 'label_type_code'),
+       (-24113, -24100, 12, 'condition_type'),
+       (-24114, -24100, 13, 'condition_source');
 
 -- Fields
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
@@ -175,31 +164,60 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-24108, -64, 'default_source',           'static',     'TEXT',     null),
   (-24109, -80, 'Save',                     'static',     'SUBMIT',   null),
   (-24110, -80, 'Update',                   'static',     'SUBMIT',   null),
-  (-24111, -83, 'Delete',                   'static',     'SUBMIT',   null);
+  (-24111, -83, 'Delete',                   'static',     'SUBMIT',   null),
+  (-24180, -61, 'label',                    'static',     'TEXT',     null),
+  (-24181, -63, 'label_type_code',          'dml_select', 'DROPDOWN', null),
+  (-24182, -64, 'source',                   'static',     'TEXT',     null),
+  (-24183, -63, 'condition_type',           'dml_select', 'DROPDOWN', null),
+  (-24184, -64, 'condition_source',         'static',     'TEXT',     null),
+  (-24185, -84, 'Save without checking',    'static',     'SUBMIT',   null),
+  (-24190, -90, 'help_name',                'static',     'TEXT',     'static'),
+  (-24191, -90, 'help_label',               'static',     'TEXT',     'static'),
+  (-24192, -90, 'help_type',                'static',     'TEXT',     'static'),
+  (-24193, -90, 'help_source',              'static',     'TEXT',     'static'),
+  (-24194, -90, 'help_default',             'static',     'TEXT',     'static'),
+  (-24195, -90, 'help_condition',           'static',     'TEXT',     'static');
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-24100, -24100, -24100, 1),
   (-24101, -24100, -24101, 2),
   (-24102, -24100, -24102, 3),
-  (-24103, -24100, -24103, 4),
-  (-24104, -24100, -24104, 5),
-  (-24105, -24100, -24105, 6),
-  (-24106, -24100, -24106, 7),
-  (-24107, -24100, -24107, 8),
-  (-24108, -24100, -24108, 9),
-  (-24109, -24100, -24109, 10),
-  (-24110, -24100, -24110, 11),
-  (-24111, -24100, -24111, 12);
+  (-24190, -24100, -24190, 4),
+  (-24180, -24100, -24180, 5),
+  (-24181, -24100, -24181, 6),
+  (-24191, -24100, -24191, 7),
+  (-24103, -24100, -24103, 8),
+  (-24105, -24100, -24105, 9),
+  (-24104, -24100, -24104, 10),
+  (-24192, -24100, -24192, 11),
+  (-24106, -24100, -24106, 12),
+  (-24182, -24100, -24182, 13),
+  (-24193, -24100, -24193, 14),
+  (-24107, -24100, -24107, 15),
+  (-24108, -24100, -24108, 16),
+  (-24194, -24100, -24194, 17),
+  (-24183, -24100, -24183, 18),
+  (-24184, -24100, -24184, 19),
+  (-24195, -24100, -24195, 20),
+  (-24109, -24100, -24109, 21),
+  (-24110, -24100, -24110, 22),
+  (-24185, -24100, -24185, 23),
+  (-24111, -24100, -24111, 24);
 
 -- Labels
 insert into label (id, template_id, label_type_code, text, notes) values
   (-24100, -1000, 'LEFT_OPT',  'Field Name',           'Also the bind variable / submitted parameter name'),
-  (-24101, -1000, 'LEFT_MAND', 'Field Number',         'Render order within the region'),
+  (-24101, -1000, 'LEFT_OPT', 'Field Number',         'Render order within the region'),
   (-24102, -1000, 'LEFT_MAND', 'Field Template',       'Input item template; -80..-89 render as buttons'),
   (-24103, -1000, 'LEFT_MAND', 'Field Type',           'Drives bind variable typing (NUMBER -> numeric)'),
-  (-24104, -1000, 'LEFT_MAND', 'Source Type',          'How the field value source is processed'),
-  (-24105, -1000, 'LEFT_OPT',  'Default Source Type',  'Required if a default value source is entered (usually static)'),
-  (-24106, -1000, 'LEFT_OPT',  'Default Value Source', 'e.g. static text or button javascript');
+  (-24104, -1000, 'LEFT_OPT',  'Options or Value From', 'How the field value source is processed'),
+  (-24105, -1000, 'LEFT_OPT',  'Default Value From',   'static if a default value is entered without a type'),
+  (-24106, -1000, 'LEFT_OPT',  'Default Value Source', 'e.g. static text or button javascript'),
+  (-24190, -1000, 'LEFT_OPT',  'Label',                'Text next to the field'),
+  (-24191, -1000, 'LEFT_OPT',  'Label Type',           'Position, and whether the field is marked as required'),
+  (-24192, -1000, 'LEFT_OPT',  'Options or Value Source', 'FIELD_SOURCE that is not a default value'),
+  (-24193, -1000, 'LEFT_OPT',  'Show the Field',       'FIELD_CONDITIONAL'),
+  (-24194, -1000, 'LEFT_OPT',  'Condition Query',      'Source of the FIELD_CONDITIONAL');
 
 insert into field_label (id, field_id, label_id) values
   (-24100, -24102, -24100),
@@ -208,31 +226,51 @@ insert into field_label (id, field_id, label_id) values
   (-24103, -24105, -24103),
   (-24104, -24106, -24104),
   (-24105, -24107, -24105),
-  (-24106, -24108, -24106);
+  (-24106, -24108, -24106),
+  (-24190, -24180, -24190),
+  (-24191, -24181, -24191),
+  (-24192, -24182, -24192),
+  (-24193, -24183, -24193),
+  (-24194, -24184, -24194);
 
 -- Dropdown option sources (two columns, bind-free).
 -- Field templates = the two render field DTO classes (this also excludes the
 -- old dto.entry.FieldDto template id 13).
 insert into source (id, "source") values
-  (-24101, 'select id, description from template where class_name in (''org.awiki.kamikaze.summit.dto.render.FieldDto'', ''org.awiki.kamikaze.summit.dto.render.DropDownFieldDto'') order by id desc'),
+  (-24101, 'select id, description from template where class_name in (''org.awiki.kamikaze.summit.dto.render.FieldDto'', ''org.awiki.kamikaze.summit.dto.render.DropDownFieldDto'') or CAST(id as VARCHAR) = :template_id order by case id when -61 then 0 else 1 end, id desc'),
   (-24102, 'select code, description from code_field_type order by sort_order'),
-  (-24103, 'select code, description from code_source_type order by sort_order'),
-  (-24104, 'select code, description from (select ''none'' as code, ''(none)'' as description, -1 as sort_order union all select code, description, sort_order from code_source_type) t order by sort_order');
+  (-24103, 'select ''static'', ''Fixed text'' union all select ''dml_select'', ''Query of several rows (drop-down options)'' union all select ''dml_selcel'', ''Query of a single value'' union all select code, description from code_source_type where code = :source_type_code and code not in (''static'', ''dml_select'', ''dml_selcel'')'),
+  (-24104, 'select ''none'', ''(none)'' union all select ''static'', ''Fixed text'' union all select ''dml_selcel'', ''Query of a single value'' union all select code, description from code_source_type where code = :default_source_type_code and code not in (''static'', ''dml_selcel'')'),
+  (-24181, 'select code, description from code_label_type order by sort_order'),
+  (-24183, 'select ''none'', ''Always'' union all select ''EXISTS'', ''Only if the query below finds a row'' union all select ''NOTEXISTS'', ''Only if the query below finds no row'' union all select ''TEXT_TRUE'', ''Only if the query below returns the text true''');
+
+-- Help texts
+insert into source (id, "source") values
+  (-24190, 'Queries of this page get the value as :name. Use letters, digits and underscores, such as customer_id. The name of a button is also its text.'),
+  (-24191, 'Leave the label blank for a hidden field or a button. A mandatory label only marks the field: add a validation to the page to require a value.'),
+  (-24192, 'A Whole Number field is a number in report queries and field conditions; everything else is text. A drop-down or a button needs both the type and a template for it.'),
+  (-24193, 'For a drop-down: a query with two columns, the value to store and the text to show, for example: select id, name from country order by name. For another field: leave it blank, unless a query or text should always decide the value. Queries can use :name for a parameter or field of the page.'),
+  (-24194, 'The value if nothing else sets one. Also the script of a JavaScript button, the address a report row opens (template Link table rows to URL, without the id at the end), the text of a Help text, and the question of a button with confirmation.'),
+  (-24195, 'For example, show a Delete button only for an existing row: select 1 from customer where id = :id. This needs :id to be a Whole Number field; for a text field write CAST(id as VARCHAR) = :id.');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-24101, -24104, -24101, 'N'),
   (-24102, -24105, -24102, 'N'),
   (-24103, -24106, -24103, 'N'),
-  (-24104, -24107, -24104, 'N');
+  (-24104, -24107, -24104, 'N'),
+  (-24190, -24181, -24181, 'N'),
+  (-24191, -24183, -24183, 'N'),
+  (-24192, -24190, -24190, 'Y'),
+  (-24193, -24191, -24191, 'Y'),
+  (-24194, -24192, -24192, 'Y'),
+  (-24195, -24193, -24193, 'Y'),
+  (-24196, -24194, -24194, 'Y'),
+  (-24197, -24195, -24195, 'Y');
 
--- POST: Save = one CTE inserting FIELD + REGION_FIELD (+ SOURCE + FIELD_SOURCE
---       when default source text was entered), Update = one CTE updating
---       FIELD, REGION_FIELD.field_num and the default SOURCE.
--- The Save CTE is run as dml_selcel so the generated field id is selected
--- back; the source_select row writes it into :id for the Save branch.
+-- POST: Save and Update are one function, that returns the id of the field. The
+-- source_select row writes it into :id for the Save branch.
 insert into source (id, "source") values
-  (-24105, 'with new_field as (insert into field (id, template_id, name, source_type_code, field_type_code, default_source_type_code) select nextval(''field_seq''), CAST(:template_id as NUMERIC), :name, :source_type_code, :field_type_code, NULLIF(:default_source_type_code, ''none'') returning id), new_rf as (insert into region_field (id, region_id, field_id, field_num) select nextval(''region_field_seq''), CAST(:regionId as NUMERIC), nf.id, CAST(:field_num as NUMERIC) from new_field nf returning id), new_source as (insert into source (id, source) select nextval(''source_seq''), :default_source where length(:default_source) > 0 returning id), new_fs as (insert into field_source (id, field_id, source_id, flag_default_value) select nextval(''field_source_seq''), nf.id, ns.id, ''Y'' from new_field nf, new_source ns returning id) select id from new_field'),
-  (-24106, 'with upd_field as (update field set template_id = CAST(:template_id as NUMERIC), name = :name, source_type_code = :source_type_code, field_type_code = :field_type_code, default_source_type_code = NULLIF(:default_source_type_code, ''none'') where CAST(id as VARCHAR) = :id returning id), upd_rf as (update region_field set field_num = CAST(:field_num as NUMERIC) where field_id in (select id from upd_field) returning id) update source set source = :default_source where id in (select fs.source_id from field_source fs join upd_field uf on fs.field_id = uf.id where fs.flag_default_value = ''Y'')');
+  (-24105, 'select summit_ide_save_field(:REQUEST, :id, :regionId, :name, :field_num, :template_id, :field_type_code, :source_type_code, :source, :default_source_type_code, :default_source, :label, :label_type_code, :condition_type, :condition_source)');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-24101, -24100, 'POST1', 1, 'Field created.'),
@@ -240,14 +278,14 @@ insert into page_processing (id, page_id, processing_type_code, processing_num, 
 
 insert into page_processing_source (id, page_processing_id, source_id, source_type_code) values
   (-24101, -24101, -24105, 'dml_selcel'),
-  (-24102, -24102, -24106, 'dml_modify');
+  (-24102, -24102, -24105, 'dml_selcel');
 
 insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name)
 values (-24109, -24101, 0, 'id');
 
 insert into source (id, "source") values
-  (-24107, 'select ''true'' where :REQUEST = ''Save'''),
-  (-24108, 'select ''true'' where :REQUEST = ''Update''');
+  (-24107, 'select ''true'' where :REQUEST = ''Save'' or (:REQUEST = ''Save without checking'' and not exists (select 1 from field where CAST(id as VARCHAR) = :id))'),
+  (-24108, 'select ''true'' where :REQUEST = ''Update'' or (:REQUEST = ''Save without checking'' and exists (select 1 from field where CAST(id as VARCHAR) = :id))');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code) values
   (-24100, -24107, 'dml_selcel', 'TEXT_TRUE'),
@@ -258,20 +296,19 @@ insert into page_processing_conditional (id, page_processing_id, conditional_id)
   (-24101, -24102, -24101);
 
 ---------------------------------------------------------------------------
--- Delete: fields are the leaf of the hierarchy, so this cascades the field's
--- own child rows in one CTE: FIELD_SOURCE (+ its SOURCE rows), FIELD_LABEL
--- (+ its LABEL rows), FIELD_CONDITIONAL, REGION_FIELD, then FIELD.
+-- Delete: fields are the leaf of the hierarchy, so this deletes everything
+-- that belongs to the field.
 ---------------------------------------------------------------------------
 
 insert into source (id, "source") values
-  (-24112, 'with del_fs as (delete from field_source where CAST(field_id as VARCHAR) = :id returning source_id), del_src as (delete from source where id in (select source_id from del_fs) returning id), del_fl as (delete from field_label where CAST(field_id as VARCHAR) = :id returning label_id), del_lbl as (delete from label where id in (select label_id from del_fl) returning id), del_fc as (delete from field_conditional where CAST(field_id as VARCHAR) = :id returning id), del_rf as (delete from region_field where CAST(field_id as VARCHAR) = :id returning id) delete from field where CAST(id as VARCHAR) = :id'),
+  (-24112, 'select summit_ide_delete_field(:id, :regionId)'),
   (-24113, 'select ''true'' where :REQUEST = ''Delete''');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message)
 values (-24104, -24100, 'POST1', 3, 'Field deleted.');
 
 insert into page_processing_source (id, page_processing_id, source_id, source_type_code)
-values (-24104, -24104, -24112, 'dml_modify');
+values (-24104, -24104, -24112, 'dml_selcel');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-24105, -24113, 'dml_selcel', 'TEXT_TRUE');
@@ -286,18 +323,16 @@ values (-24103, -24104, -24105);
 ---------------------------------------------------------------------------
 
 insert into source (id, "source")
-values (-24114, 'select ''true'' where :REQUEST in (''Save'', ''Update'')');
+values (-24114, 'select ''true'' where :REQUEST <> ''Delete''');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-24106, -24114, 'dml_selcel', 'TEXT_TRUE');
 
 insert into validation (id, page_id, "name", validation_num, validation_type_code, field_name, error_message) values
-  (-24100, -24100, 'name not null',      1, 'NOT_NULL', 'name',      'Field Name is required.'),
-  (-24101, -24100, 'field_num not null', 2, 'NOT_NULL', 'field_num', 'Field Number is required.');
+  (-24100, -24100, 'name not null',      1, 'NOT_NULL', 'name',      'Field Name is required.');
 
 insert into validation_conditional (id, validation_id, conditional_id) values
-  (-24100, -24100, -24106),
-  (-24101, -24101, -24106);
+  (-24100, -24100, -24106);
 
 ---------------------------------------------------------------------------
 -- Branches: after a Save, land on the NEW field's edit page (the POST1
@@ -323,9 +358,9 @@ insert into page_processing_source (id, page_processing_id, source_id, source_ty
   (-24105, -24105, -24115, 'static'),
   (-24103, -24103, -24111, 'static');
 
--- The Save branch reuses the :REQUEST = 'Save' conditional source (-24107).
+-- The Save branch is first, and also takes any other button that is not Update or Delete.
 insert into conditional (id, source_id, source_type_code, conditional_type_code) values
-  (-24107, -24107, 'dml_selcel', 'TEXT_TRUE'),
+  (-24107, -24110, 'dml_selcel', 'NOTEXISTS'),
   (-24104, -24110, 'dml_selcel', 'TEXT_TRUE');
 
 insert into page_processing_conditional (id, page_processing_id, conditional_id) values
