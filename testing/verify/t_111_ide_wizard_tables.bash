@@ -15,7 +15,7 @@ cleanup() {
   sql "set client_min_messages = warning;
        drop schema if exists zz_wiz cascade;
        drop table if exists zz_wiz_country, zz_wiz_seq, zz_wiz_uuid, zz_wiz_big, zz_wiz_only_key, zz_wiz_kept, zz_wiz_parent, zz_wiz_child,
-         zz_wiz_file, zz_wiz_no_order, zz_wiz_long cascade;
+         zz_wiz_file, zz_wiz_no_order, zz_wiz_long, zz_wiz_login cascade;
        drop sequence if exists zz_wiz_seq_id_seq" > /dev/null
 }
 cleanup
@@ -49,6 +49,7 @@ sql "
   create table zz_wiz_child (id serial primary key, parent int references zz_wiz_parent(code) on update cascade);
   create table zz_wiz_file (id serial primary key, content bytea not null, name text);
   create table zz_wiz_no_order (data json, place point, note text);
+  create table zz_wiz_login (id serial primary key, password varchar(20) not null default 'initial', \"apiSecret\" text, login text, password_changed date);
   create table zz_wiz_long (
     a_very_long_column_name_that_goes_on_until_the_limit_is_reached int, \"a very long column name that goes on until the limit is reached\" int,
     \"Ä_ööööööööööööööööööööööööööööö\" int, \"Ä-ööööööööööööööööööööööööööööö\" int);
@@ -61,6 +62,8 @@ assert_sql "labels from every naming style" "Order Date,Order Date,Order Date,Ht
   "select string_agg(summit_ide_label(n), ',' order by o) from unnest(array['order_date', 'orderDate', ' Order  Date', 'http2_url', '***']) with ordinality x(n, o)"
 assert_sql "summit_valid_input accepts what the type accepts" "true,true,false,false,true" \
   "select concat_ws(',', summit_valid_input('integer', '12'), summit_valid_input('integer', ' '), summit_valid_input('integer', '1.5'), summit_valid_input('numeric(4,2)', '100'), summit_valid_input('date', '2024-02-29'))"
+assert_sql "forms of an earlier wizard can still pass a third argument" "t|t|f" \
+  "select summit_unchanged(E'a\r\nb', E'a\nb', false), summit_unchanged('a', 'a', true), summit_unchanged('a', 'b', true)"
 _ERROR="$(sql "select summit_valid_input('int); drop table zz_wiz_big; --', '1')" 2>&1)"
 assert_eq "summit_valid_input refuses anything but a type name" "1" "$(grep -c 'ERROR:  syntax error' <<< "${_ERROR}")"
 _ERROR="$(sql "select summit_ide_generate_pages(${APP_ID}, 'pg_class; select 1', '', 'both')" 2>&1)"
@@ -237,6 +240,31 @@ assert_sql "row stored" "1" "select count(*) from zz_wiz_only_key"
 http_get "${FORM}?id=1"
 assert_contains "Delete shown" 'name="Delete"'
 assert_not_contains "nothing to update" 'name="Update"'
+
+echo "Passwords and hashes"
+assert_sql "known by their names" "password,userPassword,PASSWD,pwd,password_hash,passwordHash,token_hash,client_secret" \
+  "select string_agg(n, ',' order by i) from unnest(array['password','userPassword','PASSWD','pwd','password_hash','passwordHash','token_hash','client_secret','password_changed','hashtag','secretary','login','cwd']) with ordinality x(n, i) where summit_ide_is_secret(n)"
+generate_pages "${APP_ID}" zz_wiz_login both
+assert_contains "the result page explains it" "store a hash. Columns: password, apiSecret</"
+http_get "/run/-20000/-26100?applicationId=${APP_ID}&report_page=0&form_page=0&secrets=%3Cb%3E"
+assert_contains "column names from the URL are escaped" "Columns: &lt;b&gt;</"
+http_get "/run/-20000/-26100?applicationId=${APP_ID}&report_page=0&form_page=0"
+assert_not_contains "other tables need no explanation" "Passwords and hashes"
+F_REGION="$(region_of "${FORM_ID}")"; FORM="/run/${APP_ID}/${FORM_ID}"
+assert_sql "not in the report" "f" "select s.source ~* 'secret|password(?!_changed| Changed)' from region_source rs join source s on s.id = rs.source_id where region_id = $(region_of "${REPORT_ID}")"
+post "id=" "password=" "apiSecret=" "login=ann" "password_changed=" "Save=Save"
+assert_contains "required for a new row" "Password is required."
+post "id=" "password=pw one" "apiSecret=s1" "login=ann" "password_changed=" "Save=Save"
+assert_sql "stored as typed" "pw one|s1|ann" "select password, \"apiSecret\", login from zz_wiz_login"
+http_get "${FORM}?id=1"
+assert_contains "a password item" 'type="password" name="password"'
+assert_not_contains "that does not show the password" "pw one"
+assert_not_contains "nor the secret" "s1"
+assert_contains "but says how to keep it" "Leave it empty to keep the stored one."
+post "id=1" "password=" "apiSecret=" "login=bob" "password_changed=" "Update=Update"
+assert_sql "kept if left empty" "pw one|s1|bob" "select password, \"apiSecret\", login from zz_wiz_login"
+post "id=1" "password=pw two" "apiSecret=" "login=bob" "password_changed=" "Update=Update"
+assert_sql "changed if entered" "pw two|s1|bob" "select password, \"apiSecret\", login from zz_wiz_login"
 
 echo "Clean up"
 cleanup
