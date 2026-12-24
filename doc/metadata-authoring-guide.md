@@ -122,7 +122,19 @@ application or its pages report (page -26000). From SQL:
 select summit_ide_generate_pages(<applicationId>, 'my_table', 'Page name', 'both');  -- or 'report' / 'form'
 ```
 
-It writes the rows this guide describes, with ids from the sequences, and the result is
+No table yet? **Tables** in the IDE's navigation (also reached from the wizard) creates one, and then opens the
+wizard with it:
+
+- **Create Table**: one column per line, such as `price number(10,2) default 0`, `status one of: new, paid` or
+  `customer -> customer`. The page lists all types. The resulting statement is shown before it is run.
+- **From a Spreadsheet**: paste cells or choose a CSV file (at most 10,000 rows and 1,000,000 characters). Types are
+  guessed where the data leaves no doubt, and can be changed in the same format. All rows are loaded or none, with
+  the row and column of what does not fit. A reference can be loaded by key or by the name of the row.
+- Choosing a table in the list shows its columns and adds new ones. Tables are not dropped or altered otherwise: use psql.
+
+A column comment `Label: Größe (cm)` is used as the column's label; other comments become its help text.
+
+The wizard writes the rows this guide describes, with ids from the sequences, and the result is
 ordinary metadata: adjust it with the IDE forms. What it decides for you:
 
 - The hidden field `id` always holds the key, whatever the key column is called. A key
@@ -513,6 +525,7 @@ When something is wrong, the page says so (to those who may use the IDE, unless 
 - [ ] Delete buttons use template -83, which asks first. A static field source replaces the question
       (`flag_default_value='Y'`; plain text without double quotes).
 - [ ] Report link column aliased plain lowercase `id`; row-link field uses template -50.
+- [ ] A label has another id than its field if a script looks up the field: both become HTML ids.
 - [ ] Report templates keep fields in a sibling `regionFields-<id>` div.
 - [ ] Need a value back from DML (generated id)? `dml_selcel` CTE, not `dml_modify`.
 - [ ] Hidden bind fields duplicated into every region whose source needs them.

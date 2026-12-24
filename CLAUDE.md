@@ -316,3 +316,11 @@ pages use the helpers `summit_clean_input`, `summit_valid_input` and
 in `summit_ide_tables()`, or the wizard offers them. Verified by t_110-t_112.
 Line breaks in submitted values are normalised to LF, and textarea template -64 starts
 with a line break of its own (`ddl-textarea-template-20261224.sql`).
+
+**2026-12-24**: creating tables (`summitdev-20261224-ide-p11-tables.sql`, block -31000..-31399): list
+(-31200), one table and adding a column (-31300), create from a description (-31000) or from spreadsheet
+data (-31100); all lead to the wizard. `summit_ide_parse_columns` reads the column format into a fixed set of
+types; nothing typed reaches SQL without `quote_ident`/`quote_literal`. A draft is kept in `summit_ide_draft`
+and `summit_ide_draft_row` (created by that file) between review and creation, and only the reviewed
+statement is run. There is deliberately no way to drop a table. Verified by t_180-t_182 and b_070.
+A field and its label must not have the same id: both become HTML ids, and scripts then find the label.
