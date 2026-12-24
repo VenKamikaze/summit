@@ -11,6 +11,7 @@ Companion docs:
   step, so an IDE label, button or flow that it uses changes in both.
 - `doc/metadata-authoring-guide.md` — cookbook for building pages/reports/forms
   in metadata SQL (patterns + gotcha checklist; READ THIS before writing page SQL).
+- `doc/ide-expansion-log.md` — decisions behind the 2026-12-24 IDE work, and what is not done yet.
 - `doc/ide-plan.md` — plan + progress for the in-progress "IDE" builder app, and
   the full list of metadata-authoring gotchas.
 - `doc/claude-prompt.txt` — self-contained project context blurb for pasting
