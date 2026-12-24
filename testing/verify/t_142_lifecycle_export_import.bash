@@ -114,10 +114,19 @@ refused "a missing object"       'refers to a label that is not in it: &quot;now
 refused "a link to nowhere"      'refers to something that is not in it: {{summit:page:77}}' '.application.pages[0].page.regions[0].region.sources[0].source.source = "/run/{{summit:app}}/{{summit:page:77}}"'
 refused "a missing template"     'refers to a template that is not in it' '.templates = []'
 refused "an unknown code"        'not valid for this database' '.application.pages[0].page.regions[0].region.code_region_type = "ZZ"'
-refused "a missing value"        'not valid for this database' 'del(.application.pages[0].page_num)'
-refused "text for a number"      'not valid for this database' '.application.pages[0].page_num = "one"'
+refused "a missing value"        'application_page without a &quot;page_num&quot;' 'del(.application.pages[0].page_num)'
+refused "text for a number"      '&quot;page_num&quot; of application_page should be a whole number, not &quot;one&quot;.' '.application.pages[0].page_num = "one"'
 refused "an unknown standard template" 'uses the standard template -1999, which this database does not have' '.application.pages[0].page.template = -1999'
 refused "another custom template by id" 'refers to a template that is not in it' '.application.pages[0].page.template = "-29000"'
+refused "no template"            'page without a &quot;template&quot; (Items)' '.application.pages[0].page.template = null'
+refused "an object for a template" 'should name a template' '.application.pages[0].page.template = {a: 1}'
+refused "an object for a text"   '&quot;name&quot; of page should be text, not {&quot;a&quot;: 1}.' '.application.pages[0].page.name = {a: 1}'
+refused "a text that is too long" '&quot;name&quot; of page should be at most 200 characters' '.application.pages[0].page.name = "x" * 201'
+refused "a template that nothing uses" 'nothing in it uses its template &quot;zz&quot;' \
+  '.templates += [{key: "zz", class_name: "org.awiki.kamikaze.summit.dto.render.DropDownOptionItemDto", source: "x"}]'
+refused "a template below a standard one" 'unknown property &quot;parent&quot; in template' '.templates[0].parent = -63'
+refused "a template twice"       'more than one template has the key' '.templates += [.templates[0]]'
+refused "a template that is not an object" 'a template without a &quot;key&quot;' '.templates = [1]'
 import_file "${FILE}" "12.5"
 assert_contains "a number that is not whole" 'The application number must be a whole number, not &quot;12.5&quot;.'
 import_file "${FILE}" "12x"
@@ -126,6 +135,39 @@ assert_not_contains "does not import" 'Application imported.'
 RESPONSE_BODY="$(sql "select summit_ide_import_application(summit_ide_export_application(1), '12x')" 2>&1)"
 assert_contains "text for the application number, from psql" 'The application number must be a whole number, not "12x".'
 assert_eq "nothing was changed" "${BEFORE}" "$(metadata_fingerprint)"
+
+echo "Templates with the same description, or one that looks like the key of another"
+OUT="$(sql_undone <<'EOS'
+insert into template (id, description, class_name, source)
+select -37010 - n, d, 'org.awiki.kamikaze.summit.dto.render.PageDto', 'zz' || n from unnest(array['A', 'A', 'A#2', 'A>1', 'A 2']) with ordinality t(d, n);
+insert into page (id, template_id, name) select n, n, 'T' || n from generate_series(-37015, -37011) n;
+insert into application_page (id, application_id, page_id, page_num) select n, 1, n, -n from generate_series(-37015, -37011) n;
+select summit_ide_export_application(1) as export \gset
+select 'keys ' || count(distinct t ->> 'key') from jsonb_array_elements(:'export'::jsonb -> 'templates') t where t ->> 'source' like 'zz_';
+select summit_ide_import_application(:'export', '37062', 'ZZ keys') as id \gset
+select 'pages ' || count(*) from application_page ap join page p on p.id = ap.page_id where ap.application_id = :id and p.name = 'T' || p.template_id;
+EOS
+)"
+assert_eq "each has its own key, and the import finds them" "keys 5|pages 5" "$(paste -sd'|' <<< "${OUT}")"
+
+echo "A dropdown with a template for its options"
+sql_script <<'EOS'
+insert into template (id, parent_id, description, class_name, source) values
+  (-37002, null,   'ZZ Lifecycle dropdown', 'org.awiki.kamikaze.summit.dto.render.DropDownFieldDto', '<select class="zz-select" name="##__NAME__##" id="##__ID__##">##__DATA__##</select>'),
+  (-37003, -37002, 'ZZ Lifecycle option',   'org.awiki.kamikaze.summit.dto.render.DropDownOptionItemDto', '<option class="zz-option" ##__SELECTED__## value="##__KEY__##">##__DATA__##</option>');
+update field set template_id = -37002 where name = 'kind' and id in (select rf.field_id from region_field rf join page_region pr on pr.region_id = rf.region_id
+  join application_page ap on ap.page_id = pr.page_id join application a on a.id = ap.application_id where a.application_num = 37061);
+EOS
+PSQL_APP="$(sql "select id from application where application_num = 37061")"
+sql "select summit_ide_export_application(${PSQL_APP})" > "${FILE}.options"
+sql_script <<< "delete from template where id = -37003; update field set template_id = -63 where template_id = -37002; delete from template where id = -37002;"
+import_file "${FILE}.options" "37063" "ZZ Options"
+OPTIONS_APP="$(sql "select id from application where application_num = 37063")"
+http_get "/run/${OPTIONS_APP}/$(id_of "${OPTIONS_APP}" page Item)?id=1"
+assert_http_ok "GET form page"
+assert_contains "has its own options" '<option class="zz-option" selected="selected" value="b">Kind B</option>'
+http_get "/run/${PSQL_APP}/$(id_of "${PSQL_APP}" page Item)?id=1"
+assert_contains "a dropdown elsewhere has the standard ones" '<option selected="selected" value="b">Kind B</option>'
 
 echo "A large application fits in the form"
 jq '.application.pages[2].page.regions[0].region.fields[0].field.notes = null

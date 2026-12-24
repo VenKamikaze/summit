@@ -81,7 +81,7 @@ values (-22000, -20102, -22000, 1);
 ---------------------------------------------------------------------------
 
 insert into source (id, "source")
-values (-22000, 'select p.id, ap.application_id, p.name, ap.page_num, p.template_id from page p join application_page ap on ap.page_id = p.id where CAST(p.id as VARCHAR) = :id');
+values (-22000, 'select p.id, ap.application_id, p.name, ap.page_num, p.template_id from page p join application_page ap on ap.page_id = p.id where CAST(p.id as VARCHAR) = :id order by case when CAST(ap.application_id as VARCHAR) = :applicationId then 0 else 1 end, ap.application_id limit 1');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num)
 values (-22000, -20102, 'RENDER_PG1', 1);
@@ -160,7 +160,7 @@ values (-22007, -22007, -22007, 'Y');
 
 insert into source (id, "source") values
   (-22002, 'with new_page as (insert into page (id, template_id, name) select nextval(''page_seq''), CAST(:template_id as NUMERIC), :name returning id), new_ap as (insert into application_page (id, application_id, page_id, page_num) select nextval(''application_page_seq''), CAST(:applicationId as NUMERIC), id, CAST(:page_num as NUMERIC) from new_page returning id) select id from new_page'),
-  (-22003, 'with upd as (update page set template_id = CAST(:template_id as NUMERIC), name = :name where CAST(id as VARCHAR) = :id returning id) update application_page set page_num = CAST(:page_num as NUMERIC) where page_id in (select id from upd)');
+  (-22003, 'with upd as (update page set template_id = CAST(:template_id as NUMERIC), name = :name where CAST(id as VARCHAR) = :id returning id) update application_page set page_num = CAST(:page_num as NUMERIC) where page_id in (select id from upd) and CAST(application_id as VARCHAR) = :applicationId');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-22001, -20102, 'POST1', 1, 'Page created.'),
@@ -272,7 +272,7 @@ insert into conditional (id, source_id, source_type_code, conditional_type_code)
 -- Delete only shows when the page exists AND has no regions, page processings
 -- or validations: deletes are bottom-up (no cascade) for now.
 insert into source (id, "source")
-values (-22012, 'select 1 from page p where p.id = :id and not exists (select 1 from page_region pr where pr.page_id = p.id) and not exists (select 1 from page_processing pp where pp.page_id = p.id) and not exists (select 1 from validation v where v.page_id = p.id)');
+values (-22012, 'select 1 from page p where p.id = :id and not exists (select 1 from page_region pr where pr.page_id = p.id) and not exists (select 1 from page_processing pp where pp.page_id = p.id) and not exists (select 1 from validation v where v.page_id = p.id) and (select count(*) from application_page ap where ap.page_id = p.id) < 2');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-22006, -22012, 'dml_selcel', 'EXISTS');
@@ -285,6 +285,7 @@ insert into field_conditional (id, field_id, conditional_id) values
 
 ---------------------------------------------------------------------------
 -- Copy and delete with contents: the pages are in summitdev-20261224-ide-p9-lifecycle.sql
+-- Only the page is passed: if it is in several applications, those pages ask which one.
 ---------------------------------------------------------------------------
 
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
@@ -296,8 +297,8 @@ insert into region_field (id, region_id, field_id, field_num) values
   (-22051, -22000, -22051, 21);
 
 insert into source (id, "source") values
-  (-22050, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29400?id='' + document.getElementById(''-22000'').value + ''&applicationId='' + document.getElementById(''-22001'').value;'),
-  (-22051, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29500?id='' + document.getElementById(''-22000'').value + ''&applicationId='' + document.getElementById(''-22001'').value;');
+  (-22050, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29400?id='' + document.getElementById(''-22000'').value;'),
+  (-22051, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29500?id='' + document.getElementById(''-22000'').value;');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-22050, -22050, -22050, 'Y'),
@@ -305,7 +306,7 @@ insert into field_source (id, field_id, source_id, flag_default_value) values
 
 -- Delete with contents takes the place of Delete. Pages of the IDE cannot be deleted.
 insert into source (id, "source")
-values (-22052, 'select 1 from page p where p.id = :id and (exists (select 1 from page_region pr where pr.page_id = p.id) or exists (select 1 from page_processing pp where pp.page_id = p.id) or exists (select 1 from validation v where v.page_id = p.id)) and not exists (select 1 from application_page ap where ap.page_id = p.id and ap.application_id in (-20000, -1))');
+values (-22052, 'select 1 from page p where p.id = :id and (exists (select 1 from page_region pr where pr.page_id = p.id) or exists (select 1 from page_processing pp where pp.page_id = p.id) or exists (select 1 from validation v where v.page_id = p.id) or (select count(*) from application_page ap where ap.page_id = p.id) > 1) and not exists (select 1 from application_page ap where ap.page_id = p.id and ap.application_id in (-20000, -1))');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-22051, -22052, 'dml_selcel', 'EXISTS');

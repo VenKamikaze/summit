@@ -75,6 +75,40 @@ assert_sql "navigation URL" "/run/${COPY}/${ITEM}?id=1" "select url from navigat
 assert_sql "text with special characters is the same" "t" \
   "select f.notes = o.notes from field f, field o where f.id = $(id_of "${COPY}" field name) and o.id = -37011"
 
+echo "Ids in scripts"
+# rewritten <script>: how an export has it, as the source of the button 'Create'
+rewritten() {
+  sql_undone <<EOS
+update source set source = \$zz\$$1\$zz\$ where id = -37003;
+select jsonb_path_query_first(summit_ide_export_application(-37000)::jsonb,
+         'strict \$.application.pages[0].page.regions[0].region.fields[1].field.sources[0].source.source') #>> '{}';
+EOS
+}
+check_script() { assert_eq "$1" "$3" "$(rewritten "$2")"; }
+check_script "every id in a jQuery selector" "\$('#-37011, #region--37002 .x, input#-37010');" "\$('#{{summit:field:2.r1.f2}}, #region-{{summit:region:2.r1}} .x, input#{{summit:field:2.r1.f1}}');"
+check_script "jQuery()" 'jQuery( "#-37011 option" );' 'jQuery( "#{{summit:field:2.r1.f2}} option" );'
+check_script "querySelector() and querySelectorAll()" "document.querySelector('#-37011').x(document.querySelectorAll(\"#form--37002 input\"));" \
+  "document.querySelector('#{{summit:field:2.r1.f2}}').x(document.querySelectorAll(\"#form-{{summit:region:2.r1}} input\"));"
+check_script "the report API with an application and a page" "fetch('/api/filter/json/-37000/-37002?x=1'); fetch('/api/filter/json/-37001');" \
+  "fetch('/api/filter/json/{{summit:app}}/{{summit:page:2}}?x=1'); fetch('/api/filter/json/{{summit:region:1.r1}}');"
+for script in "open('https://summit.example.com/run/-37000/-37002');" "open('//summit.example.com/s/api/filter/json/-37001');" \
+              "\$('#-370110, .c-37011');" "note('#-37011');" "fetch('/api/filter/json/-37050/-37002');"; do
+  check_script "not changed: ${script}" "${script}" "${script}"
+done
+
+echo "Names that look like references"
+NAME="$(sql_undone <<< "select summit_ide_copy_application(-37000, '37052', 'ZZ {{summit:page:1}} {{summit:x}}') as id \\gset
+select name from application where id = :id;")"
+assert_eq "application" "ZZ {{summit:page:1}} {{summit:x}}" "${NAME}"
+NAME="$(sql_undone <<< "select summit_ide_copy_page(-37001, -37000, -37000, null, '{{summit:app}}') as id \\gset
+select name from page where id = :id;")"
+assert_eq "page" "{{summit:app}}" "${NAME}"
+NAME="$(sql_undone <<< "select summit_ide_import_application(summit_ide_export_application(-37000), '37052', '{{summit:app') as id \\gset
+select name from application where id = :id;")"
+assert_eq "import" "{{summit:app" "${NAME}"
+RESPONSE_BODY="$(sql_undone <<< "select summit_ide_copy_application(-37000, '37052', repeat('x', 201));")"
+assert_contains "a name that is too long" "The name is too long: 201 characters, 200 are allowed."
+
 echo "The copy runs"
 http_get "/run/${COPY}/${ITEMS}"
 assert_http_ok "GET report page"
@@ -132,6 +166,35 @@ assert_contains "it is below the same page" '<a href="/run/-37000/-37001">Items<
 submit "/run/-20000/-29400?id=-37003&applicationId=-37000" -29400 "id=-37003" "applicationId=-37000" "to_application=-37000" "page_num=30" "name=ZZ About 2" "Copy=Copy"
 assert_sql "navigation entry next to that of the original" "ZZ About 2|-37002|10" \
   "select label, parent_id, navigation_num from navigation_entry where page_id = $(id_of -37000 page "ZZ About 2")"
+
+echo "Copies at the same time"
+PIDS=()
+for i in 1 2 3 4; do
+  sql "begin; select summit_ide_copy_page(-37003, -37000, -37000, null, 'ZZ Parallel'), pg_sleep(0.3); commit" > /dev/null &
+  PIDS+=($!)
+done
+wait "${PIDS[@]}"
+assert_sql "each gets a page number of its own" "4|4" \
+  "select count(*), count(distinct ap.page_num) from application_page ap join page p on p.id = ap.page_id where ap.application_id = -37000 and p.name = 'ZZ Parallel'"
+sql "select summit_ide_delete_page(p.id, -37000, 'zz parallel') from page p where p.name = 'ZZ Parallel'" > /dev/null
+
+echo "Not into Summit's own applications"
+http_get "/run/-20000/-29400?id=-37001&applicationId=-37000"
+assert_contains "others are offered" '<option  value="-37050">'
+assert_not_contains "the IDE is not" 'value="-20000"'
+assert_not_contains "the application of setup-backend.sql is not" 'value="-1"'
+for target in -20000 -1; do
+  submit_refused "/run/-20000/-29400?id=-37001&applicationId=-37000" -29400 "id=-37001" "applicationId=-37000" "to_application=${target}" "page_num=" "name=ZZ x" "Copy=Copy"
+  assert_contains "refused for ${target}" 'Pages cannot be copied into an application that is a part of Summit.'
+done
+
+echo "Something that does not exist"
+http_get "/run/-20000/-29000?id=123456789"
+assert_contains "application" 'Not found: this application does not exist, or was deleted.'
+assert_not_contains "nothing to copy" 'name="Copy"'
+http_get "/run/-20000/-29400?id=123456789"
+assert_contains "page" 'Not found: this page does not exist, or was deleted.'
+assert_not_contains "nothing to copy" 'name="Copy"'
 
 echo "Copy a page to another application"
 submit "/run/-20000/-29400?id=-37001&applicationId=-37000" -29400 "id=-37001" "applicationId=-37000" "to_application=-37050" "page_num=" "name=ZZ Items" "Copy=Copy"

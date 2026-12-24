@@ -158,7 +158,7 @@ values (-23100, -23100, -23100, 1);
 -- the scraper trap is a quoted literal starting with a non-word char AFTER
 -- a bind.
 insert into source (id, "source")
-values (-23100, 'select r.id, pr.page_id, r.name, pr.region_num, r.template_id, r.code_region_position, r.code_region_type, r.source_type_code, coalesce(s.source, '''') from region r join page_region pr on pr.region_id = r.id left join region_source rs on rs.region_id = r.id left join source s on s.id = rs.source_id where CAST(r.id as VARCHAR) = :id');
+values (-23100, 'select r.id, pr.page_id, r.name, pr.region_num, r.template_id, r.code_region_position, r.code_region_type, r.source_type_code, coalesce(s.source, '''') from region r join page_region pr on pr.region_id = r.id left join region_source rs on rs.region_id = r.id left join source s on s.id = rs.source_id where CAST(r.id as VARCHAR) = :id order by case when CAST(pr.page_id as VARCHAR) = :pageId then 0 else 1 end, pr.page_id limit 1');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num)
 values (-23100, -23100, 'RENDER_PG1', 1);
@@ -257,7 +257,7 @@ values (-23105, -23111, -23110, 'Y');
 -- back; the source_select row writes it into :id for the Save branch.
 insert into source (id, "source") values
   (-23105, 'with new_source as (insert into source (id, source) select nextval(''source_seq''), :source returning id), new_region as (insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code) select nextval(''region_seq''), CAST(:template_id as NUMERIC), :name, :code_region_position, :code_region_type, :source_type_code returning id), new_pr as (insert into page_region (id, page_id, region_id, region_num) select nextval(''page_region_seq''), CAST(:pageId as NUMERIC), nr.id, CAST(:region_num as NUMERIC) from new_region nr returning id), new_rs as (insert into region_source (id, region_id, source_id) select nextval(''region_source_seq''), nr.id, ns.id from new_region nr, new_source ns returning id) select id from new_region'),
-  (-23106, 'with upd_region as (update region set template_id = CAST(:template_id as NUMERIC), name = :name, code_region_position = :code_region_position, code_region_type = :code_region_type, source_type_code = :source_type_code where CAST(id as VARCHAR) = :id returning id), upd_pr as (update page_region set region_num = CAST(:region_num as NUMERIC) where region_id in (select id from upd_region) returning id) update source set source = :source where id in (select rs.source_id from region_source rs join upd_region ur on rs.region_id = ur.id)');
+  (-23106, 'with upd_region as (update region set template_id = CAST(:template_id as NUMERIC), name = :name, code_region_position = :code_region_position, code_region_type = :code_region_type, source_type_code = :source_type_code where CAST(id as VARCHAR) = :id returning id), upd_pr as (update page_region set region_num = CAST(:region_num as NUMERIC) where region_id in (select id from upd_region) and CAST(page_id as VARCHAR) = :pageId returning id) update source set source = :source where id in (select rs.source_id from region_source rs join upd_region ur on rs.region_id = ur.id)');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-23101, -23100, 'POST1', 1, 'Region created.'),
@@ -363,7 +363,7 @@ insert into conditional (id, source_id, source_type_code, conditional_type_code)
 -- Delete only shows when the region exists AND has no fields: deletes are
 -- bottom-up (no cascade to fields) for now.
 insert into source (id, "source")
-values (-23116, 'select 1 from region r where r.id = :id and not exists (select 1 from region_field rf where rf.region_id = r.id)');
+values (-23116, 'select 1 from region r where r.id = :id and not exists (select 1 from region_field rf where rf.region_id = r.id) and (select count(*) from page_region pr where pr.region_id = r.id) < 2');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-23106, -23116, 'dml_selcel', 'EXISTS');
@@ -385,14 +385,15 @@ insert into region_field (id, region_id, field_id, field_num) values
   (-23150, -23100, -23150, 20);
 
 insert into source (id, "source") values
-  (-23150, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29600?id='' + document.getElementById(''-23100'').value + ''&pageId='' + document.getElementById(''-23101'').value;');
+  (-23150, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29600?id='' + document.getElementById(''-23100'').value;');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-23150, -23150, -23150, 'Y');
 
--- Takes the place of Delete when there are fields. Regions of the IDE cannot be deleted.
+-- Takes the place of Delete when there are fields, or when the region is on several pages:
+-- the page behind it then asks which one. Regions of the IDE cannot be deleted.
 insert into source (id, "source")
-values (-23151, 'select 1 from region r where r.id = :id and exists (select 1 from region_field rf where rf.region_id = r.id) and not exists (select 1 from page_region pr join application_page ap on ap.page_id = pr.page_id where pr.region_id = r.id and ap.application_id in (-20000, -1))');
+values (-23151, 'select 1 from region r where r.id = :id and (exists (select 1 from region_field rf where rf.region_id = r.id) or (select count(*) from page_region pr where pr.region_id = r.id) > 1) and not exists (select 1 from page_region pr join application_page ap on ap.page_id = pr.page_id where pr.region_id = r.id and ap.application_id in (-20000, -1))');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-23150, -23151, 'dml_selcel', 'EXISTS');

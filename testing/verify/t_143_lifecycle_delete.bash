@@ -45,7 +45,11 @@ http_get "/run/-20000/-29600?id=-37003&pageId=-37003"
 assert_contains "a region that two pages have: which one" 'Shared region (number 1), on page About</output>'
 
 echo "Refused"
-for confirm in "" "37001" "ZZ Shop" "%"; do
+for confirm in "" "  "; do
+  submit_refused "${APP}" -29310 "id=-37000" "confirm=${confirm}" "Delete=Delete"
+  assert_contains "confirmation '${confirm}'" 'Enter the number or name of the application to confirm.'
+done
+for confirm in "37001" "ZZ Shop" "%"; do
   submit_refused "${APP}" -29310 "id=-37000" "confirm=${confirm}" "Delete=Delete"
   assert_contains "confirmation '${confirm}'" 'Nothing was deleted. To confirm, enter the number of the application (37000) or its name'
 done
@@ -60,6 +64,67 @@ assert_contains "a region of the IDE" 'is a part of Summit and cannot be deleted
 submit_refused "${PAGE}-37051" -29510 "id=-37051" "applicationId=-37000" "confirm=1" "Delete=Delete"
 assert_contains "a page of another application" 'Application -37000 has no page with id -37051.'
 assert_eq "nothing was changed" "${BEFORE}" "$(metadata_fingerprint)"
+
+echo "Things without a name"
+sql "update application set name = ' ' where id = -37000; update page set name = null where id = -37002; update region set name = '' where id = -37002" > /dev/null
+UNNAMED="$(metadata_fingerprint)"
+submit_refused "${PAGE}-37002" -29510 "id=-37002" "applicationId=-37000" "confirm=" "Delete=Delete"
+assert_contains "page" 'Enter the number or name of the page to confirm.'
+submit_refused "/run/-20000/-29600?id=-37002&pageId=-37002" -29610 "id=-37002" "pageId=-37002" "confirm=" "Delete=Delete"
+assert_contains "region" 'Enter the number or name of the region to confirm.'
+for call in "application(-37000, " "page(-37002, -37000, " "region(-37002, -37002, "; do
+  for confirm in "''" "' '" "null"; do
+    RESPONSE_BODY="$(sql "select summit_ide_delete_${call}${confirm})" 2>&1)"
+    assert_contains "from psql: summit_ide_delete_${call}${confirm})" "Nothing was deleted. To confirm, enter the number of the ${call%%(*} ("
+  done
+done
+assert_eq "nothing was changed" "${UNNAMED}" "$(metadata_fingerprint)"
+lifecycle_fixture_load
+
+echo "Something that does not exist"
+for page in "-29300?id=123456789" "-29300" "-29500?id=123456789&applicationId=-37000" "-29500?id=-37051&applicationId=-37000" "-29500?id=" "-29500?id=1.5" \
+            "-29600?id=123456789" "-29600?id=99999999999999999999"; do
+  http_get "/run/-20000/${page}"
+  assert_http_ok "GET ${page}"
+  assert_contains "says so" 'does not exist, or was deleted.</output>'
+  assert_not_contains "no Delete" 'name="Delete"'
+done
+http_get "/run/-20000/-29300?id=-20000"
+assert_not_contains "no Delete for the IDE" 'name="Delete"'
+
+echo "A page in two applications, a region on two pages"
+http_get "/run/-20000/-20102?id=-37004"
+assert_contains "Delete with contents, which asks" "/run/-20000/-29500?id=' + document.getElementById('-22000').value;"
+assert_not_contains "in place of Delete" 'name="Delete"'
+http_get "/run/-20000/-20102?id=-37004&applicationId=-37000"
+assert_contains "the page form keeps to the application passed" 'value="-37000"'
+submit "/run/-20000/-20102?id=-37004&applicationId=-37000" -22000 "id=-37004" "applicationId=-37000" "name=Shared page" "page_num=44" "template_id=-100" "Update=Update"
+http_get "${REDIRECT_URL#"${SUMMIT_URL}"}"
+assert_sql "and changes the page number only there" "-37050:9 -37000:44" \
+  "select string_agg(application_id || ':' || page_num, ' ' order by application_id) from application_page where page_id = -37004"
+http_get "/run/-20000/-29500?id=-37004"
+assert_contains "the page does not guess" 'Shared page - choose an application above</output>'
+assert_not_contains "no Delete yet" 'name="Delete"'
+assert_contains "links to choose" 'value="?pageParams=id:-37004,applicationId:"'
+http_get_region_json -29580 "id:-37004"
+assert_json "applications to choose from" '[.body[].cells[0].value] | join(" ")' "-37050 -37000"
+http_get "/run/-20000/-29500?pageParams=id:-37004,applicationId:-37050"
+assert_contains "after choosing" 'Shared page (number 9), in application ZZ Neighbour (number 37050)</output>'
+assert_contains "Delete" 'name="Delete"'
+submit_refused "/run/-20000/-29500?id=-37004&applicationId=-37050" -29510 "id=-37004" "applicationId=" "confirm=9" "Delete=Delete"
+RESPONSE_BODY="$(sql "select summit_ide_delete_page(-37004, null, '9')" 2>&1)"
+assert_contains "from psql" 'Choose an application first: this page is in several.'
+http_get "/run/-20000/-23100?id=-37003"
+assert_not_contains "region form: no Delete" 'name="Delete"'
+assert_contains "but Delete with contents" 'name="Delete with contents"'
+http_get "/run/-20000/-29600?id=-37003"
+assert_contains "the region page does not guess" 'Shared region - choose a page above</output>'
+http_get "/run/-20000/-29600?pageParams=id:-37003,pageId:-37051"
+assert_contains "after choosing" 'Shared region (number 1), on page Neighbour page</output>'
+http_get "/run/-20000/-29500?id=-37002"
+assert_contains "a page in one application needs no choice" 'Item (number 2), in application'
+assert_contains "Delete" 'name="Delete"'
+lifecycle_fixture_load
 
 echo "Delete a region"
 summary "-29600?id=-37001&pageId=-37001"
@@ -100,6 +165,14 @@ assert_eq "a page that another application has is gone here" "404" "${RESPONSE_C
 http_get "/run/-37050/-37004"
 assert_http_ok "GET it in the other application"
 assert_contains "with its contents" 'value="on the shared page"'
+
+echo "Navigation headings"
+lifecycle_fixture_load
+sql "delete from navigation_entry where id = -37004;
+     insert into navigation_entry (id, application_id, parent_id, navigation_num, label) values (-37005, -37000, null, 30, 'Empty before')" > /dev/null
+submit "${PAGE}-37003" -29510 "id=-37003" "applicationId=-37000" "confirm=3" "Delete=Delete"
+assert_sql "a heading goes with the last entry below it" "Items, Empty before" \
+  "select string_agg(label, ', ' order by navigation_num) from navigation_entry where application_id = -37000"
 
 echo "Delete an application"
 lifecycle_fixture_load

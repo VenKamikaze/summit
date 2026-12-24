@@ -50,6 +50,19 @@ const check = (name, ok, info) => console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${
   await page.waitForURL(/-21000$/);
   await page.waitForSelector('td:has-text("ZZ Neighbour")');
   check('application is gone from the list', await page.locator('td:has-text("ZZ From file")').count() === 0, 'still there');
+
+  // The shared page: choose the application, then delete it there.
+  await page.goto(`${url}/run/-20000/-20102?id=-37004`);
+  await page.click('input[name="Delete with contents"]');
+  await page.waitForURL(/-29500/);
+  await page.click('td:has-text("ZZ Neighbour")');
+  await page.waitForURL(/applicationId:-37050/);
+  await page.fill('input[name="confirm"]', '9');
+  page.once('dialog', d => d.accept());
+  await page.click('input[name="Delete"]');
+  await page.waitForURL(/-20002/);
+  check('a page in two applications is deleted from the chosen one', page.url().includes('-37050'), page.url());
+
   check('no script errors', errors.length === 0, errors.join('; '));
   await browser.close();
 })().catch(e => { console.log(`FAIL ${e.message.split('\n')[0]}`); process.exit(1); });

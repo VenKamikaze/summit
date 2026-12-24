@@ -13,6 +13,12 @@ sql_script() {
   psql -h "${SUMMIT_DB_HOST}" -p "${SUMMIT_DB_PORT}" -U "${SUMMIT_DB_USER}" -d "${SUMMIT_DB_NAME}" -q -1 -v ON_ERROR_STOP=1 -tA
 }
 
+# Runs a multi-statement script and undoes it: for what a check only has to look at.
+sql_undone() {
+  { echo "begin;"; cat; echo "rollback;"; } \
+    | psql -h "${SUMMIT_DB_HOST}" -p "${SUMMIT_DB_PORT}" -U "${SUMMIT_DB_USER}" -d "${SUMMIT_DB_NAME}" -q -v ON_ERROR_STOP=1 -tA 2>&1
+}
+
 lifecycle_fixture_remove() {
   # Applications that the tests made from it. The names tell them apart from a developer's own.
   sql "select summit_ide_delete_application(id, application_num::text) from application

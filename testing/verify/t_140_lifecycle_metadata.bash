@@ -14,6 +14,11 @@ UNKNOWN="select coalesce(string_agg(source_table || '.' || source_column, ', ' o
 
 cleanup() { sql_script <<< "drop table if exists zz_verify_by_key, zz_verify_by_name; alter table page drop column if exists zz_region_id;" 2> /dev/null; }
 cleanup
+# Deliberately not exported: codes come with the installation, sessions belong to the running
+# server, and summit_sql_file is create.bash's record of this database.
+NOT_EXPORTED="'summit_sql_file', 'spring_session', 'spring_session_attributes'"
+SQL_DIR="$(dirname "$0")/../../src/main/resources/sql/postgres"
+
 trap 'cleanup; rm -f "${_COOKIE_JAR}"' EXIT
 
 echo "Nothing is missing"
@@ -32,6 +37,15 @@ assert_sql "every described column exists" "none" \
   "select coalesce(string_agg(m.table_name || '.' || c.col, ', '), 'none')
      from summit_ide_metadata_tables() m, unnest(m.contains || m.links || m.owner_column || m.order_column) c(col)
     where c.col is not null and not exists (select 1 from pg_attribute a where a.attrelid = to_regclass(m.table_name) and a.attname = c.col)"
+
+TABLES="$(cat "${SQL_DIR}"/ddl*.sql "${SQL_DIR}"/create.bash | grep -v '^ *--' \
+  | grep -oiP 'create table (if not exists )?\K\w+' | tr '[:upper:]' '[:lower:]' | sort -u)"
+assert_eq "the installation's tables are found" "2" "$(grep -c -x -e application -e summit_sql_file <<< "${TABLES}")"
+assert_sql "every table of the installation is described, a code table, or deliberately not exported" "none" \
+  "select coalesce(string_agg(t.name, ', ' order by t.name), 'none')
+     from unnest(string_to_array('$(paste -sd, <<< "${TABLES}")', ',')) t(name)
+    where t.name not like 'code\_%' and t.name not in (${NOT_EXPORTED})
+      and not exists (select 1 from summit_ide_metadata_tables() m where m.table_name = t.name)"
 
 echo "Something new is noticed"
 sql_script <<< "create table zz_verify_by_key (id bigint primary key, belongs_to bigint references region(id));
