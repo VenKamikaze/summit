@@ -146,6 +146,9 @@ class AppLoginTest
         mvc.perform(get("/api/filter/json/" + region).cookie(session)).andExpect(status().is(expected));
         mvc.perform(get(URI.create("/api/filter/json/%2D0" + -region)).cookie(session)).andExpect(status().is(expected));
         mvc.perform(submit("/api/filter/json/" + region).cookie(session, CSRF)).andExpect(status().is(expected));
+        final var file = mvc.perform(get("/api/filter/csv/" + region).cookie(session)).andExpect(status().is(expected)).andReturn().getResponse();
+        assertEquals(expected == 200, file.getContentAsString().contains("1," + (who.equals("other") ? "ann" : who)), file.getContentAsString());
+        mvc.perform(get(URI.create("/api/filter/csv/%2D0" + -region + "?_sortColumn=name&_sortDirection=desc")).cookie(session)).andExpect(status().is(expected));
     }
 
     @Test
@@ -332,6 +335,7 @@ class AppLoginTest
             mvc.perform(get("/api/filter/json/-32500" + query).cookie(ann)).andExpect(content().string(containsString("\"Ann\"")))
                     .andExpect(content().string(not(containsString("mallory"))));
             mvc.perform(get("/api/filter/json/-32500/-32500" + query).cookie(ann)).andExpect(content().string(containsString("\"Ann\"")));
+            mvc.perform(get("/api/filter/csv/-32500" + query).cookie(ann)).andExpect(content().string(allOf(containsString("1,Ann"), not(containsString("mallory")))));
             mvc.perform(submit("/api/filter/json/-32500").param("APP_USER", "mallory").cookie(ann, CSRF)).andExpect(content().string(containsString("\"Ann\"")));
             mvc.perform(get("/api/filter/json/-32502" + query)).andExpect(content().string(containsString("\"nobody\"")));
             mvc.perform(get("/api/filter/json/-32506" + query).cookie(session("other"))).andExpect(content().string(containsString("\"ann\"")));

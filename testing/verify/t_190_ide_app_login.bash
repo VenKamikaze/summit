@@ -146,6 +146,8 @@ http_get "/run/${APP}/-39301"
 assert_eq "which is refused" "403" "${RESPONSE_CODE}"
 http_get "/api/filter/json/-39301"
 assert_eq "and its report" "403" "${RESPONSE_CODE}"
+http_get "/api/filter/csv/-39301"
+assert_eq "also as a file" "403" "${RESPONSE_CODE}"
 
 echo "Sharing"
 sql "insert into page_region (id, page_id, region_id, region_num) values (-39302, -39300, -39301, 2)" > /dev/null

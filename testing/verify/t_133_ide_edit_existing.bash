@@ -76,7 +76,8 @@ assert_eq "all forms accepted ($(tail -1 <<< "${OUTPUT}") forms)" "" "$(sed '$d'
 [ "$(tail -1 <<< "${OUTPUT}")" -gt 300 ] && _pass "the forms of all applications were tried" || _fail "only $(tail -1 <<< "${OUTPUT}") forms were tried"
 snapshot after
 assert_eq "no metadata changed" "" "$(changes)"
-sql "update page set template_id = -100 where id = ${ORDER_FORM}; update region set template_id = -103 where template_id = -39300" > /dev/null
+sql "update application set access_code = 'PUBLIC' where id = ${APP_ID}; update application_page set access_code = null, access_role = null where page_id = ${ORDER_FORM};
+     update page set template_id = -100 where id = ${ORDER_FORM}; update region set template_id = -103 where template_id = -39300" > /dev/null
 
 echo "An edit changes only what was edited"
 LOAD="$(sql "select id from page_processing where page_id = ${ORDER_FORM} and processing_type_code = 'RENDER_PG1'")"

@@ -166,8 +166,8 @@ insert into application_page (id, application_id, page_id, page_num) values
   (-32200, -20000, -32200, 27);
 
 insert into source (id, source) values
-  (-32010, 'select u.id, u.username as "User name", (select string_agg(r.role_name, '', '' order by lower(r.role_name)) from application_user_role r where r.user_id = u.id) as "Roles", case u.active when ''Y'' then ''Yes'' else ''No'' end as "Can log in" from application_user u where u.application_id = CAST(:applicationId as BIGINT) order by lower(u.username)'),
-  (-32020, 'select id, page_num as "Page number", page as "Page", access as "Open to", also as "Also needs" from summit_ide_page_access(CAST(:applicationId as BIGINT)) order by page_num, id'),
+  (-32010, 'select u.id as _id, u.username as "User name", (select string_agg(r.role_name, '', '' order by lower(r.role_name)) from application_user_role r where r.user_id = u.id) as "Roles", case u.active when ''Y'' then ''Yes'' else ''No'' end as "Can log in" from application_user u where u.application_id = CAST(:applicationId as BIGINT) order by lower(u.username)'),
+  (-32020, 'select id as _id, page_num as "Page number", page as "Page", access as "Open to", also as "Also needs" from summit_ide_page_access(CAST(:applicationId as BIGINT)) order by page_num, id'),
   (-32030, 'select a.access_code, (select o.run_url from application_page ap, summit_ide_page_overview(CAST(ap.page_id as VARCHAR), CAST(a.id as VARCHAR)) o where ap.application_id = a.id order by ap.page_num, ap.id limit 1) from application a where CAST(a.id as VARCHAR) = :applicationId'),
   (-32031, 'select summit_ide_save_application_access(:applicationId, :access_code)'),
   (-32032, '/run/-20000/-32000?applicationId=:applicationId'),
@@ -186,7 +186,7 @@ insert into source (id, source) values
   (-32231, 'select summit_ide_save_page_access(:id, :access_code, :access_role)'),
   (-32232, '/run/-20000/-32000?applicationId=:applicationId'),
   (-32251, 'select ''true'' where :REQUEST = ''Update'''),
-  (-32052, 'select 1 from application_page where application_id = :applicationId'),
+  (-32052, 'select 1 where exists (select 1 from application_page where application_id = :applicationId)'),
   (-32305, 'location.href=document.getElementById(''-32004'').value;'),
   (-32301, 'select * from (values (''PUBLIC'', ''Everyone, without logging in''), (''LOGIN'', ''Only its users, after logging in'')) t'),
   (-32302, 'select case when CAST(id as VARCHAR) in (''-20000'', ''-10000'', ''-1'') then ''This application belongs to the Summit IDE: summit.ide.access decides who can open it.'' when access_code = ''PUBLIC'' then ''Applies to every page that has no setting of its own below.'' when not exists (select 1 from application_user u where u.application_id = a.id and u.active = ''Y'') then ''Nobody can log in yet: create a user. Developers need one as well.'' else ''Users log in at /app-login/'' || id || ''. They are asked to when they open a page. This login does not open the Summit IDE, and that of the IDE does not open the application: create a user to try it.'' end from application a where CAST(id as VARCHAR) = :applicationId'),
