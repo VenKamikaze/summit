@@ -54,7 +54,7 @@ assert_contains "Create button passes id:0 + regionId in pageParams format" \
 echo "Fields report API lists the region's fields"
 http_get_region_json "-24000" "regionId:-21000"
 assert_http_ok "GET region JSON"
-assert_json "first column is 'id'" '.header.cells[0].value' "id"
+assert_json "first column is '_id'" '.header.cells[0].value' "_id"
 assert_json "row count matches region_field for region -21000" '.body | length' \
   "$(sql 'select count(*) from region_field where region_id = -21000')"
 

@@ -134,9 +134,9 @@ insert into page_region (id, page_id, region_id, region_num)
 values (-24000, -24000, -24000, 1);
 
 -- Report source: regionId is a NUMBER field -> numeric bind, compare directly.
--- First column MUST be aliased plain lowercase 'id' for row links.
+-- The column _id is the key for the row links, and not shown.
 insert into source (id, "source")
-values (-24000, 'select f.id, f.name as "Field Name", rf.field_num as "Field Number", f.field_type_code as "Field Type" from region_field rf join field f on rf.field_id = f.id where rf.region_id = :regionId order by rf.field_num');
+values (-24000, 'select f.id as _id, f.name as "Field Name", rf.field_num as "Field Number", f.field_type_code as "Field Type" from region_field rf join field f on rf.field_id = f.id where rf.region_id = :regionId order by rf.field_num, rf.id');
 
 insert into region_source (id, region_id, source_id)
 values (-24000, -24000, -24000);
