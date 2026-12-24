@@ -151,6 +151,9 @@ ordinary metadata: adjust it with the IDE forms. What it decides for you:
 - Input items follow the column: date, timestamp, numeric and not-null boolean (a checkbox; a nullable
   one is a drop-down, as a checkbox would lose the null), and email or URL if the name ends in `email`,
   `url` or `website`. A `timestamptz` is text with its zone. The comment on a column becomes the help text.
+- Columns that look like passwords or hashes (`password`, `*_hash`, `secret` ...) are not in the report, and
+  password items in the form: never shown, and kept if left empty. The form stores what is typed, so hash it
+  yourself in the Save and Update processings, see §5.1.
 - Update keeps a text column if `summit_unchanged(col, :field)`: forms cannot tell `''`
   from NULL, and browsers change line breaks. Do the same in your own forms.
 - A blank `id` means a new row. 0 can be a key, so do not use it for this.
@@ -336,6 +339,8 @@ The field type is TEXT unless noted; the select returns the plain column.
   as with any hidden field: read the value from the database if it matters.
 - A **password** is never shown. If a submit is refused, the user is asked to enter it again. It is left out of
   the URL of a redirect without a branch.
+- A message of RAISE EXCEPTION that starts with the label of a field marks that field, as a validation does:
+  `raise exception 'Due Date: ...'`.
 - A **default value** (`field_source` with flag Y) is for new rows. If a RENDER_PG1 processing
   finds a row, its value counts, also if it is null. A static one is plain text: no entities, no markup.
 - A field can be in several regions of a page. The first has the field ID as its element ID, any further one
@@ -601,6 +606,43 @@ When something is wrong, the page says so (to those who may use the IDE, unless 
 - All `POST1` processings and branches of a submit run in one transaction. If one fails, nothing
   is saved and the form comes back with the entered values and the error. To reject input from a
   PL/pgSQL function, `raise exception 'Your message'`: the user sees exactly that message.
+
+### 7.1 Moving applications
+
+The IDE copies, exports, imports and deletes whole applications (buttons on the application
+form and the applications list), copies and deletes single pages, and deletes regions with
+their contents. The same functions work from psql, for example to keep applications in git:
+
+```bash
+psql -tA -c "select summit_ide_export_application(-25000)" > my-app.json     # application id
+
+psql <<'EOF'                                                                 # in another database
+\set export `cat my-app.json`
+select summit_ide_import_application(:'export');                              -- number and name as exported
+select summit_ide_import_application(:'export', '251', 'My App, test');       -- or others
+EOF
+```
+
+- An export is JSON without ids: the same metadata gives the same text in every database, so
+  a diff shows what changed. It has the metadata only, not your tables or their data.
+- An import makes a new application with new ids. It does not update one that exists: delete
+  that first (`select summit_ide_delete_application(<id>, '<number>')`) to keep the number.
+- Copies and imports lead to themselves: `/run/<app>/<page>` for a page that is part of it,
+  `<page>?...` (a link relative to the page), `/filter/json/<region>` or `/filter/json/<app>/<page>`, and the field and region ids in
+  `getElementById('...')` and in the selectors of `$()`, `jQuery()` and `querySelector()`.
+  Ids in any other form (computed URLs, URLs with a host, ids as SQL values) stay as they are.
+- `summit.ide.access` protects the IDE by the ids of its applications, so a copy or import of the IDE
+  is open to everyone. The IDE has no Copy button for its own pages; the psql functions do copy them.
+- Templates of your own are included in an export, and created on import unless an equal one
+  exists. Copies use the same templates. Deleting never deletes templates. An import never
+  adds below a standard template (-1..-1999), and refuses templates that nothing in it uses.
+- A dropdown's options use the child of the field's template with class `DropDownOptionItemDto`,
+  or else the standard -1063.
+- Deleting keeps a page, region, field, label, source or conditional that something else uses.
+  A page in several applications has to be chosen in one of them first, as does a region on
+  several pages. Navigation headings go with the last entry below them.
+- A new metadata table or reference column has to be described in `summit_ide_metadata_tables()`
+  (`summitdev-20261224-ide-p9-lifecycle.sql`); `t_140` fails until it is.
 
 ## 8. Gotcha checklist (fast reference)
 

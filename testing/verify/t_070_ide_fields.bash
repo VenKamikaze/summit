@@ -219,10 +219,15 @@ assert_contains "wrong condition is rejected" 'Condition Query: Operator does no
 assert_contains "the entered condition is still there" 'select 1 from page where id = :name</textarea>'
 assert_eq "nothing was saved" "ZZ Label|LEFT_OPT|none|NOTEXISTS|select 1 from region where id = -21000" "$(field_state)"
 post_field "source_type_code=dml_select" "source=select 1"
-assert_contains "only a drop-down can have a list of rows" 'Only a drop-down can have a query for several rows'
-post_field "template_id=-63"
-assert_contains "drop-down type and template go together" 'A drop-down or a radio group needs both'
-post_field "template_id=-63" "field_type_code=DROPDOWN" \
+assert_contains "only a drop-down can have a list of rows" 'Options or Value From: only a drop-down can have a query for several rows'
+post_field "template_id=-63" "field_type_code=NUMBER"
+assert_contains "drop-down type and template go together" 'Data Type: choose &quot;Drop-Down or Radio Group&quot; for the Item Type &quot;Input Item - DropDown&quot;.'
+assert_eq "the data type is marked, and nothing else" "field_type_code" "$(grep -o '<[a-z]* [^>]*aria-invalid="true"' <<< "${RESPONSE_BODY}" | sed 's/.*name="\([^"]*\)".*/\1/')"
+post_field "field_type_code=SUBMIT"
+assert_contains "the data type of a button for a text item" 'Data Type: the Item Type &quot;Input Item - Text&quot; is not a button.'
+post_field "template_id=-80"
+assert_sql "the item type sets the data type of a button" "SUBMIT" "select field_type_code from field where id = ${NEW_ID2}"
+post_field "template_id=-63" \
   "source=select code, description from code_field_type where :zzparam is null or code = :zzparam"
 assert_eq "options stored; the rest is removed" "LEFT_OPT|select code, description from code_field_type where :zzparam is null or code = :zzparam|none|none" "$(field_state)"
 assert_sql "nothing is left of the removed parts" "0|0|1" \

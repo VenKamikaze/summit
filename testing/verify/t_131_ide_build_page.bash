@@ -74,7 +74,7 @@ APP_ID="$(new_id)"
 assert_contains "application form links to the navigation" "/run/-20000/-28300?pageParams=applicationId:"
 ide -20102 Save "id=0" "applicationId=${APP_ID}" "name=ZZ Customer" "page_num=1" "template_id=-100"
 FORM_PAGE="$(new_id)"
-assert_eq "a new page lands on its overview" "/run/-20000/-28000?id=${FORM_PAGE}" "${LANDED}"
+assert_eq "a new page lands on its overview" "/run/-20000/-28000?applicationId=${APP_ID}&id=${FORM_PAGE}" "${LANDED}"
 assert_contains "success message" "Page created."
 assert_contains "Run page address, without parameters" "value=\"../${APP_ID}/${FORM_PAGE}\""
 for t in "Create region:-23100" "Create processing:-28100" "Create validation:-28200"; do

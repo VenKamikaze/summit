@@ -116,7 +116,9 @@ public class PageRenderController {
      formData.remove(PageRenderingServiceImpl.REQUEST);
      formData.remove(FieldService.FIELD_SUBMITTED_FORM_NAME);
      formData.remove(CSRF_PARAMETER);
-     redirectAttributes.addAllAttributes(formData);
+     // The first value counts, as everywhere: a checkbox also submits its unchecked value, and
+     // Spring would join the two into one.
+     redirectAttributes.addAllAttributes(formData.toSingleValueMap());
      return "redirect:/run/" + applicationId + "/" + pageId;
    }
    // Branch targets are context-relative paths with their parameters already substituted

@@ -60,12 +60,12 @@ begin
   select f.field_type_code, t.description, substring(t.source from 'type="([a-z-]+)"') into v_type, v_item, v_input
     from field f join template t on t.id = f.template_id where f.id::text = p_id;
   if v_type = 'NUMBER' and v_input in ('date', 'datetime-local', 'email', 'url', 'password') then
-    raise exception 'The Item Type "%" needs the Data Type "Text Field", because its value is not a number.', v_item;
+    raise exception 'Data Type: the Item Type "%" needs the Data Type "Text Field", because its value is not a number.', v_item;
   elsif v_type = 'DROPDOWN' and exists (select 1 from summit_ide_field(p_id) f where summit_ide_column_count(f.source) <> 2) then
     raise exception 'Options or Value Source: The query needs two columns, the value to store and the text to show.';
   elsif v_type = 'NUMBER' and v_input = 'checkbox'
       and not (coalesce(v_checked, 'Y') ~ '^-?\d+(\.\d+)?$' and coalesce(v_unchecked, 'N') ~ '^-?\d+(\.\d+)?$') then
-    raise exception 'A checkbox with the Data Type Number needs numbers as Checked Value and Unchecked Value, such as 1 and 0. Or choose the Data Type "Text Field".';
+    raise exception 'Checked Value: a checkbox with the Data Type Number needs numbers as Checked Value and Unchecked Value, such as 1 and 0. Or choose the Data Type "Text Field".';
   end if;
   if v_max_length not between 1 and 1000000 then
     raise exception 'Maximum Length must be from 1 to 1000000.';
@@ -232,7 +232,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-24181, -63, 'label_type_code',          'dml_select', 'DROPDOWN', null, 'A mandatory label only marks the field: add a validation to the page to require a value.', null),
   (-24103, -62, 'field_num',                'static',     'NUMBER',   null, 'Fields show in the order of their numbers. Leave it blank to add this one at the end.', null),
 
-  (-24104, -63, 'template_id',              'dml_select', 'DROPDOWN', null, 'What the user sees. Input Item - Number takes whole numbers, Decimal Number any. A value that the user should see but not change is Display Only.', null),
+  (-24104, -63, 'template_id',              'dml_select', 'DROPDOWN', null, 'What the user sees. It also sets the data type of a drop-down, a radio group or a button. Input Item - Number takes whole numbers, Decimal Number any. A value that the user should see but not change is Display Only.', null),
   (-24105, -63, 'field_type_code',          'dml_select', 'DROPDOWN', null, 'Text for most items, also for a date or a checkbox. Number only for a number: the user cannot submit anything else, and report queries and field conditions can compare it with a number column. A drop-down, a radio group and a button have a data type of their own.', null),
   (-30100, -61, 'help_text',                'static',     'TEXT',     null, 'Shown below the input, like this text.', 4000),
   (-30101, -61, 'placeholder',              'static',     'TEXT',     null, 'An example, shown while the input is empty.', 200),
