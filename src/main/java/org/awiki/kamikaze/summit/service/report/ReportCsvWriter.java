@@ -18,7 +18,9 @@ import java.util.regex.Pattern;
 public class ReportCsvWriter {
 
   private static final String LINE_END = "\r\n";
-  private static final Pattern NUMBER = Pattern.compile("[+-]?[0-9]+([.,][0-9]+)*");
+  /** Also as full-width characters, which some spreadsheets treat the same */
+  private static final String FORMULA_START = "=+-@\uFF1D\uFF0B\uFF0D\uFF20";
+  private static final Pattern NUMBER = Pattern.compile("[+-]?[0-9]+([.,][0-9]+)*([eE][+-]?[0-9]+)?");
 
   private final Writer out;
   private final List<ReportColumn> columns;
@@ -78,7 +80,7 @@ public class ReportCsvWriter {
 
   private static String protect(final String value) {
     final String start = value.stripLeading();
-    final boolean formula = ! start.isEmpty() && "=+-@".indexOf(start.charAt(0)) >= 0 && ! NUMBER.matcher(value).matches();
+    final boolean formula = ! start.isEmpty() && FORMULA_START.indexOf(start.charAt(0)) >= 0 && ! NUMBER.matcher(value).matches();
     final boolean control = ! value.isEmpty() && "\t\r".indexOf(value.charAt(0)) >= 0;
     return formula || control ? "'" + value : value;
   }

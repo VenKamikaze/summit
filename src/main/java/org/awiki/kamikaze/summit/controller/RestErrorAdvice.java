@@ -7,14 +7,15 @@ import org.awiki.kamikaze.summit.exception.BadRequestException;
 import org.awiki.kamikaze.summit.exception.ErrorDescriber;
 import org.awiki.kamikaze.summit.exception.ErrorDescription;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
+import org.awiki.kamikaze.summit.exception.ServiceBusyException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.util.DisconnectedClientHelper;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -43,6 +44,11 @@ public class RestErrorAdvice {
     return error(HttpStatus.BAD_REQUEST, new ErrorDescription(e.getMessage(), null, null));
   }
 
+  @ExceptionHandler(ServiceBusyException.class)
+  public ResponseEntity<Map<String, Object>> busy(final ServiceBusyException e) {
+    return error(HttpStatus.SERVICE_UNAVAILABLE, new ErrorDescription(e.getMessage(), null, null));
+  }
+
   /** From the controller's own parameters; numbers in report data fail inside a PageItemException. */
   @ExceptionHandler(NumberFormatException.class)
   public ResponseEntity<Map<String, Object>> badNumber(final NumberFormatException e) {
@@ -51,12 +57,13 @@ public class RestErrorAdvice {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, Object>> failed(final Exception e, final HttpServletRequest request, final HttpServletResponse response) throws Exception {
+    if(DisconnectedClientHelper.isClientDisconnectedException(e)) {
+      logger.debug("Cancelled by the client: " + request.getMethod() + " " + request.getRequestURI(), e);
+      return null;
+    }
     logger.error("Failed: " + request.getMethod() + " " + request.getRequestURI(), e);
     if(response.isCommitted()) {
       throw e; // part of a file is sent: the server drops the connection, so that it is not taken for a complete one
-    }
-    if(response.containsHeader(HttpHeaders.CONTENT_DISPOSITION)) {
-      response.reset(); // the error is no file to download
     }
     return error(HttpStatus.INTERNAL_SERVER_ERROR, errorDescriber.describe(e, "The report could not be loaded."));
   }

@@ -13,7 +13,7 @@ START TRANSACTION;
 update template
 set source = replace(replace(source,
   '<select class="filterType" id="filterType-##__REGION-ID__##" name="filterType"><option value="exact" selected="selected">Exact</option><option value="contains">Contains</option>',
-  '<input name="ignoreCase" type="hidden" value="true" /><select class="filterType" id="filterType-##__REGION-ID__##" name="filterType" aria-label="Match"><option value="contains" selected="selected">Contains</option><option value="exact">Exact</option>'),
+  '<input name="_ignoreCase" type="hidden" value="true" /><select class="filterType" id="filterType-##__REGION-ID__##" name="filterType" aria-label="Match"><option value="contains" selected="selected">Contains</option><option value="exact">Exact</option>'),
   '<form id="searchForm-##__REGION-ID__##" action=',
   '<form id="searchForm-##__REGION-ID__##" autocomplete="off" action=')
 where id = -200;

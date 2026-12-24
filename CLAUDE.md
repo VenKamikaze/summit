@@ -102,7 +102,7 @@ report row-link -50.
   the JSON into `#mustacheReportRegion-<regionId>`. Search, sort and pages are a query
   around the report's own (`SQLReportQueryBuilderServiceImpl`); the JSON has `columnInfo`
   (type, sortable, hidden) next to header and body. `GET /api/filter/csv/{regionId}` streams
-  the same rows as a file. The search form sends `ignoreCase=true`; without it the API
+  the same rows as a file. The search form sends `_ignoreCase=true`; without it the API
   compares as is. State is kept in `history.state`. See section 4 of the authoring guide.
 - `POST /run/{applicationId}/{pageId}` → `processPageOnSubmit` (returns a
   `PageSubmitResult`): the submitted button name (validated against the

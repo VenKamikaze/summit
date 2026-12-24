@@ -25,7 +25,7 @@ public record ReportQuery(String filterType, String searchColumn, String searchT
     if("desc".equalsIgnoreCase(direction)) {
       return true;
     }
-    throw new BadRequestException("Unknown sortDirection '" + direction + "'. Use asc or desc.");
+    throw new BadRequestException("Unknown _sortDirection '" + direction + "'. Use asc or desc.");
   }
 
   public boolean isSearch() {

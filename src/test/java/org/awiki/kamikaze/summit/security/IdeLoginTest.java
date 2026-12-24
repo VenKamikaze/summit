@@ -110,7 +110,7 @@ class IdeLoginTest
     @ValueSource(strings = {
             "/api/filter/json/-21000", "/api/filter/json/%2D21000?page=1&rows=5", "/api/filter/json/-021000",
             "/api/filter/json/-20000/-21000", "/api/filter/json/-30050/-21000", "/api/filter/json/-30050/-30051",
-            "/api/filter/csv/-21000", "/api/filter/csv/%2D21000?sortColumn=_id", "/api/filter/csv/-021000",
+            "/api/filter/csv/-21000", "/api/filter/csv/%2D21000?_sortColumn=_id", "/api/filter/csv/-021000",
             "/api/filter/-20000/-21000/id", "/api/filter/-30050/-21000/id",
             "/api/field/-21101", "/api/field/1" })
     void dataOfTheIdeIsRefusedAsJson(final String url) throws Exception {

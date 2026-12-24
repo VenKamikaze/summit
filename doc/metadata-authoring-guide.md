@@ -198,7 +198,7 @@ Rendering is client-side: the page embeds JS that fetches
 - Search, sort and page are still there after going back in the browser.
 
 The parameters of the report API cannot be page parameters of a page with a report:
-`filterType`, `search`, `ignoreCase`, `sortColumn`, `sortDirection`, `page`, `rows`.
+`filterType`, `search`, `page`, `rows`, `_ignoreCase`, `_sortColumn`, `_sortDirection`.
 
 The key: `_id` is used for row links but left out of the table, the search and the file; the
 first visible column shows the link. Use it for generated keys. A key that means something to

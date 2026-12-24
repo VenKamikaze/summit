@@ -10,9 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
 import java.util.function.Function;
 
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.awiki.kamikaze.summit.domain.ApplicationPage;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
@@ -22,6 +24,7 @@ import org.awiki.kamikaze.summit.dto.render.RegionDto;
 import org.awiki.kamikaze.summit.exception.BadRequestException;
 import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
+import org.awiki.kamikaze.summit.exception.ServiceBusyException;
 import org.awiki.kamikaze.summit.mapper.PageMapper;
 import org.awiki.kamikaze.summit.mapper.RegionMapper;
 import org.awiki.kamikaze.summit.repository.ApplicationPageRepository;
@@ -54,6 +57,14 @@ public class PageFilteringServiceImpl implements PageFilteringService {
 
   @Value("${summit.report.csv-max-rows:10000}")
   private long csvMaxRows;
+
+  /** Each export needs a database connection while it is made; the other ones are for pages. */
+  private Semaphore exportSlots;
+
+  @Autowired
+  public void setMaxConcurrentExports(@Value("${summit.report.csv-max-concurrent:3}") final int maxConcurrentExports) {
+    this.exportSlots = new Semaphore(maxConcurrentExports);
+  }
 
   @Autowired
   public void setAppPageStore(ApplicationPageRepository appPageStore) {
@@ -144,39 +155,63 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   }
 
   @Override
-  public void exportRegion(final long regionId, final ReportQuery query, final MultiValueMap<String, String> parameterMap,
-      final CsvDestination destination) {
-    final RegionDto regionDto = getReportRegion(regionId);
-    withReport(regionDto, query, parameterMap, report -> {
-      // One row more than allowed, to know whether there are more
-      final String sql = reportSQLQueryBuilder.buildWrapperQuery(report.source, report.columns, query.firstRows(csvMaxRows + 1));
-      report.processor.streamSource(sql, report.bindVars, rs -> {
+  public CsvExport exportRegion(final long regionId, final ReportQuery query, final MultiValueMap<String, String> parameterMap) {
+    if (! exportSlots.tryAcquire()) {
+      throw new ServiceBusyException("Other downloads are being prepared. Please try again in a moment.");
+    }
+    try {
+      final RegionDto regionDto = getReportRegion(regionId);
+      return withReport(regionDto, query, parameterMap, report -> {
+        CsvExport export = null;
+        boolean complete = false;
         try {
-          // Closed by nobody but the servlet container: after a failure that would make a part look like the whole file
-          final Writer out = new OutputStreamWriter(destination.open(regionDto.getName()), StandardCharsets.UTF_8);
-          final ReportCsvWriter csv = new ReportCsvWriter(out, report.columns);
-          csv.writeHeader();
-          final List<String> values = new ArrayList<>(report.columns.size());
-          for (long row = 1; rs.next(); row++) {
-            if (row > csvMaxRows) {
-              csv.writeTruncated(csvMaxRows);
-              break;
-            }
-            values.clear();
-            for (int i = 1; i <= report.columns.size(); i++) {
-              values.add(rs.getString(i));
-            }
-            csv.writeRow(values);
-          }
-          out.flush();
+          export = new CsvExport(regionDto.getName());
+          writeCsv(export, report, query);
+          complete = true;
+          return export;
         }
         catch (IOException e) {
           throw new UncheckedIOException(e);
         }
-        return null;
+        finally {
+          if (! complete) {
+            IOUtils.closeQuietly(export);
+          }
+        }
       });
+    }
+    finally {
+      exportSlots.release();
+    }
+  }
+
+  private void writeCsv(final CsvExport export, final Report report, final ReportQuery query) throws IOException {
+    final Writer out = new OutputStreamWriter(export.getOutputStream(), StandardCharsets.UTF_8);
+    final ReportCsvWriter csv = new ReportCsvWriter(out, report.columns);
+    csv.writeHeader();
+    // One row more than allowed, to know whether there are more
+    final String sql = reportSQLQueryBuilder.buildWrapperQuery(report.source, report.columns, query.firstRows(csvMaxRows + 1));
+    report.processor.streamSource(sql, report.bindVars, rs -> {
+      try {
+        final List<String> values = new ArrayList<>(report.columns.size());
+        for (long row = 1; rs.next(); row++) {
+          if (row > csvMaxRows) {
+            csv.writeTruncated(csvMaxRows);
+            break;
+          }
+          values.clear();
+          for (int i = 1; i <= report.columns.size(); i++) {
+            values.add(rs.getString(i));
+          }
+          csv.writeRow(values);
+        }
+      }
+      catch (IOException e) {
+        throw new UncheckedIOException(e);
+      }
       return null;
     });
+    out.flush();
   }
 
   /** Everything needed to query the report of a region. */

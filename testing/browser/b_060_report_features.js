@@ -145,6 +145,28 @@ run('Report features in the browser', {
       await t.eventually('opened anew it starts afresh', '1 - 15 of 10001', () => nav(page, MANY));
     },
 
+    'a sort column that is renamed is forgotten': async (t) => {
+      t.expected.push(/\/api\/filter\/json\/-17010.*_sortColumn/);
+      const setUp = (template, name) => t.sql(`update region set template_id = ${template} where id = ${REPORT};
+        update source set source = regexp_replace(source, 'name as "[A-Za-z]*"', 'name as "${name}"') where id = ${REPORT}`);
+      try {
+        for (const template of [-200, -102]) {
+          setUp(template, 'Name');
+          const page = await open(t);
+          await heading(page, REPORT, 'Name').click();
+          await t.eventually('sorted', '3,2,1,4,6,5', () => first(page, REPORT));
+          setUp(template, 'Title');
+          await page.reload();
+          await t.eventually('own order', '1,2,3,4,5,6', () => first(page, REPORT));
+          await heading(page, REPORT, 'Title').click();
+          await t.eventually('sorted by the new name', '3,2,1,4,6,5', () => first(page, REPORT));
+          await page.close();
+        }
+      } finally {
+        setUp(-200, 'Name');
+      }
+    },
+
     'a page that is gone leads to the last one there is': async (t) => {
       const page = await open(t);
       await t.search(page, REPORT, { rows: 5 });

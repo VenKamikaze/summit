@@ -136,6 +136,13 @@ Summit.Report = Summit.Report || {
       })
       .fail(function(xhr) {
         if(isCurrent()) {
+          if(xhr.status === 400 && reportInstance.sort != null) {
+            /* The sort column may have been renamed since it was chosen. */
+            reportInstance.sort = null;
+            that.doRequest(reportInstance, false);
+            that.saveState(reportInstance);
+            return;
+          }
           that.processFailedRequest(reportInstance, xhr);
         }
       });
@@ -157,9 +164,6 @@ Summit.Report = Summit.Report || {
     });
     $("#clearSearchButton-" + regionId).on("click", function() {
       searchForm[0].reset();
-      if(!instance.hasData()) {
-        instance.sort = null; /* it may be what the request failed on */
-      }
       that.startSearch(instance);
     });
     $("#searchRows-" + regionId).on("change", function() { that.startSearch(instance); });
@@ -190,7 +194,7 @@ Summit.Report = Summit.Report || {
   getSearch : function(reportInstance, without) {
     var search = reportInstance.search || [];
     if(reportInstance.sort != null) {
-      search = search.concat([{ name: "sortColumn", value: reportInstance.sort.column }, { name: "sortDirection", value: reportInstance.sort.direction }]);
+      search = search.concat([{ name: "_sortColumn", value: reportInstance.sort.column }, { name: "_sortDirection", value: reportInstance.sort.direction }]);
     }
     return search.filter(function(item) { return without.indexOf(item.name) < 0; });
   },

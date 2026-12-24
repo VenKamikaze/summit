@@ -1,8 +1,5 @@
 package org.awiki.kamikaze.summit.service.report;
 
-import java.io.IOException;
-import java.io.OutputStream;
-
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
 import org.springframework.util.MultiValueMap;
 
@@ -15,12 +12,9 @@ public interface PageFilteringService {
   public SourceProcessorResultTable filterPage(long applicationId, long pageId, final ReportQuery query, boolean getTotalCount, final MultiValueMap<String, String> parameterMap);
 
   /**
-   * Writes the rows of a report as CSV, see {@link ReportCsvWriter}: all pages, up to summit.report.csv-max-rows rows.
+   * Gets the rows of a report as CSV, see {@link ReportCsvWriter}: all pages, up to summit.report.csv-max-rows rows.
+   * The database is not needed any more once this returns. The caller closes the result.
+   * @throws org.awiki.kamikaze.summit.exception.ServiceBusyException if summit.report.csv-max-concurrent others are being made
    */
-  public void exportRegion(long regionId, final ReportQuery query, final MultiValueMap<String, String> parameterMap, final CsvDestination destination);
-
-  public interface CsvDestination {
-    /** Called once the query has succeeded, so that a failure before that can still be answered as an error. */
-    OutputStream open(final String reportName) throws IOException;
-  }
+  public CsvExport exportRegion(long regionId, final ReportQuery query, final MultiValueMap<String, String> parameterMap);
 }

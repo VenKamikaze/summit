@@ -39,7 +39,7 @@ class ReportCsvWriterTest {
 
     @Test
     void textThatLooksLikeAFormulaIsProtected() throws IOException {
-        for(String formula : List.of("=1+1", "+cmd|x", "-1+2", "@SUM(A1)", " =1+1", "+49 30 123")) {
+        for(String formula : List.of("=1+1", "+cmd|x", "-1+2", "@SUM(A1)", " =1+1", "+49 30 123", "\uFF1D1+1", "\uFF0B1", "\uFF0D1", "\uFF20x", "-1e", "-1e5+1")) {
             assertEquals("'" + formula, rowOf(TEXT, formula));
         }
         assertEquals("\"'\t=1+1\"", rowOf(TEXT, "\t=1+1"));
@@ -51,6 +51,8 @@ class ReportCsvWriterTest {
         assertEquals("-12.50", rowOf(NUMBER, "-12.50"));
         assertEquals("-1e-5", rowOf(NUMBER, "-1e-5"));
         assertEquals("-12.50", rowOf(TEXT, "-12.50"));
+        assertEquals("-1.5e-10", rowOf(TEXT, "-1.5e-10"));
+        assertEquals("+1E20", rowOf(TEXT, "+1E20"));
         assertEquals("a=b", rowOf(TEXT, "a=b"));
     }
 }

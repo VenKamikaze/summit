@@ -1,10 +1,14 @@
 package org.awiki.kamikaze.summit.controller;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
+import org.awiki.kamikaze.summit.exception.BadRequestException;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
+import org.awiki.kamikaze.summit.service.report.CsvExport;
 import org.awiki.kamikaze.summit.service.report.PageFilteringService;
 import org.awiki.kamikaze.summit.service.report.ReportQuery;
 import org.slf4j.Logger;
@@ -32,7 +36,7 @@ public class PageRestController {
   private static final Logger logger = LoggerFactory.getLogger(PageRestController.class);
 
   /** Parameters of this API itself; any other request parameter is a page parameter, as in PageRenderController. */
-  private static final Set<String> RESERVED_PARAMETERS = Set.of("filterType", "search", "ignoreCase", "sortColumn", "sortDirection",
+  private static final Set<String> RESERVED_PARAMETERS = Set.of("filterType", "search", "_ignoreCase", "_sortColumn", "_sortDirection",
           "page", "rows", "pageParams");
 
   private PageFilteringService filterService;
@@ -45,9 +49,9 @@ public class PageRestController {
   /*
    * Parameters of every method:
    *   filterType, search  exact (default), contains, startsWith or endsWith, and the text to search for in any column
-   *   ignoreCase          true: search what the page shows, so ignoring case, and Yes or No for a boolean
-   *   sortColumn          name of a column in the result; default is the report's own order
-   *   sortDirection       asc (default) or desc
+   *   _ignoreCase         true: search what the page shows, so ignoring case, and Yes or No for a boolean
+   *   _sortColumn         name of a column in the result; default is the report's own order
+   *   _sortDirection      asc (default) or desc
    *   page, rows          page number from 1, and rows per page; without them, or for 0 rows, all rows (not for CSV).
    *                       The total number of rows is only counted if rows is given.
    *   pageParams          page parameters as key:value,key2:value2. Any other request parameter is one too.
@@ -81,25 +85,41 @@ public class PageRestController {
 
   /** One report as a CSV file. */
   @GetMapping("/api/filter/csv/{regionId}")
-  public void exportRegion(@PathVariable String regionId, @RequestParam final MultiValueMap<String, String> requestParams, final HttpServletResponse response) {
+  public void exportRegion(@PathVariable String regionId, @RequestParam final MultiValueMap<String, String> requestParams,
+          final HttpServletResponse response) throws IOException {
     logger.info("Hit page /api/filter/csv/" + regionId);
-    filterService.exportRegion(Long.parseLong(regionId), toQuery(requestParams, null), toPageParameters(requestParams), reportName -> {
-      final String fileName = StringUtils.defaultIfBlank(StringUtils.strip(StringUtils.defaultString(reportName).replaceAll("[^\\p{L}\\p{N}._-]+", " "), " ."), "report");
+    try(CsvExport export = filterService.exportRegion(Long.parseLong(regionId), toQuery(requestParams, null), toPageParameters(requestParams))) {
+      final String fileName = StringUtils.defaultIfBlank(StringUtils.strip(StringUtils.defaultString(export.getReportName()).replaceAll("[^\\p{L}\\p{N}._-]+", " "), " ."), "report");
       response.setContentType("text/csv;charset=UTF-8");
       response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
               ContentDisposition.attachment().filename(fileName + ".csv", StandardCharsets.UTF_8).build().toString());
       response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-      return response.getOutputStream();
-    });
+      response.setContentLengthLong(export.getSize());
+      export.writeTo(response.getOutputStream());
+    }
   }
 
   private static ReportQuery toQuery(final MultiValueMap<String, String> params, final String searchColumn) {
-    final String page = params.getFirst("page");
-    final String rows = params.getFirst("rows");
-    final long rowsPerPage = rows == null ? 0 : Long.parseLong(rows);
-    return new ReportQuery(params.getFirst("filterType"), searchColumn, params.getFirst("search"), Boolean.parseBoolean(params.getFirst("ignoreCase")),
-            params.getFirst("sortColumn"), ReportQuery.parseDescending(params.getFirst("sortDirection")),
-            page == null || rowsPerPage == 0 ? 0 : Long.parseLong(page), rowsPerPage);
+    if(params.values().stream().flatMap(List::stream).anyMatch(value -> value.indexOf('\0') >= 0)) {
+      throw new BadRequestException("A parameter contains a character that cannot be used (code 0).");
+    }
+    final long rowsPerPage = parseCount(params, "rows");
+    final long page = rowsPerPage == 0 ? 0 : parseCount(params, "page");
+    return new ReportQuery(params.getFirst("filterType"), searchColumn, params.getFirst("search"), Boolean.parseBoolean(params.getFirst("_ignoreCase")),
+            params.getFirst("_sortColumn"), ReportQuery.parseDescending(params.getFirst("_sortDirection")), page, rowsPerPage);
+  }
+
+  /** As an int, so that the position of the first row fits in a long. */
+  private static long parseCount(final MultiValueMap<String, String> params, final String name) {
+    final String value = params.getFirst(name);
+    if(value == null) {
+      return 0;
+    }
+    final int count = Integer.parseInt(value);
+    if(count < 0) {
+      throw new BadRequestException("The parameter " + name + " cannot be negative.");
+    }
+    return count;
   }
 
   private static MultiValueMap<String, String> toPageParameters(final MultiValueMap<String, String> params) {
