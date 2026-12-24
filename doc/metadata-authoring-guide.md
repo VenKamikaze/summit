@@ -417,6 +417,9 @@ The selected option is whichever key string-equals the field's populated value
 add a `'none'` sentinel row (`select 'none', '- None -' union all ...`) and
 strip it in the Save SQL with `NULLIF(:bind, 'none')`.
 
+In the region's queries and field conditions, `:name` is the key of the selected option (VARCHAR), so a dropdown in a report
+region can filter it: see `doc/getting-started.md`, chapter 5.
+
 Other fields can have such a query too, for one value: `source_type_code 'dml_selcel'` with a
 field_source flag `'N'` always decides the value unless a parameter does;
 `default_source_type_code 'dml_selcel'` with flag `'Y'` only fills an empty field.

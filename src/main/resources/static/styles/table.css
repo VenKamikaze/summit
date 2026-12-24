@@ -88,6 +88,32 @@
   border-bottom: 1px solid var(--summit-line);
 }
 
+/* Fields of a report, such as a filter: the page may not have form.css */
+.regionContent[id^="regionFields"] > .field:has(> label) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.regionContent[id^="regionFields"] > .field > label {
+  flex: none;
+  font-weight: 600;
+}
+
+.regionContent[id^="regionFields"] > .field > :is(select, input[type="text"], input[type="number"], input[type="date"]) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 20rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.625rem;
+  border: 1px solid var(--summit-control-line);
+  border-radius: var(--summit-radius);
+  background: var(--summit-surface);
+  color: var(--summit-text);
+  font: inherit;
+}
+
 .regionContent[id^="mustacheReportRegion"] {
   overflow-x: auto;
 }
@@ -184,11 +210,7 @@
   .report-empty,
   .report-loading,
   .report-error,
-  .regionContent[id^="regionFields"] > .field-help {
-  flex: 1 0 100%;
-}
-
-.regionContent[id^="regionFields"]:has(.field) {
+  .regionContent[id^="regionFields"]:has(.field) {
     padding-inline: 1rem;
   }
 
