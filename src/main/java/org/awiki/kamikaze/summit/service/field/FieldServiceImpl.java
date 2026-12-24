@@ -10,6 +10,9 @@ import java.util.Map;
 
 import org.apache.commons.collections4.IterableUtils;
 import org.apache.commons.collections4.Predicate;
+import org.apache.commons.lang3.StringUtils;
+import org.awiki.kamikaze.summit.mapper.BindVarMapper;
+import org.awiki.kamikaze.summit.constants.FieldConstants;
 import org.awiki.kamikaze.summit.dto.render.FieldDto;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
@@ -131,6 +134,21 @@ public class FieldServiceImpl implements FieldService {
     // region that failed must not hide the values of the regions that did not.
     fieldsWithoutValues.addAll(fields);
     return fieldsWithoutValues;
+  }
+
+  @Override
+  public List<String> findInvalidNumbers(final RegionDto region, final MultiValueMap<String, String> parameterMap)
+  {
+    final List<String> messages = new ArrayList<>();
+    for(final RegionFieldDto regionField : region.getRegionFields()) {
+      final FieldDto field = regionField.getField();
+      final String value = parameterMap.getFirst(field.getName());
+      if(FieldConstants.TYPE_NUMBER.equals(field.getCodeFieldType()) && StringUtils.isNotBlank(value) && ! BindVarMapper.isNumber(value)) {
+        final boolean labelled = field.getLabel() != null && StringUtils.isNotBlank(field.getLabel().getText());
+        messages.add((labelled ? field.getLabel().getText() : field.getName()) + " must be a number.");
+      }
+    }
+    return messages;
   }
 
   @Override

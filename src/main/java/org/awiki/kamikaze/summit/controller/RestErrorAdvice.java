@@ -3,6 +3,7 @@ package org.awiki.kamikaze.summit.controller;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.awiki.kamikaze.summit.exception.BadRequestException;
 import org.awiki.kamikaze.summit.exception.ErrorDescriber;
 import org.awiki.kamikaze.summit.exception.ErrorDescription;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
@@ -33,6 +34,11 @@ public class RestErrorAdvice {
   @ExceptionHandler(ResourceNotFoundException.class)
   public ResponseEntity<Map<String, Object>> notFound(final ResourceNotFoundException e) {
     return error(HttpStatus.NOT_FOUND, new ErrorDescription(e.getMessage(), null, null));
+  }
+
+  @ExceptionHandler(BadRequestException.class)
+  public ResponseEntity<Map<String, Object>> badRequest(final BadRequestException e) {
+    return error(HttpStatus.BAD_REQUEST, new ErrorDescription(e.getMessage(), null, null));
   }
 
   /** From the controller's own parameters; numbers in report data fail inside a PageItemException. */

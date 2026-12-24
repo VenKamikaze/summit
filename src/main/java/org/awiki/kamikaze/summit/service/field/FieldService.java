@@ -82,4 +82,10 @@ public interface FieldService {
   public Collection<PageItem<String>> getAllFields(final PageDto pageDto);
   
   public List<String> getResponsibilities();
+
+  /**
+   * Finds the NUMBER fields of a region that a request gives a value that is not a number.
+   * @return a message per such field, naming it by its label if it has one
+   */
+  public List<String> findInvalidNumbers(final RegionDto region, final MultiValueMap<String, String> parameterMap);
 }

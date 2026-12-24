@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -20,6 +21,7 @@ import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.dto.render.PageRegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionFieldDto;
+import org.awiki.kamikaze.summit.exception.BadRequestException;
 import org.awiki.kamikaze.summit.exception.ErrorDescriber;
 import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
@@ -142,6 +144,12 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       throw pageNotFound(applicationId, pageId);
     }
     PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    if(! isError) { // otherwise this shows a refused submit again, possibly because of that very value
+      final List<String> invalidNumbers = findInvalidNumbers(pageDto, parameterMap);
+      if(! invalidNumbers.isEmpty()) {
+        throw new BadRequestException(StringUtils.join(invalidNumbers, " "));
+      }
+    }
     return substituteNotification(renderPageItems(pageDto, parameterMap), notificationMessages, isError);
   }
 
@@ -412,7 +420,10 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     submittedFormParams.set(REQUEST, submitAction); // set, not add: a submitted REQUEST parameter must never win. Set it even if it's empty, so we don't get null pointers if :REQUEST is used in a source statement.
 
     try {
-      final List<String> validationErrors = validationService.validate(pageDto.getValidations(), submittedFormParams);
+      List<String> validationErrors = findInvalidNumbers(pageDto, submittedFormParams);
+      if(validationErrors.isEmpty()) { // the page's own validations may cast these values to numbers
+        validationErrors = validationService.validate(pageDto.getValidations(), submittedFormParams);
+      }
       if(! validationErrors.isEmpty()) {
         final PageSubmitResult result = new PageSubmitResult();
         result.getErrors().addAll(validationErrors);
@@ -430,6 +441,12 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       result.getErrors().add(errorDescriber.describeFailedSubmit(e));
       return result;
     }
+  }
+
+  private List<String> findInvalidNumbers(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
+    return pageDto.getPageRegions().stream()
+        .flatMap(pageRegion -> fieldService.findInvalidNumbers(pageRegion.getRegionDto(), parameterMap).stream())
+        .distinct().collect(Collectors.toCollection(ArrayList::new));
   }
 
   private PageSubmitResult runPostProcessings(final PageDto pageDto, final MultiValueMap<String, String> pageState) {

@@ -18,6 +18,7 @@ pre { background: #f5f7fa; border: 1px solid #d9e2ec; padding: .8rem; white-spac
 <body>
 <main id="summit-error-page">
 <h1>{{#heading}}{{heading}}{{/heading}}{{^heading}}{{#error}}{{error}}{{/error}}{{/heading}}</h1>
+{{#submitErrors}}<p class="message">{{.}}</p>{{/submitErrors}}
 {{#message}}<p class="message">{{message}}</p>{{/message}}
 <dl>
 {{#application}}<dt>Application</dt><dd>{{application}}</dd>{{/application}}

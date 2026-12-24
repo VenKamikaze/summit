@@ -6,9 +6,11 @@ import java.util.Optional;
 
 import org.awiki.kamikaze.summit.domain.Application;
 import org.awiki.kamikaze.summit.domain.Page;
+import org.awiki.kamikaze.summit.exception.BadRequestException;
 import org.awiki.kamikaze.summit.exception.ErrorDescriber;
 import org.awiki.kamikaze.summit.exception.ErrorDescription;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
+import org.awiki.kamikaze.summit.exception.SubmitNotShownException;
 import org.awiki.kamikaze.summit.repository.ApplicationRepository;
 import org.awiki.kamikaze.summit.repository.PageRepository;
 import org.slf4j.Logger;
@@ -43,6 +45,21 @@ public class PageErrorAdvice {
   public ModelAndView notFound(final ResourceNotFoundException e, final HttpServletRequest request) {
     logger.info("Not found: " + e.getMessage());
     return errorPage(HttpStatus.NOT_FOUND, "Page not found", new ErrorDescription(e.getMessage(), null, null), request);
+  }
+
+  @ExceptionHandler(BadRequestException.class)
+  public ModelAndView badRequest(final BadRequestException e, final HttpServletRequest request) {
+    logger.info("Bad request: " + e.getMessage());
+    return errorPage(HttpStatus.BAD_REQUEST, "This request is not valid", new ErrorDescription(e.getMessage(), null, null), request);
+  }
+
+  @ExceptionHandler(SubmitNotShownException.class)
+  public ModelAndView submitNotShown(final SubmitNotShownException e, final HttpServletRequest request) {
+    logger.error("Failed to show the form again after a refused submit: " + request.getRequestURI(), e);
+    final ErrorDescription renderFailure = errorDescriber.describe(e.getCause(), "An unexpected error occurred.");
+    final ModelAndView page = errorPage(HttpStatus.INTERNAL_SERVER_ERROR, "Your changes were not saved",
+            new ErrorDescription("The form could not be shown again: " + renderFailure.message(), renderFailure.location(), renderFailure.source()), request);
+    return page.addObject("submitErrors", e.getSubmitErrors());
   }
 
   @ExceptionHandler(Exception.class)

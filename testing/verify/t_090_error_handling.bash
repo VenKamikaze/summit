@@ -87,7 +87,38 @@ assert_contains "duplicate application number" 'a record with the same value alr
 assert_contains "name is kept" 'value="ZZ dup"'
 assert_contains "still a create form" 'name="Save"'
 
+echo "The reason of a refused submit is shown even if the page cannot be rendered again"
+http_get "${RUN}/-19006?key=taken"
+assert_http_ok "GET with the key in the URL"
+http_post_form_body "${RUN}/-19006?key=taken" "__SUMMIT_FORM_ID__=form--19060" "qty=1" "name=taken" "Save=Save"
+assert_eq "failed submit" "500" "${RESPONSE_CODE}"
+assert_contains "reason comes first" '<h1>Your changes were not saved</h1>
+<p class="message">Nothing was changed: a record with the same value already exists.'
+assert_contains "render failure comes second" 'The form could not be shown again: No value supplied for the SQL parameter &#39;key&#39;'
+http_post_form_body "${RUN}/-19006?key=taken" "__SUMMIT_FORM_ID__=form--19060" "qty=1" "name=" "Save=Save"
+assert_contains "failed validation, escaped" '<p class="message">Name is &lt;required&gt;.</p>'
+
+echo "A value that is not a number is refused in a NUMBER field"
+http_get "/run/-20000/-21100?pageParams=id:0"
+http_post_form_body "/run/-20000/-21100" "__SUMMIT_FORM_ID__=form--21100" "id=0" "application_num=12x" "name=ZZ number" "Save=Save"
+assert_http_ok "form is shown again"
+assert_contains "error names the field" '<div class="summit-error">Application Number must be a number.</div>'
+assert_contains "value is kept" 'value="12x"'
+assert_contains "other value is kept" 'value="ZZ number"'
+assert_not_contains "form is intact" 'regionError-'
+assert_sql "nothing saved" "0" "select count(*) from application where name = 'ZZ number'"
+http_get "/run/-20000/-21100?pageParams=id:abc"
+assert_eq "in a page URL" "400" "${RESPONSE_CODE}"
+assert_contains "page says why" 'id must be a number.'
+http_post_form_body "${RUN}/-19006" "__SUMMIT_FORM_ID__=form--19060" "name=x" "qty=12x" "Save=Save"
+assert_contains "before a validation that casts it" '<p class="message">qty must be a number.</p>'
+http_get "/api/filter/json/-19050?pageParams=min:abc"
+assert_eq "in an API call" "400" "${RESPONSE_CODE}"
+assert_json "API says why" '.message' "min must be a number."
+
 echo "Reports with any column name can be searched and paged"
+http_get "${RUN}/-19005?min=5"
+assert_not_contains "page with a report ending in a semicolon and a comment renders" 'regionError-'
 NAMES="/api/filter/json/-19050?pageParams=min:5"
 http_get "${NAMES}&page=2&rows=10&search=item%201&filterType=startsWith"
 assert_http_ok "search and page 2"
@@ -97,9 +128,21 @@ http_get "${NAMES}&page=1&rows=5&search=60&filterType=exact"
 assert_json "match in a column with quotes in its name" '.body[].cells[1].value' "item 6"
 http_get "${NAMES}&page=3&rows=5"
 assert_json "paging without a search" '[.body[].cells[0].value] | join(",")' "16,17,18,19,20"
-assert_json "column names are unchanged" '[.header.cells[].value] | join(",")' 'id,Item Name,the "best" Value'
+assert_json "column names are unchanged" '[.header.cells[].value] | join(",")' 'id,Item Name,the "best" Value,Item Name'
 http_get "/api/filter/-19000/-19005/Item%20Name?pageParams=min:5&page=1&rows=5&search=item%207&filterType=exact"
 assert_json "search in one column" '.body[].cells[0].value' "7"
+http_get "${NAMES}&page=1&rows=5&search=700&filterType=exact"
+assert_json "match in the second of two columns with the same name" '.body[].cells[0].value' "7"
+assert_json "both keep their own values" '[.body[].cells[1,3].value] | join(",")' "item 7,700"
+http_get "/api/filter/-19000/-19005/Item%20Name?pageParams=min:5&page=1&rows=5&search=700&filterType=exact"
+assert_json "search by a name that two columns have" '.totalCount' "1"
+http_get "${NAMES}&page=1&rows=5&search=item%207"
+assert_json "search is exact by default" '.totalCount' "1"
+http_get "${NAMES}&page=1&rows=5&search=7&filterType=fuzzy"
+assert_eq "unknown filter type" "400" "${RESPONSE_CODE}"
+assert_json "is named" '.message | startswith("Unknown filterType")' "true"
+http_get "/api/filter/json/-19011?page=2&rows=2"
+assert_json "paging in a report with its own limit" '.body[].cells[0].value' "3"
 http_get "/api/filter/json/-21000?page=1&rows=5&search=Summit%20IDE&filterType=contains"
 assert_http_ok "search in the IDE applications list"
 
