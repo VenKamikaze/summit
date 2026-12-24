@@ -47,7 +47,7 @@ assert_contains "Create button passes id:0 + pageId in pageParams format" \
 echo "Regions report API lists the page's regions"
 http_get_region_json "-23000" "pageId:-21000"
 assert_http_ok "GET region JSON"
-assert_json "first column is 'id'" '.header.cells[0].value' "id"
+assert_json "first column is '_id'" '.header.cells[0].value' "_id"
 assert_json "applications list region listed" '.body[0].cells[1].value' "Applications"
 
 echo "Create mode (pageParams=id:0,pageId:${HOST_ID})"

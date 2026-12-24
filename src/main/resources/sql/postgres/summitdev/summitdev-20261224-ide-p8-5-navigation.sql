@@ -140,7 +140,7 @@ insert into page (id, template_id, name) values
 insert into application_page (id, application_id, page_id, page_num) values
   (-28300, -20000, -28300, 23);
 insert into source (id, source) values
-  (-28300, 'select id, entry as "Entry", opens as "Opens", num as "Order" from summit_ide_navigation_list(CAST(:applicationId as BIGINT)) order by path'),
+  (-28300, 'select id as _id, entry as "Entry", opens as "Opens", num as "Order" from summit_ide_navigation_list(CAST(:applicationId as BIGINT)) order by path'),
   (-28301, '##__CONTEXTPATH__##/run/-20000/-28400?pageParams=id:'),
   (-28302, 'The menu of the application. Without entries it lists the pages that can be opened without parameters. The first entry you create replaces that list, or adds to it.'),
   (-28303, 'location.href=''##__CONTEXTPATH__##/run/-20000/-28400?pageParams=id:0,applicationId:'' + document.getElementById(''-28300'').value;');

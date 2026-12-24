@@ -96,9 +96,9 @@ values (-23000, -23000, -23000, 1);
 
 -- Report source: binds come from the region's FIELDS (pageId is a NUMBER
 -- field -> numeric bind), so compare the numeric column directly.
--- First column MUST be aliased plain lowercase 'id' for row links.
+-- The column _id is the key for the row links, and not shown.
 insert into source (id, "source")
-values (-23000, 'select r.id, r.name as "Region Name", pr.region_num as "Region Number", r.code_region_type as "Region Type" from page_region pr join region r on pr.region_id = r.id where pr.page_id = :pageId order by pr.region_num');
+values (-23000, 'select r.id as _id, r.name as "Region Name", pr.region_num as "Region Number", r.code_region_type as "Region Type" from page_region pr join region r on pr.region_id = r.id where pr.page_id = :pageId order by pr.region_num, pr.id');
 
 insert into region_source (id, region_id, source_id)
 values (-23000, -23000, -23000);
@@ -223,7 +223,7 @@ insert into label (id, template_id, label_type_code, text, notes) values
   (-23103, -1000, 'LEFT_MAND', 'Position',            'Template position slot'),
   (-23104, -1000, 'LEFT_MAND', 'Region Type',         'Report / Form'),
   (-23105, -1000, 'LEFT_MAND', 'Source Type',         'How the region source is processed'),
-  (-23106, -1000, 'LEFT_OPT',  'Region Source (SQL)', 'e.g. the report query; first column aliased id for row links');
+  (-23106, -1000, 'LEFT_OPT',  'Region Source (SQL)', 'e.g. the report query; the key as _id for row links');
 
 insert into field_label (id, field_id, label_id) values
   (-23100, -23102, -23100),
@@ -261,7 +261,7 @@ values (-23105, -23111, -23110, 'Y');
 -- Help texts
 insert into source (id, "source") values
   (-23191, 'A report shows the rows of a query. A form holds fields and buttons, and gets its values from a processing of the page. The standard template and source type fit the region type.'),
-  (-23192, 'Only for a report: a query, whose column aliases are the headings. To open a page when a row is clicked, the first column must be the key of the row with the alias id, for example: select id, name as "Name" from customer order by name. Write :shopId for the value of a (hidden) field shopId of this region; add that field after saving. To compare it with a number column, give it the data type Number; with a text field write CAST(shop_id as VARCHAR) = :shopId.'),
+  (-23192, 'Only for a report: a query, whose column aliases are the headings. To open a page when a row is clicked, the query must have the key of the row with the alias _id, which is not shown, for example: select id as _id, name as "Name" from customer order by name, id. Write :shopId for the value of a (hidden) field shopId of this region; add that field after saving. To compare it with a number column, give it the data type Number; with a text field write CAST(shop_id as VARCHAR) = :shopId.'),
   (-23193, 'Regions show from top to bottom in the order of their numbers. Leave it blank to add this one at the end.');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
