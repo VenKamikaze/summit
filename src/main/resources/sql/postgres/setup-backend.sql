@@ -27,7 +27,7 @@ insert into template select -63, null, 'Input Item - DropDown', 'org.awiki.kamik
 insert into template select -64, null, 'Input Item - TextArea', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<textarea name="##__NAME__##" id="##__ID__##" rows="10" cols="80">##__DATA__##</textarea>##__LABEL-RIGHT__##</div>'; -- added 2026-07-02 for the IDE region form (multi-line SQL entry); existing DBs get it via summitdev-20260702-ide-p5-regions.sql
 
 -- Non-selectable template items belong in the -1000 range 
-insert into template select -1000, null, 'Label', 'org.awiki.kamikaze.summit.dto.render.LabelDto', '<label class="##__LABEL-CLASS__##" ##__LABEL-FOR__## id="##__ID__##">##__DATA__##</label>'; 
+insert into template select -1000, null, 'Label', 'org.awiki.kamikaze.summit.dto.render.LabelDto', '<label class="##__LABEL-CLASS__##" ##__LABEL-FOR__## id="label-##__ID__##">##__DATA__##</label>'; 
 -- the following is a dropdown 'option' kvp which is a child template of dropdown
 insert into template select -1063, -63, 'DropDown Option Item', 'org.awiki.kamikaze.summit.dto.render.DropDownOptionItemDto', '<option ##__SELECTED__## value="##__KEY__##">##__DATA__##</option>'; 
 
