@@ -85,7 +85,7 @@ public interface FieldService {
 
   /**
    * Finds the NUMBER fields of a region that a request gives a value that is not a number.
-   * @return a message per such field, naming it by its label if it has one
+   * @return a message for each such field by field name; it has the label if there is one
    */
-  public List<String> findInvalidNumbers(final RegionDto region, final MultiValueMap<String, String> parameterMap);
+  public Map<String, String> findInvalidNumbers(final RegionDto region, final MultiValueMap<String, String> parameterMap);
 }

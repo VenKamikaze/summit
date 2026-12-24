@@ -48,7 +48,8 @@ ide() { # <page id> <button> <name=value>... ; ends on the page the IDE goes to
 new_id() { echo "${LANDED##*id=}"; }
 field() { # <region> <num> <name> <template> <type> <default source> <condition type> <condition> <label>
   ide -24100 Save "id=0" "regionId=$1" "field_num=$2" "name=$3" "template_id=$4" "field_type_code=$5" "source_type_code=static" "source=" \
-    "default_source_type_code=none" "default_source=$6" "condition_type=${7:-none}" "condition_source=$8" "label=$9" "label_type_code=LEFT_OPT"
+    "default_source_type_code=none" "default_source=$6" "condition_type=${7:-none}" "condition_source=$8" "label=$9" "label_type_code=LEFT_OPT" \
+    "help_text=" "placeholder=" "max_length=" "checked_value=" "unchecked_value="
 }
 PROCESSING=(id pageId processing_type_code processing_num source_type_code source select_fields success_message buttons condition_type condition_source)
 VALIDATION=(id pageId validation_type_code field_name source error_message name validation_num buttons condition_type condition_source)

@@ -266,7 +266,12 @@ create table FIELD
   --WAS: SOURCE character varying(32000),
   --WAS: DEFAULT_SOURCE character varying(32000),
   -- Note: joins through FIELD_SOURCE to store source.
-  NOTES character varying(4000)
+  NOTES character varying(4000),
+  HELP_TEXT character varying(4000), -- shown below the input
+  PLACEHOLDER character varying(200),
+  MAX_LENGTH integer, -- enforced by the browser only
+  CHECKED_VALUE character varying(200), -- of a checkbox, Y if null
+  UNCHECKED_VALUE character varying(200) -- of a checkbox, N if null
   --added 2019-02-17, but was not used. maybe something to consider for future? PROCESSOR_CLASS character varying(4000)
   --HAS_LABEL character varying(1),
   --LABEL character varying(4000)
