@@ -11,6 +11,22 @@
 
 START TRANSACTION;
 
+-- What an application is to the developer: '' for one of their own.
+-- The example is test_dml.sql. Summit's own are those of IdeAccess.IDE_APPLICATION_IDS.
+create or replace function summit_ide_application_kind(p_id bigint, p_application_num bigint, p_name text) returns text
+language sql immutable as $fn$
+  select case when p_id in (-1, -10000, -20000) then 'Part of Summit'
+              when p_application_num = 1 and p_name = 'Test Application' then 'Example' else '' end
+$fn$;
+
+-- Introduction for an installation without applications, see the end of this file
+delete from field_conditional where id = -21060;
+delete from conditional where id = -21060;
+delete from field_source where id = -21060;
+delete from region_field where id = -21060;
+delete from field where id = -21060;
+delete from source where id in (-21060, -21061);
+
 delete from field_source where id in (-21001, -21002, -21003);
 delete from region_field where id in (-21001, -21002, -21003);
 delete from field where id in (-21001, -21002, -21003);
@@ -37,8 +53,9 @@ values (-21000, -21000, -21000, 1);
 
 -- Report source. The first column MUST be aliased plain lowercase 'id':
 -- summit-report.js looks for a header cell named 'id' to build row links.
+-- The developer's own applications come first.
 insert into source (id, "source")
-values (-21000, 'select id, application_num as "Application Number", name as "Application Name" from application order by name');
+values (-21000, 'select id, application_num as "Application Number", name as "Application Name", summit_ide_application_kind(id, application_num, name) as "Kind" from application order by summit_ide_application_kind(id, application_num, name), name');
 
 insert into region_source (id, region_id, source_id)
 values (-21000, -21000, -21000);
@@ -49,7 +66,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
 values (-21001, -50, 'applications-sprt-link', 'static', 'TEXT', 'static');
 
 insert into region_field (id, region_id, field_id, field_num)
-values (-21001, -21000, -21001, 1);
+values (-21001, -21000, -21001, 0);
 
 insert into source (id, "source")
 values (-21001, '##__CONTEXTPATH__##/run/-20000/-21100?pageParams=id:');
@@ -89,5 +106,32 @@ values (-21003, 'location.href=''##__CONTEXTPATH__##/run/-20000/-26200'';');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-21003, -21003, -21003, 'Y');
+
+-- Introduction, as long as there are no applications of the developer's own
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-21060, -90, 'introduction', 'static', 'TEXT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-21060, -21000, -21060, 1);
+
+insert into source (id, "source") values
+  (-21060, 'A Summit application is a set of pages with reports and forms on the tables of this database. You build it here, by filling in forms, and every change shows as soon as you save it.
+
+To make your first one:
+1. Have a table with a primary key in this database.
+2. Press Create Application, give it a name and choose that table. Summit makes a report and a form for it.
+3. Run it. The bar at the bottom of its pages leads back to where each part is edited.
+
+A worked example is in doc/getting-started.md of the Summit source.'),
+  (-21061, 'select 1 where exists (select 1 from application where summit_ide_application_kind(id, application_num, name) = '''')');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-21060, -21060, -21060, 'Y');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-21060, -21061, 'dml_selcel', 'NOTEXISTS');
+
+insert into field_conditional (id, field_id, conditional_id)
+values (-21060, -21060, -21060);
 
 COMMIT;
