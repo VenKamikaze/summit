@@ -336,7 +336,8 @@ public class FieldDto implements PageItem<String> {
     if(StringUtils.isNotEmpty(placeholder)) {
       attributes.append(" placeholder=\"").append(escapeDataForTemplate(placeholder)).append('"');
     }
-    if(maxLength != null && maxLength > 0) {
+    // Browsers count characters outside the BMP twice, and would refuse any other change of such a value
+    if(maxLength != null && maxLength > 0 && StringUtils.length(getProcessedSource()) <= maxLength) {
       attributes.append(" maxlength=\"").append(maxLength).append('"');
     }
     if(! errors.isEmpty()) {

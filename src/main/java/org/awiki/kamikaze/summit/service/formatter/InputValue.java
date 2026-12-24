@@ -64,7 +64,7 @@ public record InputValue(String template, String value)
       return isUrl(value) ? new InputValue(template, value) : asText(template, URL, value);
     }
     if(template.contains(NUMBER)) {
-      return NUMBER_VALUE.matcher(value).matches() ? new InputValue(template, value) : asText(template, NUMBER, value);
+      return NUMBER_VALUE.matcher(value).matches() && Double.isFinite(Double.parseDouble(value)) ? new InputValue(template, value) : asText(template, NUMBER, value);
     }
     if(template.contains(DATE)) {
       final LocalDateTime date = parse(value);

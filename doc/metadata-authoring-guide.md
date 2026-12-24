@@ -148,8 +148,11 @@ ordinary metadata: adjust it with the IDE forms. What it decides for you:
 - A blank value is stored as NULL. Not-null columns get a NOT_NULL validation, typed
   columns a `summit_valid_input('<type>', :field)` one, and unique keys a NOTEXISTS one
   that compares values, not text (`summit_clean_input`).
+- Input items follow the column: date, timestamp, numeric and not-null boolean (a checkbox; a nullable
+  one is a drop-down, as a checkbox would lose the null), and email or URL if the name ends in `email`,
+  `url` or `website`. A `timestamptz` is text with its zone. The comment on a column becomes the help text.
 - Update keeps a text column if `summit_unchanged(col, :field)`: forms cannot tell `''`
-  from NULL, and a single-line input drops line breaks. Do the same in your own forms.
+  from NULL, and browsers change line breaks. Do the same in your own forms.
 - A blank `id` means a new row. 0 can be a key, so do not use it for this.
 - New rows start with the column defaults, from a second RENDER_PG1 processing.
 - Foreign keys become dropdowns, or a typed key if the other table has over 1000 rows.

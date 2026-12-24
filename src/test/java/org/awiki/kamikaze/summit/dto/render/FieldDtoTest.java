@@ -52,6 +52,15 @@ class FieldDtoTest {
     }
 
     @Test
+    void aValueThatIsTooLongForTheBrowserCanBeEdited() {
+        field.setMaxLength(3);
+        setValue("abc");
+        assertEquals(" maxlength=\"3\"", variable("ATTRIBUTES"));
+        setValue("\uD83D\uDE00\uD83D\uDE00"); // two characters in the database
+        assertEquals("", variable("ATTRIBUTES"));
+    }
+
+    @Test
     void describesTheInputByWhatIsThere() {
         field.setHelpText("help");
         assertEquals(" aria-describedby=\"-5-help\"", variable("ATTRIBUTES"));

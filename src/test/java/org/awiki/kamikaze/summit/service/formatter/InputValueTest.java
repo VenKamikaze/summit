@@ -26,6 +26,7 @@ class InputValueTest {
         "datetime-local, 2027-01-15, 2027-01-15T00:00",
         "number, -12.50, -12.50",
         "number, 1e3, 1e3",
+        "number, 1e+30, 1e+30",
         "text, anything, anything",
         "email, first.last+tag@mail.example.com, first.last+tag@mail.example.com",
         "url, https://example.com/a?b=c&d=1#e, https://example.com/a?b=c&d=1#e",
@@ -56,6 +57,7 @@ class InputValueTest {
         "datetime-local, 2027-01-15 09:30:00+00",
         "datetime-local, 2027-01-15 25:30",
         "number, NaN",
+        "number, 1e999",                     // more than a browser can count
         "number, twelve",
         "email, ' a@example.com'",           // the browser would cut off the space
         "email, ann",                        // the browser would not submit the form
