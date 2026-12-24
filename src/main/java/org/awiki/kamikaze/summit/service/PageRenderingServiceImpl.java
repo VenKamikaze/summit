@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -555,7 +556,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       final PageSubmitResult result = transaction.execute(status -> runPostProcessings(pageDto, pageState));
       submittedFormParams.putAll(pageState);
       if(result.getBranchTarget() == null) {
-        removePasswords(pageDto, submittedFormParams); // the redirect has the parameters in its URL
+        findPasswordNames(pageDto).forEach(submittedFormParams::remove);
       }
       return result;
     }
@@ -600,14 +601,10 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     }
   }
 
-  private void removePasswords(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
-    for(final PageRegionDto pageRegion : pageDto.getPageRegions()) {
-      for(final RegionFieldDto regionField : pageRegion.getRegionDto().getRegionFields()) {
-        if(InputValue.isPassword(regionField.getField().getTemplate())) {
-          parameterMap.remove(regionField.getField().getName());
-        }
-      }
-    }
+  /** The fields for a password as it was typed, and for the hash of a new one (NewPasswordFields). */
+  private static Set<String> findPasswordNames(final PageDto pageDto) {
+    return pageDto.getPageRegions().stream().flatMap(pageRegion -> pageRegion.getRegionDto().getRegionFields().stream()).map(RegionFieldDto::getField)
+        .filter(field -> InputValue.isPassword(field.getTemplate()) || NewPasswordFields.isNewPassword(field)).map(FieldDto::getName).collect(Collectors.toSet());
   }
 
   private Map<String, String> findInvalidNumbers(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
@@ -633,6 +630,9 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         pageState.set(selected.getFieldName(), selected.getFieldValue().getResultValue());
       }
     }
+
+    // What a branch makes is a URL. Not only for what was submitted: a processing may have selected a password.
+    findPasswordNames(pageDto).stream().filter(pageState::containsKey).forEach(name -> pageState.set(name, StringUtils.EMPTY));
 
     start = System.nanoTime();
     result.setBranchTarget(processPageBranch(pageDto.getPagePostProcessingBranches(), pageState));

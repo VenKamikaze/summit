@@ -65,6 +65,7 @@ http_post_form "/run/-20000/-29200" "__SUMMIT_FORM_ID__=form--29200" "id=" "appl
 follow
 assert_contains "imported" "Application imported."
 assert_contains "says that users are missing" "It needs a login, but has no users yet: they are not part of an export."
+assert_not_contains "and not that it is open" "Everyone can open it"
 IMPORT="$(number_of 39332)"
 assert_eq "same settings" "$(settings ${A})" "$(settings "${IMPORT}")"
 assert_eq "a visitor may open the same" "302 302 200 302 " "$(visitor "${IMPORT}")"
@@ -75,7 +76,13 @@ http_get "/run/-20000/-29200"
 http_post_form "/run/-20000/-29200" "__SUMMIT_FORM_ID__=form--29200" "id=" "application_source=${OLD}" "application_num=39333" "name=ZZ Old" "Import=Import"
 follow
 assert_not_contains "nothing about a login" "It needs a login"
+assert_contains "but that it is open, and where to change that" "Everyone can open it. You can change that under Users and access."
 assert_eq "an export from before there were settings is public" "PUBLIC Mine: Staff: Front: Shares:" "$(settings "$(number_of 39333)")"
+MIXED="$(jq '.application.access_code = "PUBLIC"' <<< "${EXPORT}")"
+http_get "/run/-20000/-29200"
+http_post_form "/run/-20000/-29200" "__SUMMIT_FORM_ID__=form--29200" "id=" "application_source=${MIXED}" "application_num=39334" "name=ZZ Mixed" "Import=Import"
+follow
+assert_contains "public, with a page that needs a role" "Everyone can open it, except for pages that need a login."
 
 echo "Copy a page"
 http_get "/run/-20000/-29400?id=-39320&applicationId=${A}"
