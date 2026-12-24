@@ -24,6 +24,14 @@
 
 START TRANSACTION;
 
+-- Run button, see the end of this file
+delete from field_conditional where id = -36100;
+delete from conditional where id = -36100;
+delete from field_source where id = -36100;
+delete from region_field where id = -36100;
+delete from field where id = -36100;
+delete from source where id in (-36100, -36110);
+
 -- The Users and access button; its page has the rest of this id block (p12).
 delete from field_conditional where id = -32900;
 delete from field_source where id = -32900;
@@ -116,7 +124,7 @@ insert into region_field (id, region_id, field_id, field_num) values
   (-21103, -21100, -21103, 4),
   (-21104, -21100, -21104, 5),
   (-21105, -21100, -21105, 6),
-  (-21106, -21100, -21106, 7);
+  (-21106, -21100, -21106, 25);
 
 -- Labels for the editable fields
 insert into label (id, template_id, label_type_code, text, notes) values
@@ -392,5 +400,25 @@ values (-21191, -21192, 'dml_selcel', 'EXISTS');
 
 insert into field_conditional (id, field_id, conditional_id)
 values (-21191, -21191, -21191);
+
+-- Run application: opens it in a new tab.
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-36100, -81, 'Run application', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-36100, -21100, -36100, 9);
+
+insert into source (id, "source") values
+  (-36100, 'window.open(''##__CONTEXTPATH__##/run/'' + document.getElementById(''-21100'').value);'),
+  (-36110, 'select 1 from application_page where application_id = :id');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-36100, -36100, -36100, 'Y');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-36100, -36110, 'dml_selcel', 'EXISTS');
+
+insert into field_conditional (id, field_id, conditional_id)
+values (-36100, -36100, -36100);
 
 COMMIT;

@@ -180,6 +180,8 @@ begin
       v_advice := format(':%1$s is a number, because its field has the data type Number. To compare it with text, write CAST(:%1$s as VARCHAR).', v_bind);
     elsif v_type is not null then
       v_advice := format(':%1$s is text. Write CAST(NULLIF(:%1$s, '''') as %2$s): blank becomes null.', v_bind, upper(v_type));
+    elsif v_message like 'Operator does not exist%' and v_message !~* '\m(smallint|integer|bigint|numeric|real|double precision)\M' then
+      v_advice := format(':%1$s is text, unlike the column. Compare CAST(column as VARCHAR) = :%1$s.', v_bind);
     elsif v_message like 'Operator does not exist%' and p_field_binds then
       v_advice := format(':%1$s is text. If it is a number, give the field %1$s the data type Number; otherwise compare CAST(column as VARCHAR) = :%1$s.', v_bind);
     elsif v_message like 'Operator does not exist%' then

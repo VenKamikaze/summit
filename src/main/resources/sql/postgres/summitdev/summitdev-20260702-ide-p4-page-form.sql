@@ -29,6 +29,14 @@
 
 START TRANSACTION;
 
+-- Run button, see the end of this file
+delete from field_conditional where id = -36101;
+delete from conditional where id = -36101;
+delete from field_source where id = -36101;
+delete from region_field where id = -36101;
+delete from field where id = -36101;
+delete from source where id in (-36101, -36111);
+
 -- Buttons to the pages of summitdev-20261224-ide-p9-lifecycle.sql, see the end of this file
 delete from field_conditional where id in (-22050, -22051);
 delete from conditional where id in (-22050, -22051, -22053);
@@ -123,7 +131,7 @@ insert into region_field (id, region_id, field_id, field_num) values
   (-22005, -22000, -22005, 6),
   (-22006, -22000, -22006, 7),
   (-22007, -22000, -22007, 8),
-  (-22008, -22000, -22008, 9);
+  (-22008, -22000, -22008, 22);
 
 -- Labels for the editable fields
 insert into label (id, template_id, label_type_code, text, notes) values
@@ -347,5 +355,25 @@ values (-22009, -22017, 'dml_selcel', 'EXISTS');
 
 insert into field_conditional (id, field_id, conditional_id)
 values (-22009, -22009, -22009);
+
+-- Run page: opens it in a new tab.
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-36101, -81, 'Run page', 'static', 'SUBMIT', 'dml_selcel');
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-36101, -22000, -36101, 10);
+
+insert into source (id, "source") values
+  (-36101, 'select summit_ide_run_script(:id, null, :applicationId)'),
+  (-36111, 'select 1 from page where id = :id');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-36101, -36101, -36101, 'Y');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-36101, -36111, 'dml_selcel', 'EXISTS');
+
+insert into field_conditional (id, field_id, conditional_id)
+values (-36101, -36101, -36101);
 
 COMMIT;

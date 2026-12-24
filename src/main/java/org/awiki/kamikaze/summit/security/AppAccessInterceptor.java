@@ -25,11 +25,14 @@ import jakarta.servlet.http.HttpServletResponse;
  * decides who the current user is (AppUser.current()).
  *
  * It goes by the variables in the path of the controller mapping, as parsed by Spring MVC: any mapping with a
- * {regionId}, or an {applicationId} and {pageId}, is covered. A mapping below /run or /api/filter without them is refused.
+ * {regionId}, or an {applicationId} and {pageId}, is covered. A mapping below /run or /api/filter without them is refused,
+ * except for the start of an application, which only redirects to a page or the login.
  */
 @Component
 public class AppAccessInterceptor implements HandlerInterceptor
 {
+  private static final String START_PATTERN = "/run/{applicationId}";
+
   private final AppAccess access;
   private final AppLogins logins;
   private final LoginRequiredResponse loginRequired;
@@ -67,6 +70,11 @@ public class AppAccessInterceptor implements HandlerInterceptor
       return checkPage(variables, request, response);
     }
     final String pattern = String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+    if(pattern.equals(START_PATTERN)) {
+      final Long applicationId = parse(variables, "applicationId");
+      AppUser.setCurrent(applicationId == null ? null : logins.findUser(request, applicationId));
+      return true;
+    }
     if(pattern.startsWith("/run") || pattern.startsWith("/api/filter")) {
       throw new ResourceNotFoundException("Unknown address.");
     }

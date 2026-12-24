@@ -21,7 +21,7 @@ public interface NavigationService
 
   /**
    * @param user who is logged in to the application, null if nobody is
-   * @return the first page or address in the navigation that this user can open; null if there is none
+   * @return the address of the first page in the navigation that this user can open; null if there is none
    */
   String getHomeUrl(long applicationId, AppUser user);
 }

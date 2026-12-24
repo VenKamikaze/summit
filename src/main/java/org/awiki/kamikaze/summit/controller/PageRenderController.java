@@ -6,7 +6,11 @@ import java.util.Set;
 
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.exception.SubmitNotShownException;
+import org.awiki.kamikaze.summit.security.AppAccess;
+import org.awiki.kamikaze.summit.security.AppAccessInterceptor;
+import org.awiki.kamikaze.summit.security.AppUser;
 import org.awiki.kamikaze.summit.service.DevToolbar;
+import org.awiki.kamikaze.summit.service.NavigationService;
 import org.awiki.kamikaze.summit.service.PageRenderingService;
 import org.awiki.kamikaze.summit.service.PageRenderingServiceImpl;
 import org.awiki.kamikaze.summit.service.PageSubmitResult;
@@ -20,11 +24,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.view.RedirectView;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -46,6 +52,8 @@ public class PageRenderController {
 
   private PageRenderingService renderService;
   private DevToolbar devToolbar;
+  private NavigationService navigationService;
+  private AppAccess appAccess;
 
   @Autowired
   public void setRenderService(PageRenderingService renderService) {
@@ -55,6 +63,36 @@ public class PageRenderController {
   @Autowired
   public void setDevToolbar(DevToolbar devToolbar) {
     this.devToolbar = devToolbar;
+  }
+
+  @Autowired
+  public void setNavigationService(NavigationService navigationService) {
+    this.navigationService = navigationService;
+  }
+
+  @Autowired
+  public void setAppAccess(AppAccess appAccess) {
+    this.appAccess = appAccess;
+  }
+
+  /**
+   * Leads to the first page in the navigation of an application that the user can open, or to its login if one is
+   * needed first. It must stay a mere redirect: AppAccessInterceptor lets it through, as access is decided on at the target.
+   */
+  @GetMapping("/run/{applicationId}")
+  public RedirectView start(@PathVariable String applicationId, HttpServletRequest request) {
+    final long id = toId(applicationId);
+    final AppUser user = AppUser.current();
+    String url = user == null && appAccess.isProtected(id) ? null : navigationService.getHomeUrl(id, user);
+    if(url == null && user == null && !appAccess.findClosedPages(id, null).isEmpty()) {
+      url = request.getContextPath() + AppAccessInterceptor.getLoginPath(id);
+    }
+    if(url == null) {
+      throw new ResourceNotFoundException("Application " + applicationId + " has no page to start with: there is none in its navigation, or none that can be opened without parameters.");
+    }
+    final RedirectView redirect = new RedirectView(url); // has the context path already
+    redirect.setExpandUriTemplateVariables(false);
+    return redirect;
   }
 
   /**

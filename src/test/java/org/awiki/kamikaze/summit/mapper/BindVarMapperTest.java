@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.math.BigDecimal;
 import java.util.List;
 
+import org.awiki.kamikaze.summit.constants.FieldConstants;
 import org.awiki.kamikaze.summit.dto.render.DropDownFieldDto;
 import org.awiki.kamikaze.summit.dto.render.DropDownOptionItemDto;
 import org.awiki.kamikaze.summit.dto.render.FieldDto;
@@ -48,5 +49,19 @@ class BindVarMapperTest {
 
         field.setKeyAsSelected("2");
         assertEquals("2", mapper.map(field).getValue());
+    }
+
+    @Test
+    void blankFieldsBindANullOfTheirType() { // which ":name is null" needs
+        FieldDto text = new FieldDto();
+        text.setName("person");
+        FieldDto number = new FieldDto();
+        number.setName("id");
+        number.setCodeFieldType(FieldConstants.TYPE_NUMBER);
+
+        assertNull(mapper.map(text).getValue());
+        assertEquals(java.sql.Types.VARCHAR, mapper.map(text).getType());
+        assertEquals(java.sql.Types.NUMERIC, mapper.map(number).getType());
+        assertEquals(java.sql.Types.VARCHAR, mapper.map(new DropDownFieldDto()).getType());
     }
 }

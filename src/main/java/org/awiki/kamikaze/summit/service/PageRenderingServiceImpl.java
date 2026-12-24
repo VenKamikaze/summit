@@ -4,6 +4,7 @@ import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_CHART;
 import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_REPORT;
 import static org.awiki.kamikaze.summit.domain.Region.REGION_TYPE_TEXT;
 
+import java.sql.Savepoint;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -14,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -52,6 +55,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
@@ -86,6 +91,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private RegionConditionService regionConditionService;
   private RegionContentService regionContentService;
   private NewPasswordFields newPasswordFields;
+  private JdbcTemplate jdbc;
   private SQLReportQueryBuilderService reportSQLQueryBuilder;
 
   
@@ -142,6 +148,11 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   @Autowired
   public void setNewPasswordFields(NewPasswordFields newPasswordFields) {
     this.newPasswordFields = newPasswordFields;
+  }
+
+  @Autowired
+  public void setJdbc(JdbcTemplate jdbc) {
+    this.jdbc = jdbc;
   }
 
   @Autowired
@@ -292,7 +303,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     //Map<String, List<PageItem<?>>> regionPageItems = processRegionsForRender(pageDto);
     long start = System.nanoTime();
     Map<String, PageProcessingSourceSelectDto> fieldsToPopulate = processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(),
-            isError ? parameterMap : withNullForMissing(parameterMap), new ArrayList<>());
+            isError ? parameterMap : withNullForMissing(parameterMap), process -> { });
     long end = System.nanoTime();
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageRenderSource took: " + (end - start) / 1000000 + "ms");
     
@@ -373,11 +384,11 @@ public class PageRenderingServiceImpl implements PageRenderingService {
    * Each process' conditional is evaluated once, before any of its sources run: the sources may
    * change the data or parameters it depends on.
    * @param pageDto
-   * @param successMessages collects the success message of each process that ran
+   * @param onRun is told each process that ran
    * @return Map<String, PageProcessingSourceSelectDto>
    */
   private Map<String, PageProcessingSourceSelectDto> processPageProcessingSource(final Collection<PageProcessingDto> pageProcesses, 
-          final MultiValueMap<String, String> parameterMap, final List<String> successMessages) {
+          final MultiValueMap<String, String> parameterMap, final Consumer<PageProcessingDto> onRun) {
     Map<String, PageProcessingSourceSelectDto> allResults = new HashMap<>();
     for(PageProcessingDto process : pageProcesses) {
       String source = null;
@@ -393,9 +404,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       catch(RuntimeException e) {
         throw processingFailed(process, source, e);
       }
-      if(StringUtils.isNotBlank(process.getSuccessMessage())) {
-        successMessages.add(process.getSuccessMessage());
-      }
+      onRun.accept(process);
     }
     return allResults;
   }
@@ -446,7 +455,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         
         // All fields turned into bind variables, with variable name coming from the field name.
         // The browser gets the rows, a page at a time. Here, a query without rows shows mistakes in the source.
-        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), bindVarService.convertFieldsToBindVars(source, regionItems));
+        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), bindVarService.createBindVarsFromFields(source, fieldService.fieldsToMap(regionItems)));
         
         // m2s: this is creating a double-up of SPRT templates and resulting in two requests per render
         // resultTable.setTemplateDto(regionDto.getTemplateDto());
@@ -456,7 +465,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       else if(REGION_TYPE_TEXT.equals(regionDto.getCodeRegionType()) || REGION_TYPE_CHART.equals(regionDto.getCodeRegionType())) {
         source = regionDto.getFirstSource();
         final List<PageItem<String>> withContent = new ArrayList<>(regionItems);
-        withContent.add(0, regionContentService.getContent(regionDto, bindVarService.convertFieldsToBindVars(StringUtils.defaultString(source), regionItems)));
+        withContent.add(0, regionContentService.getContent(regionDto, bindVarService.createBindVarsFromFields(StringUtils.defaultString(source), fieldService.fieldsToMap(regionItems))));
         regionDto.setSubPageItems(withContent);
       }
       else {
@@ -601,6 +610,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
 
       final MultiValueMap<String, String> pageState = new LinkedMultiValueMap<>(submittedFormParams);
       final PageSubmitResult result = transaction.execute(status -> runPostProcessings(pageDto, pageState));
+      submittedFormParams.clear();
       submittedFormParams.putAll(pageState);
       if(result.getBranchTarget() == null) {
         findPasswordNames(pageDto).forEach(submittedFormParams::remove);
@@ -648,6 +658,69 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     }
   }
 
+  /**
+   * What the page loads, by field name. It is empty if loading fails, which the page shows by itself. A savepoint keeps
+   * the transaction usable in that case.
+   */
+  private Map<String, String> loadValues(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
+    return jdbc.execute((ConnectionCallback<Map<String, String>>) connection -> { // the one of the transaction
+      final Map<String, String> values = new HashMap<>();
+      final Savepoint savepoint = connection.setSavepoint();
+      try {
+        processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(), withNullForMissing(parameterMap), process -> { })
+            .forEach((name, loaded) -> values.put(name, loaded.getFieldValue() == null ? null : loaded.getFieldValue().getResultValue()));
+        connection.releaseSavepoint(savepoint);
+      }
+      catch(PageItemException e) {
+        connection.rollback(savepoint);
+        log.info("Page " + pageDto.getId() + " cannot load its values at a submit", e);
+      }
+      return values;
+    });
+  }
+
+  /**
+   * Without a branch, the page is shown again with the submitted values, and these win over the ones
+   * that it loads. A value that a processing just changed in the database must not be hidden by the
+   * old one, which the next submit would write back. So this removes the values that the page loads
+   * differently than before the processing, except for the parameters it needs to load them. Other
+   * input stays, saved or not.
+   * A field that the display condition of a region uses gets the new value instead: conditions only know parameters.
+   */
+  private void removeOutdatedValues(final PageDto pageDto, final MultiValueMap<String, String> pageState,
+          final Map<String, String> loadedBefore, final Set<String> selectedNames) {
+    final Set<String> needed = new HashSet<>(selectedNames);
+    pageDto.getPageRenderPreRegionPageProcessings().forEach(process -> {
+      process.getPageProcessingSource().forEach(source -> needed.addAll(BindVarServiceImpl.findBindVarNames(source.getSource())));
+      if(process.getConditional() != null && process.getConditional().getSource() != null) {
+        needed.addAll(BindVarServiceImpl.findBindVarNames(process.getConditional().getSource().getSource()));
+      }
+    });
+    final Set<String> inConditions = findConditionParameters(pageDto, pageState);
+    loadValues(pageDto, pageState).forEach((name, loaded) -> {
+      final String value = StringUtils.defaultString(loaded);
+      if(! needed.contains(name) && ! value.equals(StringUtils.defaultString(loadedBefore.get(name)))
+              && ! value.equals(StringUtils.defaultString(pageState.getFirst(name)))) {
+        if(inConditions.contains(name)) {
+          pageState.set(name, value);
+        }
+        else {
+          pageState.remove(name);
+        }
+      }
+    });
+  }
+
+  /** The fields of the submitted form, so nothing that the user cannot see, that display conditions of regions use. */
+  private Set<String> findConditionParameters(final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams) {
+    final RegionDto form = getSubmittedForm(pageDto, submittedFormParams);
+    final Set<String> names = pageDto.getPageRegions().stream().map(pageRegion -> pageRegion.getRegionDto().getConditional())
+        .filter(conditional -> conditional != null && conditional.getSource() != null)
+        .flatMap(conditional -> BindVarServiceImpl.findBindVarNames(conditional.getSource().getSource()).stream()).collect(Collectors.toSet());
+    names.removeIf(name -> form == null || form.getRegionFields().stream().noneMatch(field -> name.equals(field.getField().getName())));
+    return names;
+  }
+
   /** The fields for a password as it was typed, and for the hash of a new one (NewPasswordFields). */
   private static Set<String> findPasswordNames(final PageDto pageDto) {
     return pageDto.getPageRegions().stream().flatMap(pageRegion -> pageRegion.getRegionDto().getRegionFields().stream()).map(RegionFieldDto::getField)
@@ -662,9 +735,16 @@ public class PageRenderingServiceImpl implements PageRenderingService {
 
   private PageSubmitResult runPostProcessings(final PageDto pageDto, final MultiValueMap<String, String> pageState) {
     final PageSubmitResult result = new PageSubmitResult();
+    final AtomicBoolean processed = new AtomicBoolean();
+    final Map<String, String> loadedBefore = pageDto.getPagePostProcessings().isEmpty() ? Map.of() : loadValues(pageDto, pageState);
 
     long start = System.nanoTime();
-    final Map<String, PageProcessingSourceSelectDto> processedValues = processPageProcessingSource(pageDto.getPagePostProcessings(), pageState, result.getSuccessMessages());
+    final Map<String, PageProcessingSourceSelectDto> processedValues = processPageProcessingSource(pageDto.getPagePostProcessings(), pageState, process -> {
+      if(StringUtils.isNotBlank(process.getSuccessMessage())) {
+        result.getSuccessMessages().add(process.getSuccessMessage());
+      }
+      processed.set(true);
+    });
     long end = System.nanoTime();
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageProcessingSource took: " + (end - start) / 1000000 + "ms");
 
@@ -672,9 +752,11 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     // PAGE_PROCESSING_SOURCE_SELECT rows replace the submitted parameter of the
     // same name, so branches (and the no-branch redirect) see them - e.g. the
     // generated id of a Save INSERT, letting the branch land on the new row.
+    final Set<String> selectedNames = new HashSet<>();
     for(final PageProcessingSourceSelectDto selected : processedValues.values()) {
       if(selected.getFieldValue() != null && selected.getFieldValue().getResultValue() != null) {
         pageState.set(selected.getFieldName(), selected.getFieldValue().getResultValue());
+        selectedNames.add(selected.getFieldName());
       }
     }
 
@@ -686,6 +768,9 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     end = System.nanoTime();
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageBranch took: " + (end - start) / 1000000 + "ms");
 
+    if(result.getBranchTarget() == null && processed.get()) {
+      removeOutdatedValues(pageDto, pageState, loadedBefore, selectedNames);
+    }
     return result;
   }
 

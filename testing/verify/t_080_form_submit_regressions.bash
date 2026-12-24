@@ -83,7 +83,7 @@ http_get "/api/filter/json/-20000?applicationId=-20000"
 assert_http_ok "GET region JSON"
 assert_json "rows are bound by the plain parameter" '.body | length' "${EXPECTED}"
 http_get "/js/summit-report.js"
-assert_contains "report JS forwards every page parameter" 'getPageParameterQuery()'
+assert_contains "report JS forwards every page parameter" 'getPageParameterQuery('
 
 echo "A page with validations cannot be deleted from the IDE"
 sql "with p as (insert into page (id, template_id, name) select nextval('page_seq'), -100, 'ZZ Verify Validation Page' returning id), ap as (insert into application_page (id, application_id, page_id, page_num) select nextval('application_page_seq'), -20000, id, 999080 from p) insert into validation (id, page_id, name, validation_num, validation_type_code, field_name, error_message) select nextval('validation_seq'), id, 'v', 1, 'NOT_NULL', 'x', 'x' from p" > /dev/null

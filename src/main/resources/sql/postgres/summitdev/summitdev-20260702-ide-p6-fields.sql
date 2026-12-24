@@ -91,21 +91,21 @@ $fn$;
 -- Deletes (children first), both pages
 ---------------------------------------------------------------------------
 
-delete from field_conditional where id in (-24100, -24101, -24102);
+delete from field_conditional where id in (-24003, -24100, -24101, -24102);
 delete from page_processing_conditional where id in (-24100, -24101, -24102, -24103, -24104);
 delete from validation_conditional where id in (-24100, -24101);
 delete from validation where id in (-24100, -24101);
-delete from conditional where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107);
+delete from conditional where id in (-24003, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107);
 delete from page_processing_source_select where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24112, -24113, -24114, -24115, -24116, -24117, -24118, -24119);
 delete from page_processing_source where id in (-24100, -24101, -24102, -24103, -24104, -24105);
 delete from page_processing where id in (-24100, -24101, -24102, -24103, -24104, -24105);
 delete from field_label where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24190, -24191, -24192, -24193, -24194, -30100, -30101, -30102, -30103, -30104);
 delete from label where id in (-24100, -24101, -24102, -24103, -24104, -24105, -24106, -24190, -24191, -24192, -24193, -24194, -30100, -30101, -30102, -30103, -30104);
-delete from field_source where id in (-24001, -24002, -24101, -24102, -24103, -24104, -24190, -24191, -24192, -24193, -24194, -24195, -24196, -24197, -24198, -30105, -30106, -30107, -30108);
-delete from region_field where id in (-24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195, -30100, -30101, -30102, -30103, -30104, -30105, -30106, -30107, -30108);
-delete from field where id in (-24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195, -30100, -30101, -30102, -30103, -30104, -30105, -30106, -30107, -30108);
+delete from field_source where id in (-24003, -24004, -24199, -24001, -24002, -24101, -24102, -24103, -24104, -24190, -24191, -24192, -24193, -24194, -24195, -24196, -24197, -24198, -30105, -30106, -30107, -30108);
+delete from region_field where id in (-24003, -24004, -24199, -24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195, -30100, -30101, -30102, -30103, -30104, -30105, -30106, -30107, -30108);
+delete from field where id in (-24003, -24004, -24199, -24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195, -30100, -30101, -30102, -30103, -30104, -30105, -30106, -30107, -30108);
 delete from region_source where id in (-24000);
-delete from source where id in (-24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24112, -24113, -24114, -24115, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195, -30105, -30106, -30107, -30108);
+delete from source where id in (-24005, -24003, -24004, -24199, -24000, -24001, -24002, -24100, -24101, -24102, -24103, -24104, -24105, -24106, -24107, -24108, -24109, -24110, -24111, -24112, -24113, -24114, -24115, -24180, -24181, -24182, -24183, -24184, -24185, -24186, -24187, -24188, -24189, -24190, -24191, -24192, -24193, -24194, -24195, -30105, -30106, -30107, -30108);
 delete from page_region where id in (-24000, -24100);
 delete from region where id in (-24000, -24100);
 delete from application_page where id in (-24000, -24100);
@@ -136,7 +136,7 @@ values (-24000, -24000, -24000, 1);
 -- Report source: regionId is a NUMBER field -> numeric bind, compare directly.
 -- The column _id is the key for the row links, and not shown.
 insert into source (id, "source")
-values (-24000, 'select f.id as _id, f.name as "Field Name", rf.field_num as "Field Number", f.field_type_code as "Field Type" from region_field rf join field f on rf.field_id = f.id where rf.region_id = :regionId order by rf.field_num, rf.id');
+values (-24000, 'select f.id as _id, f.name as "Field Name", coalesce((select l.text from field_label fl join label l on l.id = fl.label_id where fl.field_id = f.id order by fl.id limit 1), '''') as "Label", regexp_replace(t.description, ''^Input Item - '', '''') as "Item Type", case when exists (select 1 from field_conditional fc where fc.field_id = f.id) then ''On a condition'' when f.template_id in (-50, -60) then ''Never'' else ''Always'' end as "Shown", rf.field_num as "Order" from region_field rf join field f on rf.field_id = f.id join template t on t.id = f.template_id where rf.region_id = :regionId order by rf.field_num, rf.id');
 
 insert into region_source (id, region_id, source_id)
 values (-24000, -24000, -24000);
@@ -174,6 +174,31 @@ values (-24002, 'location.href=''##__CONTEXTPATH__##/run/-20000/-24100?pageParam
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-24002, -24002, -24002, 'Y');
+
+-- Edit as list button -> all fields on one page (-36000, p15); Run page button
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
+  (-24003, -81, 'Edit as list', 'static', 'SUBMIT', 'static'),
+  (-24004, -81, 'Run page',     'static', 'SUBMIT', 'dml_selcel');
+
+insert into region_field (id, region_id, field_id, field_num) values
+  (-24003, -24000, -24003, 4),
+  (-24004, -24000, -24004, 5);
+
+insert into source (id, "source") values
+  (-24003, 'location.href=''##__CONTEXTPATH__##/run/-20000/-36000?regionId='' + document.getElementById(''-24000'').value;'),
+  (-24004, 'select summit_ide_run_script(null, :regionId)');
+
+insert into field_source (id, field_id, source_id, flag_default_value) values
+  (-24003, -24003, -24003, 'Y'),
+  (-24004, -24004, -24004, 'Y');
+
+-- Not for a text or chart region: it has only hidden fields for its query, no input
+insert into source (id, "source")
+values (-24005, 'select 1 from region where id = :regionId and coalesce(code_region_type, '''') not in (''Text'', ''Chart'')');
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-24003, -24005, 'dml_selcel', 'EXISTS');
+insert into field_conditional (id, field_id, conditional_id)
+values (-24003, -24003, -24003);
 
 ---------------------------------------------------------------------------
 -- Page -24100: Field create/edit form
@@ -241,7 +266,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-30104, -61, 'unchecked_value',          'static',     'TEXT',     null, 'Also saved for a value that was never set (null), as soon as the form is saved. If that is a difference, use a radio group.', 200),
 
   (-24106, -63, 'source_type_code',         'dml_select', 'DROPDOWN', null, 'Of the source below. For a drop-down or a radio group it is always the query of several rows.', null),
-  (-24182, -64, 'source',                   'static',     'TEXT',     null, 'For a drop-down or a radio group: a query with two columns, the value to store and the text to show, for example: select id, name from country order by name. For another item: leave it blank, unless a query or text should always decide the value. Queries can use :name for a parameter or field of the page.', null),
+  (-24182, -64, 'source',                   'static',     'TEXT',     null, 'For a drop-down or a radio group: a query with two columns, the value to store and the text to show, for example: select id, name from country order by name. A field that the user can fill in filters the report, if it is in a report region: its query can use :name, which is null while the filter is blank. For another item: leave it blank, unless a query or text should always decide the value. Queries can use :name for a parameter or field of the page.', null),
   (-24107, -63, 'default_source_type_code', 'dml_select', 'DROPDOWN', null, 'A default value is for new rows. A value that the page loads replaces it, even if that is blank.', null),
   (-24108, -64, 'default_source',           'static',     'TEXT',     null, 'For example N, or select current_date. For a drop-down, a radio group or a checkbox: the value to store, not the text to show. Also the script of a JavaScript button, the address a report row opens (item type Link table rows to URL, without the id at the end), the text of a Help text, and the question of a button with confirmation.', null),
 
@@ -251,6 +276,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-24109, -80, 'Save',                     'static',     'SUBMIT',   null, null, null),
   (-24110, -80, 'Update',                   'static',     'SUBMIT',   null, null, null),
   (-24185, -84, 'Save without checking',    'static',     'SUBMIT',   null, null, null),
+  (-24199, -81, 'Run page',                 'static',     'SUBMIT',   'dml_selcel', null, null),
   (-24111, -83, 'Delete',                   'static',     'SUBMIT',   null, null, null),
 
   -- Headings of the groups
@@ -266,7 +292,7 @@ select field_id, -24100, field_id, row_number() over (order by n)
                     -30106, -24104, -24105, -30100, -30101, -30102, -30103, -30104,
                     -30107, -24106, -24182, -24107, -24108,
                     -30108, -24183, -24184,
-                    -24109, -24110, -24185, -24111]) with ordinality t(field_id, n);
+                    -24109, -24110, -24185, -24199, -24111]) with ordinality t(field_id, n);
 
 -- Labels
 insert into label (id, template_id, label_type_code, text, notes) values
@@ -311,7 +337,7 @@ insert into field_label (id, field_id, label_id) values
 -- Field templates = the two render field DTO classes (this also excludes the
 -- old dto.entry.FieldDto template id 13).
 insert into source (id, "source") values
-  (-24101, 'select id, description from template where class_name in (''org.awiki.kamikaze.summit.dto.render.FieldDto'', ''org.awiki.kamikaze.summit.dto.render.DropDownFieldDto'') or CAST(id as VARCHAR) = :template_id order by case when id = -61 then 0 when id between -79 and -62 then 1 else 2 end, id desc'),
+  (-24101, 'select id, description from template where class_name in (''org.awiki.kamikaze.summit.dto.render.FieldDto'', ''org.awiki.kamikaze.summit.dto.render.DropDownFieldDto'') and description not like ''IDE - %'' or CAST(id as VARCHAR) = :template_id order by case when id = -61 then 0 when id between -79 and -62 then 1 else 2 end, id desc'),
   (-24102, 'select code, description from code_field_type order by sort_order'),
   (-24103, 'select ''static'', ''Fixed text'' union all select ''dml_select'', ''Query of several rows (drop-down options)'' union all select ''dml_selcel'', ''Query of a single value'' union all select code, description from code_source_type where code = :source_type_code and code not in (''static'', ''dml_select'', ''dml_selcel'')'),
   (-24104, 'select ''none'', ''(none)'' union all select ''static'', ''Fixed text'' union all select ''dml_selcel'', ''Query of a single value'' union all select code, description from code_source_type where code = :default_source_type_code and code not in (''static'', ''dml_selcel'')'),
@@ -324,7 +350,11 @@ insert into source (id, "source") values
   (-30107, '<h3 class="field-group">Value</h3>'),
   (-30108, '<h3 class="field-group">Condition</h3>');
 
+insert into source (id, "source") values
+  (-24199, 'select summit_ide_run_script(null, :regionId)');
+
 insert into field_source (id, field_id, source_id, flag_default_value) values
+  (-24199, -24199, -24199, 'Y'),
   (-24101, -24104, -24101, 'N'),
   (-24102, -24105, -24102, 'N'),
   (-24103, -24106, -24103, 'N'),

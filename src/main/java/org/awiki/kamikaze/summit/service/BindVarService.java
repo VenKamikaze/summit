@@ -17,6 +17,7 @@ public interface BindVarService
    * @param query - the source statement with bind vars being referenced within (via syntax :bindVar)
    * @param Map<FieldName, Field>
    * @return List<BindVar>
+   * For the source of a report, text or chart region: a blank text is null too, so that an empty filter is the same as none.
    */
   public List<BindVar> createBindVarsFromFields(final String query, final Map<String, PageItem<String>> fields);
   

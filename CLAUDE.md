@@ -11,6 +11,7 @@ Companion docs:
   step, so an IDE label, button or flow that it uses changes in both.
 - `doc/metadata-authoring-guide.md` — cookbook for building pages/reports/forms
   in metadata SQL (patterns + gotcha checklist; READ THIS before writing page SQL).
+- `doc/ide-expansion-log.md` — decisions behind the 2026-12-24 IDE work, and what is not done yet.
 - `doc/ide-plan.md` — plan + progress for the in-progress "IDE" builder app, and
   the full list of metadata-authoring gotchas.
 - `doc/claude-prompt.txt` — self-contained project context blurb for pasting
@@ -47,6 +48,8 @@ java -jar target/summit-sb-*.jar     # run; expects postgres summit/summit_dev@l
 - A schema, code table or template change goes into the install file AND a re-runnable delta.
   Upgrading a fresh database must change nothing (t_120 compares dumps).
 - All summitdev SQL files are re-runnable (delete-their-own-rows-then-insert).
+- An upgrade does not load new demo pages. Before running `testing/verify` on an upgraded database, load `test_form_dml.sql` (re-runnable), or
+  t_133, t_142, t_150, t_151 and t_220 fail.
 - Reload a metadata file into the running DB: `PGPASSWORD=summit_dev psql -h localhost -U summit -d summit -v ON_ERROR_STOP=1 -q -f <file.sql>`.
 - Restart dance: `pkill -f "summit-sb-.*jar"` (exit 144 is normal), wait for
   8080 to free, then start the new jar — if the old JVM still holds 8080 the
@@ -180,7 +183,7 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
   row's template_id; template.class_name records which DTO class it is for.
 - Conditionals (`ConditionalEvaluatorServiceImpl`): source_type `dml_selcel`
   (single value) or `dml_selrow` (row count). Types: `TEXT_TRUE` (result equals
-  'true'), `EXISTS`, `NOTEXISTS`. Field conditionals evaluate with FIELD binds;
+  'true'), `EXISTS`, `NOTEXISTS` (of any number of rows). Field conditionals evaluate with FIELD binds;
   page-processing conditionals evaluate with parameter-map binds (see below).
 - Internal replacement variables in templates: `##__DATA__##` (child content),
   `##__REGION-ID__##`, `##__PAGE-ID__##`, `##__ID__##`, `##__NAME__##`,
@@ -209,7 +212,7 @@ it was opened from, so links to these forms pass `applicationId`, `pageId` or `r
 
 - Report, text and chart region sources and FIELD conditional sources get binds from the region's
   FIELDS, typed by field_type_code: NUMBER → BigDecimal/NUMERIC, else VARCHAR;
-  unpopulated field → SQL NULL. Compare numeric columns directly: `col = :bind`.
+  unpopulated field → SQL NULL of the same type. Compare numeric columns directly: `col = :bind`.
 - On a page that has a region with a condition, a submit without exactly one `__SUMMIT_FORM_ID__` of a form region
   of the page is refused (`getSubmittedForm`).
 - REGION conditionals get the request parameters (submitted form on a submit), ALWAYS VARCHAR, missing →
@@ -386,6 +389,14 @@ checking` skips the check. A SOURCE, CONDITIONAL or LABEL that others use too is
 The IDE forms must write only what was edited: an unedited Update leaves every metadata row as it is, with
 its id (t_133 submits all forms of all applications). So a dropdown always lists the current value too, and
 save functions compare with what the form showed (`summit_ide_same`).
+
+**2026-12-24**: all fields of a region as lines of text (-36000, `summitdev-20261224-ide-p15-field-list.sql`,
+block -36000..-36199): order, labels, types and new fields at once (t_230). Fields that the user can fill in
+filter their report (b_110). `/run/<applicationId>` only redirects: to the first page of the
+navigation that the user can open, or to the login of a protected application. After a submit
+without a branch, values that the page loads differently after the processing than before it are loaded again instead of
+shown as submitted (t_231). A blank text field binds as NULL in the source of a report,
+text or chart region, elsewhere as `''`.
 
 **2026-12-24**: creating tables (`summitdev-20261224-ide-p11-tables.sql`, block -31000..-31399): list
 (-31200), one table and adding a column (-31300), create from a description (-31000) or from spreadsheet

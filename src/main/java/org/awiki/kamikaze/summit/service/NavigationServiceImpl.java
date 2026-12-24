@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -135,7 +136,7 @@ public class NavigationServiceImpl implements NavigationService
     result.put(FormatEnums.REPLACEMENT_APPLICATION_ID_VARIABLE.toString(), Long.toString(application.getId()));
     result.put(FormatEnums.REPLACEMENT_APPLICATION_NAME_VARIABLE.toString(),
             escapeDataForTemplate(nameOrId(application.getName(), "Application", application.getApplicationNum())));
-    result.put(FormatEnums.REPLACEMENT_APPLICATION_HOME_VARIABLE.toString(), escapeDataForTemplate(findFirstUrl(entries)));
+    result.put(FormatEnums.REPLACEMENT_APPLICATION_HOME_VARIABLE.toString(), escapeDataForTemplate(findFirstUrl(entries, url -> true)));
     result.put(FormatEnums.REPLACEMENT_NAVIGATION_VARIABLE.toString(), formatNavigation(entries, page.getId(), trail)
             + (application.getId() == IdeAccess.IDE_APPLICATION_ID && ideAccess.isLoggedIn() ? formatLogout() : StringUtils.EMPTY)
             + formatAppLogin(application.getId(), user, !closedPages.isEmpty()));
@@ -147,7 +148,8 @@ public class NavigationServiceImpl implements NavigationService
   @Override
   public String getHomeUrl(final long applicationId, final AppUser user)
   {
-    return StringUtils.trimToNull(findFirstUrl(getNavigation(applicationId, appAccess.findClosedPages(applicationId, user))));
+    final String contextPath = contextPath();
+    return StringUtils.trimToNull(findFirstUrl(getNavigation(applicationId, appAccess.findClosedPages(applicationId, user)), url -> isPage(url, contextPath)));
   }
 
   // ---------------------------------------------------------------- navigation
@@ -174,6 +176,12 @@ public class NavigationServiceImpl implements NavigationService
       result.add(open);
     }
     return result;
+  }
+
+  /** Not another site, nor an address that would redirect again. */
+  static boolean isPage(final String url, final String contextPath)
+  {
+    return url.startsWith(contextPath) && PAGE_URL.matcher(url.substring(contextPath.length())).matches();
   }
 
   private static boolean leadsTo(final String url, final long applicationId, final Set<Long> pages, final String contextPath)
@@ -256,10 +264,10 @@ public class NavigationServiceImpl implements NavigationService
         && BIND_VARIABLE.matcher(SQL_LITERAL_OR_COMMENT.matcher(source).replaceAll(" ")).find();
   }
 
-  private static String findFirstUrl(final List<Entry> entries)
+  private static String findFirstUrl(final List<Entry> entries, final Predicate<String> accepted)
   {
     for(final Entry entry : entries) {
-      final String url = entry.url != null ? entry.url : findFirstUrl(entry.children);
+      final String url = entry.url != null && accepted.test(entry.url) ? entry.url : findFirstUrl(entry.children, accepted);
       if(!url.isEmpty()) {
         return url;
       }
