@@ -25,7 +25,10 @@ java -jar target/summit-sb-*.jar     # run; expects postgres summit/summit_dev@l
 ./testing/verify/run-verify.bash     # end-to-end verification suite (needs running app + DB)
 ```
 
-- DB connection config: `src/main/resources/application.properties` (and `application.yaml`).
+- Config defaults (DB connection, `summit.*`) are in `src/main/resources/application.properties`, so the jar
+  runs from any directory; an `application.yaml` in the working directory overrides them (the one in the repo
+  root is an example). `summit.home-path`: where `GET /` goes; `summit.show-error-details` (default true):
+  turn off for end users.
 - Existing database: apply the `ddl-*-2026*.sql` deltas in date order, then reload
   the `summitdev/*.sql` files.
 - DB bootstrap (fresh database): `src/main/resources/sql/postgres/` — `create.bash`,
@@ -62,7 +65,7 @@ Conventions (`.junie/guidelines.md`): hand-authored metadata IDs live in
 -40000..-20000 (IDE app itself is -20000; its pages use blocks: -21000 list,
 -21100 app form, -20002 pages report, -20102 page-form stub). Default templates:
 page -100, report region -200, form region -103, hidden field -60, text -61,
-number -62, dropdown -63, submit button -80, JS button -81, label -1000,
+number -62, dropdown -63, submit button -80, JS button -81, submit with confirmation -83, label -1000,
 report row-link -50.
 
 ## Request flow
@@ -104,6 +107,16 @@ report row-link -50.
   'dml_selcel' source is a query returning the target URL. The IDE forms
   branch to the new row's edit page (`?id=:id`) on Save, and back to their
   report page on Update/Delete.
+
+- Errors: unknown application/page → 404 page; anything unexpected during a render → `templates/error.mustache`
+  naming application, page, metadata at fault (`PageItemException`), cause and SQL. A region that fails (fields,
+  source or conditionals) is replaced by an inline error, the rest of the page renders. The filter API answers
+  errors as JSON (`message`, `location`, `source`) with a 4xx/5xx status. `ErrorDescriber` decides what is shown.
+- A submit's POST1 processings and branches share one transaction. On any error it is rolled back and the page
+  re-renders (HTTP 200) with the submitted values and the error in the notification area. The message of a
+  PL/pgSQL `RAISE EXCEPTION` is shown as is, so functions can use it to talk to the user.
+- Rendering maps only the page itself: the mappers do not follow references to the application, or to other
+  pages/regions sharing a region, field or source (`PageDto.applicationPages` etc. are empty).
 
 ## Processor / formatter dispatch
 
@@ -174,8 +187,10 @@ report row-link -50.
   sibling `regionFields-<id>` div — keep that structure in new report templates.
 - Forms MUST contain a submit-type field whose name matches the intended
   :REQUEST action, or the POST is ignored (`determineSubmittedButton`).
-- "Found a Form ! FIXME" ERROR log lines during render are pre-existing noise
-  (form region *source* processing unimplemented), not failures.
+- Only report regions process their region source; a form region's is ignored.
+- Report templates: every element id must end in `##__REGION-ID__##` (several reports share a page); the script
+  is just a call to `Summit.Report.initialiseRegion`. Rows are only clickable if the region has a -50 field and
+  the report an `id` column; those get the class `row-link`.
 
 ## Security state (placeholder)
 
@@ -241,7 +256,7 @@ id onto :id, and each form gained a Save-gated branch to its own page with
 `?id=:id` (the old report-page branch is re-gated to Update/Delete). Save now
 lands on the new row's edit page with the 'created' flash. All verified
 (t_040–t_070; suite green). Next agreed scope: none yet — candidates are the
-deferred items: JS confirm on Delete (template -80 has no onclick hook), IDE
+deferred items: IDE
 maintenance pages for processing/branch/validation/conditional metadata,
 Oracle pagination ordering; `dto/edit` + `PageEditController` are an older
 abandoned approach (`Old*` services too) — ignore them.

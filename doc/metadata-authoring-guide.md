@@ -67,6 +67,7 @@ row creation uses the sequences (`application_seq`, `page_seq`, `region_seq`,
 | -64   | textarea (e.g. SQL source entry)           |
 | -80   | submit button                              |
 | -81   | javascript button (onclick from source)    |
+| -83   | submit button that asks first (Delete)     |
 | -1000 | field label                                |
 
 **One re-runnable file per page.** Every summitdev file starts with a
@@ -93,7 +94,7 @@ Consequences:
   `CAST(col as VARCHAR) = :bind` and cast numeric DML values as
   `CAST(:bind as NUMERIC)`. In field-bound SQL, compare directly: `col = :id`.
 - Every bind in a `RENDER_PG1` source must be present in the parameter map or
-  the GET 500s ("No value supplied for the SQL parameter"). Hence the create
+  the page fails ("No value supplied for the SQL parameter"). Hence the create
   convention: links to a blank form pass `pageParams=id:0` (id 0 never exists).
   An empty value (`id:`) arrives as `''`, which binds as SQL NULL for a NUMBER field.
 - The bind scraper is a naive `:word` regex that **skips a bind if a later
@@ -199,7 +200,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-25021, -61, 'name',   'static', 'TEXT',   null),
   (-25022, -80, 'Save',   'static', 'SUBMIT', null),
   (-25023, -80, 'Update', 'static', 'SUBMIT', null),
-  (-25024, -80, 'Delete', 'static', 'SUBMIT', null);
+  (-25024, -83, 'Delete', 'static', 'SUBMIT', null);
 -- region_field rows give each a field_num ordering (omitted for brevity).
 
 insert into label (id, template_id, label_type_code, text, notes)
@@ -398,8 +399,14 @@ starts with a word character.
    consumes one FlashMap per matching request (path + query params), and a
    stale same-target flash shadows the next one.
 
-"Found a Form ! FIXME" ERROR log lines during render are pre-existing noise,
-not failures.
+When something is wrong, the page says so (unless `summit.show-error-details` is off):
+
+- A region with broken SQL, a broken field or conditional is replaced by an error that names
+  the metadata row and shows the cause and the source. The other regions still render.
+- A broken `RENDER_PG1` processing fails the whole page, with an error page that does the same.
+- All `POST1` processings and branches of a submit run in one transaction. If one fails, nothing
+  is saved and the form comes back with the entered values and the error. To reject input from a
+  PL/pgSQL function, `raise exception 'Your message'`: the user sees exactly that message.
 
 ## 8. Gotcha checklist (fast reference)
 
@@ -408,6 +415,8 @@ not failures.
 - [ ] Every RENDER_PG1 bind present in the parameter map; create links pass `id:0`.
 - [ ] `flag_default_value='Y'` ⇒ `default_source_type_code` set.
 - [ ] Buttons: field_type `SUBMIT`, template in -80..-89; form has a button named for each `:REQUEST` it handles.
+- [ ] Delete buttons use template -83, which asks first. A static field source replaces the question
+      (`flag_default_value='Y'`; plain text without double quotes).
 - [ ] Report link column aliased plain lowercase `id`; row-link field uses template -50.
 - [ ] Report templates keep fields in a sibling `regionFields-<id>` div.
 - [ ] Need a value back from DML (generated id)? `dml_selcel` CTE, not `dml_modify`.

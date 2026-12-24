@@ -147,7 +147,7 @@ APPLICATION → PAGE → REGION → FIELD chain is now maintainable from the IDE
   (FIELD_SOURCE + SOURCE, FIELD_LABEL + LABEL, FIELD_CONDITIONAL, REGION_FIELD).
   Caveats: the server does NOT re-check the visibility conditional on POST (a
   hand-crafted Delete POST against a row with children FK-500s), there is no
-  JS confirm dialog yet (template -80 has no onclick hook — an APEX-style
+  JS confirm dialog yet (CLOSED 2026-12-24: template -83; template -80 has no onclick hook — an APEX-style
   confirm needs a new button template), and orphaned CONDITIONAL/SOURCE rows
   from deleted field_conditionals are left behind (harmless).
 - ~~**Validations + success/error messages**~~ CLOSED (2026-07-11), APEX-3.2
