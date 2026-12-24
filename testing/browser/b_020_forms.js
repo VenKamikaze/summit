@@ -42,7 +42,7 @@ run('Forms in the browser', {
   checks: {
     'Create, Save, Update and Delete an application': async (t) => {
       const page = await t.open('/run/-20000/-21000');
-      await page.locator('[name="Create"]').click();
+      await page.locator('[name="New with Details"]').click();
       await page.waitForURL(/\/-21100\?/);
       await page.locator('form [name="application_num"]').fill(String(NUM + 1));
       await page.locator('form [name="name"]').fill(`${NAME} New`);

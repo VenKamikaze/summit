@@ -122,8 +122,8 @@ run('Several report regions, and buttons that ask', {
       t.expected.push(/\/api\/filter\/json\/-19040/);
       const page = await t.open('/run/-19000/-19004');
       const message = await region(page, BROKEN_FILTER).locator('.report-error').textContent();
-      t.eq('says what failed', true, message.startsWith('This report could not be loaded. syntax error'));
-      t.eq('and where', true, message.includes("region 'ZZ Semicolon'"));
+      t.eq('says what failed', true, message.startsWith('This report could not be loaded. WITH clause'));
+      t.eq('and where', true, message.includes("region 'ZZ No Subquery'"));
     },
 
     'an unreachable server is explained in the region': async (t) => {
