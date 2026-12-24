@@ -19,6 +19,7 @@ cleanup() {
 }
 cleanup
 trap 'cleanup; rm -f "${_COOKIE_JAR}"' EXIT
+ROWS_BEFORE="$(metadata_rows)"
 
 sql "
   create schema zz_wiz;
@@ -153,5 +154,9 @@ assert_sql "row stored" "1" "select count(*) from zz_wiz_only_key"
 http_get "${FORM}?id=1"
 assert_contains "Delete shown" 'name="Delete"'
 assert_not_contains "nothing to update" 'name="Update"'
+
+echo "Clean up"
+cleanup
+assert_sql "no metadata rows left behind, not even unreferenced ones" "${ROWS_BEFORE}" "select $(metadata_rows)"
 
 verify_summary

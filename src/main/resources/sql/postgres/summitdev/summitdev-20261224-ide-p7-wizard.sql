@@ -628,6 +628,14 @@ begin
     perform summit_ide_add_processing(p_page_id, 'BRANCH1', v_edit_url || p_new_id, 'static',
       summit_ide_add_conditional(summit_ide_add_source('select ''true'' where :REQUEST = ''Delete'''), 'TEXT_TRUE'));
   end if;
+
+  -- Nothing to validate, no branch that uses it: do not leave an orphan behind.
+  with unused as (
+    delete from conditional cond where cond.id = v_change
+       and not exists (select 1 from validation_conditional x where x.conditional_id = cond.id)
+       and not exists (select 1 from page_processing_conditional x where x.conditional_id = cond.id)
+    returning source_id)
+  delete from source where id in (select source_id from unused);
 end
 $fn$;
 
