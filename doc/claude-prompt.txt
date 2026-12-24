@@ -106,8 +106,8 @@ BUILD / RUN / VERIFY
 
 - mvn clean package (tests hit the REAL local postgres, not H2 — apply DDL deltas first)
 - java -jar target/summit-sb-*.jar (expects postgres summit/summit_dev@localhost:5432/summit)
-- DB bootstrap: src/main/resources/sql/postgres/ (create.bash, ddl.sql,
-  setup-codetables.sql, setup-backend.sql, then summitdev/*.sql). All summitdev
+- Clone to running IDE: ./run-ide.bash. Database: src/main/resources/sql/postgres/create.bash
+  install | upgrade | reload (dated ddl-*.sql and summitdev files are found by name). All summitdev
   files are re-runnable (delete-own-rows-then-insert).
 - End-to-end verification: ./testing/verify/run-verify.bash (needs running app + DB);
   every IDE page has a t_*.bash script asserting on HTML, the report JSON API, and DB state.

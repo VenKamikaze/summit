@@ -127,6 +127,37 @@ Consequences:
   duplicate hidden fields into every region that needs them.
 - `:REQUEST` is reserved: on POST it holds the submitted button's name.
 
+## Shortcut: generate the pages from a table
+
+For a report and form on one table, do not start from the skeletons below. In the
+IDE: Applications > **Create Application** or **Create from Table** on an
+application or its pages report (page -26000). From SQL:
+
+```sql
+select summit_ide_generate_pages(<applicationId>, 'my_table', 'Page name', 'both');  -- or 'report' / 'form'
+```
+
+It writes the rows this guide describes, with ids from the sequences, and the result is
+ordinary metadata: adjust it with the IDE forms. What it decides for you:
+
+- The hidden field `id` always holds the key, whatever the key column is called. A key
+  the database generates (identity, default, or a sequence named `<table>_<column>_seq`
+  or `<table>_seq`) has no other field; any other key is a visible, editable field.
+- Field names are the column names, with non-word characters replaced by `_` and a
+  `_value` suffix where they collide with `id`, a button or a reserved parameter.
+- A blank value is stored as NULL. Not-null columns get a NOT_NULL validation, typed
+  columns a `summit_valid_input('<type>', :field)` one, and unique keys a NOTEXISTS one
+  that compares values, not text (`summit_clean_input`).
+- Update keeps a text column if `summit_unchanged(col, :field)`: forms cannot tell `''`
+  from NULL, and a single-line input drops line breaks. Do the same in your own forms.
+- A blank `id` means a new row. 0 can be a key, so do not use it for this.
+- New rows start with the column defaults, from a second RENDER_PG1 processing.
+- Foreign keys become dropdowns, or a typed key if the other table has over 1000 rows.
+- The form's breadcrumb is the report followed by the record's name. The report joins the
+  application's navigation if that has entries of its own.
+- Without a single-column primary key only a report is possible, nor with a required
+  column that a form cannot show (bytea, tsvector).
+
 ## 3. Skeleton: application and page
 
 ```sql
@@ -524,6 +555,7 @@ name contains source, sql, html or script.
 ## 7. Loading and verifying
 
 1. Load the file: `PGPASSWORD=summit_dev psql -h localhost -U summit -d summit -v ON_ERROR_STOP=1 -q -f <file.sql>` — no app restart needed for metadata-only changes.
+   For the IDE's own files: `src/main/resources/sql/postgres/create.bash reload`.
 2. GET the page and grep the HTML; POST with the CSRF dance.
 3. Add a `testing/verify/t_*.bash` script using `verify-lib.bash` (asserts on
    rendered HTML, `/api/filter/json/<regionId>`, and DB state; handles CSRF).
@@ -532,7 +564,7 @@ name contains source, sql, html or script.
    consumes one FlashMap per matching request (path + query params), and a
    stale same-target flash shadows the next one.
 
-When something is wrong, the page says so (unless `summit.show-error-details` is off):
+When something is wrong, the page says so (to those who may use the IDE, unless `summit.show-error-details` is set):
 
 - A region with broken SQL, a broken field or conditional is replaced by an error that names
   the metadata row and shows the cause and the source. The other regions still render.

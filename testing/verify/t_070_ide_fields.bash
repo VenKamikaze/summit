@@ -119,7 +119,7 @@ assert_http_ok "GET post-submit redirect target (edit form for the new field)"
 assert_contains "success message flashed across the redirect" \
   '<div class="summit-success">Field created.</div>'
 assert_contains "form populated with new field name" "value=\"${TEST_NAME}\""
-assert_contains "default source shown" '>ZZ Verify Field Default</textarea>'
+assert_contains "default source shown" $'\nZZ Verify Field Default</textarea>'
 assert_contains "Update button shown for new field" 'name="Update"'
 assert_not_contains "Save button hidden for new field" 'name="Save"'
 

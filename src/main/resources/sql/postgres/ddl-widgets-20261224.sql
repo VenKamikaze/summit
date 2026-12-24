@@ -10,7 +10,7 @@
  * with an id of your own first.
  *
  * A static default value of an input is now plain text, it was markup before. The query at the end
- * lists the ones to check: write "A & B" where it says "A &amp; B" now. Those of buttons, row
+ * warns about the ones to check: write "A & B" where it says "A &amp; B" now. Those of buttons, row
  * links and help texts are still markup.
  *
  * Re-runnable. ddl.sql and setup-backend.sql have the same content for fresh databases.
@@ -28,7 +28,8 @@ insert into template (id, parent_id, description, class_name, source) values
 (-61, null, 'Input Item - Text', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<input type="text" name="##__NAME__##" id="##__ID__##" value="##__DATA__##"##__ATTRIBUTES__## />##__LABEL-RIGHT__####__FIELD-ERROR__####__HELP__##</div>'),
 (-62, null, 'Input Item - Number', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<input type="number" name="##__NAME__##" id="##__ID__##" value="##__DATA__##"##__ATTRIBUTES__## />##__LABEL-RIGHT__####__FIELD-ERROR__####__HELP__##</div>'),
 (-63, null, 'Input Item - DropDown', 'org.awiki.kamikaze.summit.dto.render.DropDownFieldDto', '<div class="field">##__LABEL-LEFT__##<select name="##__NAME__##" id="##__ID__##"##__ATTRIBUTES__##>##__DATA__##</select>##__LABEL-RIGHT__####__FIELD-ERROR__####__HELP__##</div>'),
-(-64, null, 'Input Item - TextArea', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<textarea name="##__NAME__##" id="##__ID__##" rows="10" cols="80"##__ATTRIBUTES__##>##__DATA__##</textarea>##__LABEL-RIGHT__####__FIELD-ERROR__####__HELP__##</div>'),
+(-64, null, 'Input Item - TextArea', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<textarea name="##__NAME__##" id="##__ID__##" rows="10" cols="80"##__ATTRIBUTES__##>
+##__DATA__##</textarea>##__LABEL-RIGHT__####__FIELD-ERROR__####__HELP__##</div>'),
 (-65, null, 'Input Item - Date', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<input type="date" name="##__NAME__##" id="##__ID__##" value="##__DATA__##"##__ATTRIBUTES__## />##__LABEL-RIGHT__####__FIELD-ERROR__####__HELP__##</div>'),
 (-66, null, 'Input Item - Date and Time', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<input type="datetime-local" name="##__NAME__##" id="##__ID__##" value="##__DATA__##"##__ATTRIBUTES__## />##__LABEL-RIGHT__####__FIELD-ERROR__####__HELP__##</div>'),
 (-67, null, 'Input Item - Checkbox', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<input type="checkbox" name="##__NAME__##" id="##__ID__##" value="##__CHECKED-VALUE__##" ##__CHECKED__####__ATTRIBUTES__## />##__LABEL-RIGHT__##<input type="hidden" name="##__NAME__##" value="##__UNCHECKED-VALUE__##" />##__FIELD-ERROR__####__HELP__##</div>'),
@@ -46,19 +47,25 @@ on conflict (id) do update set parent_id = excluded.parent_id, description = exc
 update code_field_type set description = 'Drop-Down or Radio Group' where code = 'DROPDOWN';
 update code_field_type set description = 'Number' where code = 'NUMBER';
 
-commit;
+-- Default values that were written as markup, for you to correct, see above.
+do $$
+declare
+  r record;
+begin
+  for r in
+    select f.id, f.name, s.id as source_id, s.source
+      from field f
+      join field_source fs on fs.field_id = f.id and fs.flag_default_value = 'Y'
+      join source s on s.id = fs.source_id
+      join template t on t.id = f.template_id
+     where f.default_source_type_code = 'static'
+       and f.template_id not between -89 and -80 and f.template_id <> -50
+       and t.source ~ '(value="##__DATA__##"|##__DATA__##</textarea>)'
+       and s.source ~* '&(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);'
+     order by f.id
+  loop
+    raise warning 'The default value of field % (%), source %, is plain text now. Replace its entities: %', r.id, r.name, r.source_id, r.source;
+  end loop;
+end $$;
 
--- Default values that were written as markup. Any rows are for you to correct, see above.
-select ap.application_id, ap.page_id, f.id as field_id, f.name, s.id as source_id, s.source as default_value
-  from field f
-  join field_source fs on fs.field_id = f.id and fs.flag_default_value = 'Y'
-  join source s on s.id = fs.source_id
-  join template t on t.id = f.template_id
-  left join region_field rf on rf.field_id = f.id
-  left join page_region pr on pr.region_id = rf.region_id
-  left join application_page ap on ap.page_id = pr.page_id
- where f.default_source_type_code = 'static'
-   and f.template_id not between -89 and -80 and f.template_id <> -50
-   and t.source ~ '(value="##__DATA__##"|##__DATA__##</textarea>)'
-   and s.source ~* '&(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);'
- order by 1, 2, 3;
+commit;

@@ -16,13 +16,18 @@
 #   SUMMIT_DB_PORT  database port                (default 5432)
 #   SUMMIT_DB_USER  database user                (default summit)
 #   SUMMIT_DB_NAME  database name                (default summit)
-#   PGPASSWORD      respected by psql if set
+#   SUMMIT_DB_PASSWORD or PGPASSWORD         (default summit_dev, unless ~/.pgpass exists)
 
 SUMMIT_URL="${SUMMIT_URL:-http://localhost:8080}"
 SUMMIT_DB_HOST="${SUMMIT_DB_HOST:-localhost}"
 SUMMIT_DB_PORT="${SUMMIT_DB_PORT:-5432}"
 SUMMIT_DB_USER="${SUMMIT_DB_USER:-summit}"
 SUMMIT_DB_NAME="${SUMMIT_DB_NAME:-summit}"
+if [ -n "${SUMMIT_DB_PASSWORD:-}" ]; then
+  export PGPASSWORD="${SUMMIT_DB_PASSWORD}"
+elif [ -z "${PGPASSWORD:-}" ] && [ ! -f "${PGPASSFILE:-${HOME}/.pgpass}" ]; then
+  export PGPASSWORD=summit_dev
+fi
 
 _PASS_COUNT=0
 _FAIL_COUNT=0
@@ -39,18 +44,31 @@ _fail() { _FAIL_COUNT=$((_FAIL_COUNT + 1)); echo "  FAIL: $1" >&2; }
 
 # ---------------------------------------------------------------- app / db --
 
-# Fail fast (exit) if the app is not reachable.
+# Fail fast (exit) if the database cannot be used, instead of failing on every query.
+require_db() {
+  local error
+  if ! error="$(sql "select 1" 2>&1)"; then
+    echo "ERROR: cannot use database ${SUMMIT_DB_NAME} on ${SUMMIT_DB_HOST}:${SUMMIT_DB_PORT} as ${SUMMIT_DB_USER}:" >&2
+    echo "${error}" >&2
+    echo "Check SUMMIT_DB_HOST/PORT/NAME/USER and set SUMMIT_DB_PASSWORD or PGPASSWORD." >&2
+    exit 2
+  fi
+}
+
+# Fail fast (exit) if the app or its database is not reachable.
 require_app() {
+  require_db
   if ! curl -s -o /dev/null --max-time 5 "${SUMMIT_URL}"; then
     echo "ERROR: summit is not reachable at ${SUMMIT_URL}." >&2
-    echo "Start it with e.g.: mvn spring-boot:run   (or java -jar target/summit-sb-*.jar)" >&2
+    echo "Start it with e.g.: mvn spring-boot:run   (or ./run-ide.bash)" >&2
     exit 2
   fi
 }
 
 # Run a query, print tuples-only unaligned output. Usage: sql "select ..."
+# Never prompts for a password (-w).
 sql() {
-  psql -h "${SUMMIT_DB_HOST}" -p "${SUMMIT_DB_PORT}" -U "${SUMMIT_DB_USER}" \
+  psql -X -w -h "${SUMMIT_DB_HOST}" -p "${SUMMIT_DB_PORT}" -U "${SUMMIT_DB_USER}" \
        -d "${SUMMIT_DB_NAME}" -v ON_ERROR_STOP=1 -tA -c "$1"
 }
 
