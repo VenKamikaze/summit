@@ -1,10 +1,13 @@
 package org.awiki.kamikaze.summit.service.report;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.apache.commons.lang3.StringUtils;
+import org.awiki.kamikaze.summit.util.DatabaseTypeEnum;
 import org.awiki.kamikaze.summit.util.DatabaseUtils;
 import org.awiki.kamikaze.summit.util.SQLUtils;
 import org.slf4j.Logger;
@@ -28,9 +31,7 @@ public class SQLReportQueryBuilderServiceImpl implements SQLReportQueryBuilderSe
   private static final Logger logger = LoggerFactory.getLogger(SQLReportQueryBuilderServiceImpl.class);
 
   public String buildWrapperCountQuery(final String innerQuery, final String filterType, final String columnToFilter, final Collection<String> columnList, final String searchText) {
-    StringBuilder countQuery = new StringBuilder();
-    countQuery.append("SELECT COUNT(1) as TOTALCOUNT");
-    countQuery.append(" FROM ( " + innerQuery + " ) SUBQUERY ");
+    StringBuilder countQuery = new StringBuilder("SELECT COUNT(1) as TOTALCOUNT").append(buildFrom(innerQuery, columnList));
     if(StringUtils.isNotEmpty(searchText)) {
       addPredicate(countQuery, filterType, columnToFilter, columnList);
     }
@@ -39,35 +40,63 @@ public class SQLReportQueryBuilderServiceImpl implements SQLReportQueryBuilderSe
   
   public String buildWrapperQuery(final String innerQuery, final String filterType, final String columnToFilter, final Collection<String> columnList, final String searchText,
           long page, long rowsPerPage) {
-    if(StringUtils.isNotEmpty(searchText)) {
-      StringBuilder fullQuery = SQLUtils.buildWrapperQuery(innerQuery, columnList);
-      addPredicate(fullQuery, filterType, columnToFilter, columnList);
-      if(page > 0)
-        fullQuery = addPaginationToQuery(fullQuery, StringUtils.join(columnList, ", "), true, page, rowsPerPage);
-      return fullQuery.toString();      
+    if(StringUtils.isEmpty(searchText) && page <= 0) {
+      return innerQuery; // if no search is specified, and we are not using pagination, just run the standard query.
     }
-    if(page > 0)
-      return addPaginationToQuery(new StringBuilder(innerQuery), StringUtils.join(columnList, ", "), false, page, rowsPerPage).toString();
-    
-    return innerQuery; // if no search is specified, and we are not using pagination, just run the standard query.
+    // Always a subquery: the report may have its own LIMIT.
+    StringBuilder fullQuery = new StringBuilder("SELECT ").append(buildSelectList(columnList)).append(buildFrom(innerQuery, columnList));
+    if(StringUtils.isNotEmpty(searchText)) {
+      addPredicate(fullQuery, filterType, columnToFilter, columnList);
+    }
+    if(page > 0) {
+      fullQuery = addPaginationToQuery(fullQuery, StringUtils.join(quoteIdentifiers(columnList), ", "), StringUtils.isNotEmpty(searchText), page, rowsPerPage);
+    }
+    return fullQuery.toString();
   }
 
-  @SuppressWarnings("serial")
-  private String addPredicate(StringBuilder query, final String filterType, final String columnToFilter, final Collection<String> columnList) {
+  /**
+   * Two columns of a report can have the same name, so the columns of the subquery are
+   * renamed c1, c2, ... to refer to them. Oracle has no syntax for that.
+   */
+  private boolean isColumnRenamingSupported() {
+    return databaseUtils.getDetectedDBType() != DatabaseTypeEnum.ORACLE;
+  }
+
+  /** How to refer to each column of the subquery. */
+  private List<String> buildColumnReferences(final Collection<String> columnList) {
+    return isColumnRenamingSupported()
+            ? IntStream.rangeClosed(1, columnList.size()).mapToObj(i -> "c" + i).collect(Collectors.toList())
+            : quoteIdentifiers(columnList);
+  }
+
+  /** Selects every column of the subquery under its original name. */
+  private String buildSelectList(final Collection<String> columnList) {
+    final List<String> names = quoteIdentifiers(columnList);
+    if(! isColumnRenamingSupported()) {
+      return StringUtils.join(names, ", ");
+    }
+    final List<String> references = buildColumnReferences(columnList);
+    return IntStream.range(0, names.size()).mapToObj(i -> references.get(i) + " AS " + names.get(i)).collect(Collectors.joining(", "));
+  }
+
+  private String buildFrom(final String innerQuery, final Collection<String> columnList) {
+    return " FROM ( " + SQLUtils.stripStatementEnd(innerQuery) + "\n ) SUBQUERY "
+            + (isColumnRenamingSupported() ? "(" + StringUtils.join(buildColumnReferences(columnList), ", ") + ") " : "");
+  }
+
+  private void addPredicate(StringBuilder query, final String filterType, final String columnToFilter, final Collection<String> columnList) {
+    final List<String> names = new ArrayList<>(columnList);
+    final List<String> references = buildColumnReferences(columnList);
     if(StringUtils.isNotBlank(columnToFilter)) {
-      /* A column is specified - query against the column specified (check it is valid first) */
-      if(columnList.contains(columnToFilter)) {
-        query.append(" WHERE ").append(
-                wrapInCast(Arrays.asList(columnToFilter), databaseUtils.getVarcharCastType()).iterator().next()
-                )
-        .append(handleFilterType(FilterTypeEnum.valueOf(filterType.toUpperCase()), ":searchText"));
+      /* A column is specified - query against the column(s) of that name only */
+      references.removeAll(IntStream.range(0, names.size()).filter(i -> ! names.get(i).equals(columnToFilter)).mapToObj(references::get).collect(Collectors.toList()));
+      if(references.isEmpty()) {
+        return;
       }
     }
-    else {
-      /* No column specified - query against ALL columns */
-      query.append(" WHERE ").append(StringUtils.join( wrapInCast(columnList, databaseUtils.getVarcharCastType()), handleFilterType(FilterTypeEnum.valueOf(filterType.toUpperCase()), ":searchText")+ " OR ")).append(handleFilterType(FilterTypeEnum.valueOf(filterType), ":searchText"));
-    }
-    return query.toString();
+    final String predicate = handleFilterType(FilterTypeEnum.parse(filterType), ":searchText");
+    query.append("WHERE ").append(references.stream()
+            .map(column -> "CAST (" + column + " as " + databaseUtils.getVarcharCastType() + ") " + predicate).collect(Collectors.joining(" OR ")));
   }
   
   private String handleFilterType(final FilterTypeEnum filterType, final String parameterName) {
@@ -99,14 +128,15 @@ public class SQLReportQueryBuilderServiceImpl implements SQLReportQueryBuilderSe
     return predicate;
   }
   
-  private Collection<String> wrapInCast(final Collection<String> columnList, final String castType) {
-    Collection<String> castedColumns = new ArrayList<String>(columnList.size());
-    for(String col : columnList) {
-      castedColumns.add("CAST (" + col + " as " + castType + ")");
-    }
-    return castedColumns;
+  /**
+   * Column names come from the result set of the report, so they can be any alias:
+   * with spaces, capitals or quotes.
+   */
+  private List<String> quoteIdentifiers(final Collection<String> names) {
+    final String quote = databaseUtils.getDetectedDBType() == DatabaseTypeEnum.MYSQL ? "`" : "\"";
+    return names.stream().map(name -> quote + name.replace(quote, quote + quote) + quote).collect(Collectors.toList());
   }
-  
+
   private StringBuilder addPaginationToQuery(StringBuilder currentQuery, final String columnList, boolean hasWhereClause, long page, long rowsPerPage) {
        
     switch(databaseUtils.getDetectedDBType()) {

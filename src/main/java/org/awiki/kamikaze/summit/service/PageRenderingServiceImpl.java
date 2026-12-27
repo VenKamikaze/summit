@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -20,6 +21,10 @@ import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.dto.render.PageRegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionFieldDto;
+import org.awiki.kamikaze.summit.exception.BadRequestException;
+import org.awiki.kamikaze.summit.exception.ErrorDescriber;
+import org.awiki.kamikaze.summit.exception.PageItemException;
+import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.mapper.PageMapper;
 import org.awiki.kamikaze.summit.repository.ApplicationPageRepository;
 import org.awiki.kamikaze.summit.service.field.FieldService;
@@ -34,6 +39,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
 /**
@@ -58,6 +66,8 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private FieldService fieldService;
   private PageProcessingService pageProcessingService;
   private ValidationService validationService;
+  private ErrorDescriber errorDescriber;
+  private TransactionTemplate transaction;
 
   
   @Autowired
@@ -101,6 +111,16 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   }
 
 
+  @Autowired
+  public void setErrorDescriber(ErrorDescriber errorDescriber) {
+    this.errorDescriber = errorDescriber;
+  }
+
+  @Autowired
+  public void setTransactionManager(PlatformTransactionManager transactionManager) {
+    this.transaction = new TransactionTemplate(transactionManager);
+  }
+
   /**
    * Overarching method that handles the page rendering
    * This one renders the entire page and all it's contents to a String
@@ -120,12 +140,21 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   public String renderPageToString(long applicationId, long pageId, final MultiValueMap<String, String> parameterMap,
           final List<String> notificationMessages, final boolean isError) {
     ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
-    if(appPage != null)
-    {
-      PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
-      return substituteNotification(renderPageItems(pageDto, parameterMap), notificationMessages, isError);
+    if(appPage == null) {
+      throw pageNotFound(applicationId, pageId);
     }
-    return "Application " + applicationId + ", page " + pageId + "  does not exist.";
+    PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    if(! isError) { // otherwise this shows a refused submit again, possibly because of that very value
+      final List<String> invalidNumbers = findInvalidNumbers(pageDto, parameterMap);
+      if(! invalidNumbers.isEmpty()) {
+        throw new BadRequestException(StringUtils.join(invalidNumbers, " "));
+      }
+    }
+    return substituteNotification(renderPageItems(pageDto, parameterMap), notificationMessages, isError);
+  }
+
+  private ResourceNotFoundException pageNotFound(final long applicationId, final long pageId) {
+    return new ResourceNotFoundException("Application " + applicationId + ", page " + pageId + " does not exist.");
   }
 
   /**
@@ -225,11 +254,18 @@ public class PageRenderingServiceImpl implements PageRenderingService {
           final MultiValueMap<String, String> parameterMap, final List<String> successMessages) {
     Map<String, PageProcessingSourceSelectDto> allResults = new HashMap<>();
     for(PageProcessingDto process : pageProcesses) {
-      if(! pageProcessingService.shouldRun(process, parameterMap)) {
-        continue;
+      String source = null;
+      try {
+        if(! pageProcessingService.shouldRun(process, parameterMap)) {
+          continue;
+        }
+        for(PageProcessingSourceDto sourceDto : process.getPageProcessingSource()) {
+          source = sourceDto.getSource();
+          allResults.putAll(pageProcessingService.processSource(sourceDto, parameterMap));
+        }
       }
-      for(PageProcessingSourceDto sourceDto : process.getPageProcessingSource()) {
-        allResults.putAll(pageProcessingService.processSource(sourceDto, parameterMap));
+      catch(RuntimeException e) {
+        throw processingFailed(process, source, e);
       }
       if(StringUtils.isNotBlank(process.getSuccessMessage())) {
         successMessages.add(process.getSuccessMessage());
@@ -238,20 +274,44 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     return allResults;
   }
   
+  /**
+   * @param source the source that was running, null if evaluating the conditional failed
+   */
+  private PageItemException processingFailed(final PageProcessingDto process, final String source, final RuntimeException cause) {
+    return new PageItemException(source == null ? "conditional of page processing" : "page processing", process.getId(),
+            process.getCodeProcessingType() + " " + process.getProcessingNum(), source, cause);
+  }
+
+  /**
+   * Processes the content of each region. A region that fails is marked with the error,
+   * which is then rendered in its place; the others are not affected.
+   */
   private void processRegionsForRender(final PageDto pageDto, final Map<String, PageProcessingSourceSelectDto> fieldsToPopulate, final MultiValueMap<String, String> parameterMap)  {
     for(PageRegionDto pageRegionDto : pageDto.getPageRegions() ) {
       RegionDto regionDto = pageRegionDto.getRegionDto();
-      Collection<PageItem<String>> regionItems = new ArrayList<>();
+      try {
+        processRegionForRender(regionDto, fieldsToPopulate, parameterMap);
+      }
+      catch(RuntimeException e) {
+        regionDto.setRenderError(e);
+      }
+    }
+  }
 
+  private void processRegionForRender(final RegionDto regionDto, final Map<String, PageProcessingSourceSelectDto> fieldsToPopulate, final MultiValueMap<String, String> parameterMap) {
+    Collection<PageItem<String>> regionItems = new ArrayList<>();
+    String source = null;
+    try {
       // All regions can contain fields, and we need the fields to determine our bind variables in later queries.
       regionItems.addAll(fieldService.processFieldsForRender(regionDto.getRegionFields(), fieldsToPopulate, parameterMap));
       regionDto.setSubPageItems(regionItems);
 
       if(REGION_TYPE_REPORT.equals(regionDto.getCodeRegionType()) ) {
         ReportSourceProcessorService reportService = sourceProcessors.getReportSourceProcessorService(regionDto.getCodeSourceType());
+        source = regionDto.getReportSource();
         
         // All fields turned into bind variables, with variable name coming from the field name.
-        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), regionDto.getSource().iterator().next(), bindVarService.convertFieldsToBindVars(regionItems));
+        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), source, bindVarService.convertFieldsToBindVars(regionItems));
         
         // m2s: this is creating a double-up of SPRT templates and resulting in two requests per render
         // resultTable.setTemplateDto(regionDto.getTemplateDto());
@@ -259,9 +319,13 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         regionItems.add(resultTable);
       }
       else {
-        log.error("Found a " + regionDto.getCodeRegionType() + " ! FIXME: implement the processor!");
+        // Forms consist of their fields only. TODO: implement region sources for other region types.
+        log.debug("Region " + regionDto.getId() + ": no source processing for region type " + regionDto.getCodeRegionType());
       }
-    } 
+    }
+    catch(RuntimeException e) {
+      throw new PageItemException("region", regionDto.getId(), regionDto.getName(), source, e);
+    }
   }
 
   
@@ -273,13 +337,11 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   public PageSubmitResult processPageOnSubmit(long applicationId, long pageId, final MultiValueMap<String, String> submittedFormParams)
   {
     ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
-    if(appPage != null)
-    {
-      PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
-      return processPageItemsOnSubmit(pageDto, submittedFormParams);
+    if(appPage == null) {
+      throw pageNotFound(applicationId, pageId);
     }
-    log.error("POST to non-existent page: application " + applicationId + ", page " + pageId);
-    return new PageSubmitResult(); // no branch target; the controller redirects back to the requested page, which renders the does-not-exist message.
+    PageDto pageDto = pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
+    return processPageItemsOnSubmit(pageDto, submittedFormParams);
   }
   
   /**
@@ -291,11 +353,16 @@ public class PageRenderingServiceImpl implements PageRenderingService {
    *   produces a target wins (matching APEX branch semantics).
    * @return String branchTarget or null
    */
-  private String processPageBranch(final Collection<PageProcessingDto> pageProcesses, final MultiValueMap<String, String> parameterMap,
-          final String submitAction) {
+  private String processPageBranch(final Collection<PageProcessingDto> pageProcesses, final MultiValueMap<String, String> parameterMap) {
     for(PageProcessingDto process : pageProcesses) {
       for(PageProcessingSourceDto sourceDto : process.getPageProcessingSource()) {
-        final String branchTarget = pageProcessingService.processBranchSource(sourceDto, parameterMap);
+        final String branchTarget;
+        try {
+          branchTarget = pageProcessingService.processBranchSource(sourceDto, parameterMap);
+        }
+        catch(RuntimeException e) {
+          throw processingFailed(process, sourceDto.getSource(), e);
+        }
         if(branchTarget != null) {
           return branchTarget;
         }
@@ -342,29 +409,53 @@ public class PageRenderingServiceImpl implements PageRenderingService {
    * Runs the POST lifecycle: determine the submitted button, run validations
    * (a failure aborts here), run POST1 processing (collecting the success
    * messages of the processings that ran), then evaluate branches.
+   * Processings and branches share one transaction. If anything fails, nothing is
+   * kept: the changes are rolled back, the submitted values are left as they were,
+   * and the result has the error to show on the re-rendered page.
    * @param pageDto, Map<String,String> (submittedFormParams)
-   * @return PageSubmitResult with either validation errors or branch target + success messages.
+   * @return PageSubmitResult with either errors or branch target + success messages.
    */
   private PageSubmitResult processPageItemsOnSubmit(final PageDto pageDto, final MultiValueMap<String, String> submittedFormParams) {
+    final String submitAction = determineSubmittedButton(pageDto, submittedFormParams);
+    submittedFormParams.set(REQUEST, submitAction); // set, not add: a submitted REQUEST parameter must never win. Set it even if it's empty, so we don't get null pointers if :REQUEST is used in a source statement.
+
+    try {
+      List<String> validationErrors = findInvalidNumbers(pageDto, submittedFormParams);
+      if(validationErrors.isEmpty()) { // the page's own validations may cast these values to numbers
+        validationErrors = validationService.validate(pageDto.getValidations(), submittedFormParams);
+      }
+      if(! validationErrors.isEmpty()) {
+        final PageSubmitResult result = new PageSubmitResult();
+        result.getErrors().addAll(validationErrors);
+        return result; // no processing, no branch: the controller re-renders the page with the errors.
+      }
+
+      final MultiValueMap<String, String> pageState = new LinkedMultiValueMap<>(submittedFormParams);
+      final PageSubmitResult result = transaction.execute(status -> runPostProcessings(pageDto, pageState));
+      submittedFormParams.putAll(pageState);
+      return result;
+    }
+    catch(RuntimeException e) {
+      log.error("Submit of page " + pageDto.getId() + " failed and was rolled back", e);
+      final PageSubmitResult result = new PageSubmitResult();
+      result.getErrors().add(errorDescriber.describeFailedSubmit(e));
+      return result;
+    }
+  }
+
+  private List<String> findInvalidNumbers(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
+    return pageDto.getPageRegions().stream()
+        .flatMap(pageRegion -> fieldService.findInvalidNumbers(pageRegion.getRegionDto(), parameterMap).stream())
+        .distinct().collect(Collectors.toCollection(ArrayList::new));
+  }
+
+  private PageSubmitResult runPostProcessings(final PageDto pageDto, final MultiValueMap<String, String> pageState) {
     final PageSubmitResult result = new PageSubmitResult();
 
     long start = System.nanoTime();
-    final String submitAction = determineSubmittedButton(pageDto, submittedFormParams);
+    final Map<String, PageProcessingSourceSelectDto> processedValues = processPageProcessingSource(pageDto.getPagePostProcessings(), pageState, result.getSuccessMessages());
     long end = System.nanoTime();
-
-    log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": determineSubmittedButton took: " + (end - start) / 1000000 + "ms");
-    submittedFormParams.set(REQUEST, submitAction); // set, not add: a submitted REQUEST parameter must never win. Set it even if it's empty, so we don't get null pointers if :REQUEST is used in a source statement.
-
-    result.getValidationErrors().addAll(validationService.validate(pageDto.getValidations(), submittedFormParams));
-    if(result.hasValidationErrors()) {
-      return result; // no processing, no branch: the controller re-renders the page with the errors.
-    }
-
-    start = System.nanoTime();
-    final Map<String, PageProcessingSourceSelectDto> processedValues = processPageProcessingSource(pageDto.getPagePostProcessings(), submittedFormParams, result.getSuccessMessages());
-    end = System.nanoTime();
-
-    log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageRenderSource took: " + (end - start) / 1000000 + "ms");
+    log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageProcessingSource took: " + (end - start) / 1000000 + "ms");
 
     // APEX "returning into item": values a POST1 processing selected into its
     // PAGE_PROCESSING_SOURCE_SELECT rows replace the submitted parameter of the
@@ -372,12 +463,12 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     // generated id of a Save INSERT, letting the branch land on the new row.
     for(final PageProcessingSourceSelectDto selected : processedValues.values()) {
       if(selected.getFieldValue() != null && selected.getFieldValue().getResultValue() != null) {
-        submittedFormParams.set(selected.getFieldName(), selected.getFieldValue().getResultValue());
+        pageState.set(selected.getFieldName(), selected.getFieldValue().getResultValue());
       }
     }
 
     start = System.nanoTime();
-    result.setBranchTarget(processPageBranch(pageDto.getPagePostProcessingBranches(), submittedFormParams, submitAction));
+    result.setBranchTarget(processPageBranch(pageDto.getPagePostProcessingBranches(), pageState));
     end = System.nanoTime();
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageBranch took: " + (end - start) / 1000000 + "ms");
 

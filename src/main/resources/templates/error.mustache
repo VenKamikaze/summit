@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{#heading}}{{heading}}{{/heading}}{{^heading}}{{#error}}{{error}}{{/error}}{{/heading}}</title>
+<style>
+/* Self-contained: this page must render when nothing else does. */
+body { font-family: system-ui, sans-serif; line-height: 1.5; margin: 0; padding: 2rem 1rem; color: #1f2933; background: #f5f7fa; }
+main { max-width: 50rem; margin: 0 auto; padding: 1.5rem 2rem; background: #fff; border: 1px solid #d9e2ec; border-top: 4px solid #b42318; border-radius: 4px; }
+h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; margin: 1rem 0; }
+dt { font-weight: 600; }
+dd { margin: 0; overflow-wrap: anywhere; }
+pre { background: #f5f7fa; border: 1px solid #d9e2ec; padding: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main id="summit-error-page">
+<h1>{{#heading}}{{heading}}{{/heading}}{{^heading}}{{#error}}{{error}}{{/error}}{{/heading}}</h1>
+{{#submitErrors}}<p class="message">{{.}}</p>{{/submitErrors}}
+{{#message}}<p class="message">{{message}}</p>{{/message}}
+<dl>
+{{#application}}<dt>Application</dt><dd>{{application}}</dd>{{/application}}
+{{#page}}<dt>Page</dt><dd>{{page}}</dd>{{/page}}
+{{#location}}<dt>Caused by</dt><dd>{{location}}</dd>{{/location}}
+{{#status}}<dt>Status</dt><dd>{{status}}</dd>{{/status}}
+</dl>
+{{#source}}<p>Source:</p><pre>{{source}}</pre>{{/source}}
+<p><a href="javascript:history.back()">Go back</a> &middot; <a href="{{#contextPath}}{{contextPath}}{{/contextPath}}/">Home</a></p>
+</main>
+</body>
+</html>

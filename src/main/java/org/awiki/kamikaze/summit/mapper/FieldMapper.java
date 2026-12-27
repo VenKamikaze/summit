@@ -39,6 +39,7 @@ public interface FieldMapper
   @Mapping(target = "postProcessedDefaultValue", ignore = true)
   @Mapping(target = "childPageItems", ignore = true)
   @Mapping(target = "customReplacementVariables", ignore = true)
+  @Mapping(target = "regionFields", ignore = true) // leads to the other regions that use this field
   FieldDto map(Field field, @Context CycleAvoidingMappingContext context);
   @Mapping(target = "codeFieldType", ignore = true)
   @Mapping(target = "codeFieldSourceTypeBySourceType", ignore = true)
@@ -52,6 +53,7 @@ public interface FieldMapper
   @Mapping(target = "postProcessedDefaultValue", ignore = true)
   @Mapping(target = "childPageItems", ignore = true)
   @Mapping(target = "customReplacementVariables", ignore = true)
+  @Mapping(target = "regionFields", ignore = true) // leads to the other regions that use this field
   void updateDto(Field field, @MappingTarget FieldDto dto, @Context CycleAvoidingMappingContext context);
   @Mapping(target = "codeFieldType", ignore = true)
   @Mapping(target = "codeFieldSourceTypeBySourceType", ignore = true)

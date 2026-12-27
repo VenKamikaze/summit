@@ -1,5 +1,8 @@
 package org.awiki.kamikaze.summit.service.report;
 
+import org.apache.commons.lang3.StringUtils;
+import org.awiki.kamikaze.summit.exception.BadRequestException;
+
 public enum FilterTypeEnum
 {
   EXACT("exact", "="),
@@ -15,6 +18,21 @@ public enum FilterTypeEnum
     this.sql = sql;
   }
   
+  /**
+   * @param type in any case; exact if not given
+   */
+  public static FilterTypeEnum parse(final String type) {
+    if(StringUtils.isBlank(type)) {
+      return EXACT;
+    }
+    for(final FilterTypeEnum filterType : values()) {
+      if(filterType.type.equalsIgnoreCase(type)) {
+        return filterType;
+      }
+    }
+    throw new BadRequestException("Unknown filterType '" + type + "'. Use exact, contains, startsWith or endsWith.");
+  }
+
   public String getType() {
     return type;
   }

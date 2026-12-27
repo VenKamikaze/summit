@@ -3,20 +3,19 @@ var Summit = Summit || {};
 /**
  * Contains helper methods for summit reports
  * Also contains ReportInstance "class" for holding report data.
+ *
+ * A page can have any number of report regions. Everything here is looked up by region ID,
+ * and every element ID in a report template ends in the region ID, so they work independently.
  */
 Summit.Report = Summit.Report || {
   reportInstances: [], /* The report instances on this page */
+
+  DEFAULT_TEMPLATE: "<table id=\"reportTable-{{regionId}}\" class=\"rounded-corner\"><thead>{{#header}}<tr class=\"tablerowheader\">{{#cells}}<th class=\"tablecell\">{{value}}</th>{{/cells}}</tr>{{/header}}</thead><tbody>{{#body}}<tr class=\"tablerowdata\">{{#cells}}<td class=\"tablecell\">{{value}}</td>{{/cells}}</tr>{{/body}}</tbody></table>",
 
   /* Initialise function for Summit.Report */
   initialise : function(reportInstances) {
     if(reportInstances != null) {
       this.reportInstances = reportInstances;
-    }
-    try {
-      console.log("Initialised Summit.Report");
-    }
-    catch (e) {
-      /* IE8 has issues with console.log, do nothing */
     }
   },
 
@@ -39,70 +38,99 @@ Summit.Report = Summit.Report || {
     return columnIndexForId;
   },
 
+  getReportInstance : function(regionId) {
+    return this.reportInstances.find(function(instance) { return String(instance.regionId) === String(regionId); }) || null;
+  },
+
   /**
-   * Use the 'id' column to make each row of data clickable on a table
-   * and link it to a view page via the URL specified in the 'select' function
-   * Params: idIdx - the index of the 'id' column so we can retrieve the unique ID to link (does not support composite keys)
-   *         data - the JSON table data returned via a server API call for this report region
+   * Make each row of data that has an 'id' value clickable, and link it to the region's view page.
+   * Does nothing for a region without a row link field: its rows must not look like links.
+   * Params: reportInstance - the initialised report instance including JSON data.
    *         elementContainingTable - the parent element (usually a div) that sits above the table we are manipulating.
    */
   linkRowsToViewPage : function(reportInstance, elementContainingTable) {
-    var mustacheTableElement = elementContainingTable.find("table");
-    if(mustacheTableElement[0] !== undefined && reportInstance.viewPath != null) {
-      var trElements = mustacheTableElement.find("tr"); /* ignore first element as it is the header */
-      var i = 0;
-      for(i = 0; i < this.reportInstances.length; i++) {
-        if (this.reportInstances[i] === reportInstance) {
-          if(typeof(console.log) !== "undefined") { console.log("Found report instance index: " + i); }
-          break;
-        }
-      }
-      $.each(reportInstance.data.body, function(index, row) {
-        trElements[index+1].onclick = function() {
-          Summit.Report.reportInstances[i].select(row.cells[reportInstance.columnIndexForId].value);
-        };
-      });
+    var rowElements = elementContainingTable.find("tbody tr");
+    rowElements.css("cursor", "default");
+    if(!reportInstance.viewPath || reportInstance.columnIndexForId == null) {
+      return;
     }
-  },
-
-
-  doRequest : function(reportInstance) {
-    this.doRequest(reportInstance, true);
+    $.each(reportInstance.data.body, function(index, row) {
+      var id = row.cells[reportInstance.columnIndexForId].value;
+      if(id == null) {
+        return;
+      }
+      rowElements.eq(index).addClass("row-link").css("cursor", "pointer").attr("tabindex", "0")
+        .on("click", function() { reportInstance.select(id); })
+        .on("keydown", function(event) {
+          if(event.key === "Enter") {
+            reportInstance.select(id);
+          }
+        });
+    });
   },
 
   /**
    * Performs the actual AJAX request to the server,
    * on success, will call processJsonResponse which handles the DOM manipulation with the result
-   * Params : formData - serialised formData to send to the remote server.
-   *        : reportInstance - an initialised Summit.Report.ReportInstance object, without JSON data (or with JSON data that can be replaced).
+   * Params : reportInstance - an initialised Summit.Report.ReportInstance object, without JSON data (or with JSON data that can be replaced).
+   *        : resetPagination - true to go back to the first page, as after a change to the search
    */
   doRequest : function(reportInstance, resetPagination) {
-    if(reportInstance != null && reportInstance.isInitialised() ) {
-      var formElement = "";
-      if(reportInstance.formId != null) {
-        if (reportInstance.formId.charAt(0) != '#') {
-          formElement = "#";
-        }
-        formElement += reportInstance.formId;
-      }
-      var that = this;
-      if (resetPagination) {
-        that.resetPagination(reportInstance.regionId);
-      }
-      var formData = $(formElement).serialize();
-      var pageParams = Summit.Page.getPageParameterQuery();
-      if (pageParams) {
-        formData = (formData ? formData + "&" : "") + pageParams;
-      }
-      var data = $.ajax({ url: reportInstance.filterPath,
-                        data: formData,
-                        cache: false,
-                        success: function(response) {
-                            reportInstance.setData(response);
-                            that.processJsonResponse(reportInstance);
-                          }
-                        });
+    if(reportInstance == null || !reportInstance.isInitialised()) {
+      return;
     }
+    if (resetPagination) {
+      this.resetPagination(reportInstance.regionId);
+    }
+    var formData = reportInstance.formId != null ? $("#" + reportInstance.formId.replace(/^#/, "")).serialize() : "";
+    var pageParams = Summit.Page.getPageParameterQuery();
+    if (pageParams) {
+      formData = (formData ? formData + "&" : "") + pageParams;
+    }
+    if(!reportInstance.hasData()) {
+      this.showMessage(reportInstance, "report-loading", "Loading\u2026");
+    }
+    var that = this;
+    var requestNumber = ++reportInstance.requestNumber;
+    /* A slow response to an earlier request must not replace the result of a later one. */
+    var isCurrent = function() { return requestNumber === reportInstance.requestNumber; };
+    $.ajax({ url: reportInstance.filterPath,
+             data: formData,
+             dataType: "json",
+             cache: false })
+      .done(function(response) {
+        if(isCurrent()) {
+          reportInstance.setData(response);
+          that.processJsonResponse(reportInstance);
+        }
+      })
+      .fail(function(xhr) {
+        if(isCurrent()) {
+          that.processFailedRequest(reportInstance, xhr);
+        }
+      });
+  },
+
+  /**
+   * Set up the report of a region: its data, and its search form if it has one.
+   * This is what report region templates call.
+   */
+  initialiseRegion : function(regionId, filterPath) {
+    var that = this;
+    var searchForm = $("#searchForm-" + regionId);
+    var rowLink = document.getElementById("region-" + regionId + "-sprt-link");
+    var instance = this.createNewReportInstance(regionId, searchForm.length > 0 ? "searchForm-" + regionId : null, null,
+      rowLink != null ? rowLink.value : null, filterPath, false);
+    searchForm.on("submit", function(event) {
+      event.preventDefault();
+      that.doRequest(instance, true);
+    });
+    $("#clearSearchButton-" + regionId).on("click", function() {
+      searchForm[0].reset();
+      that.doRequest(instance, true);
+    });
+    this.doRequest(instance, false);
+    return instance;
   },
 
   createNewReportInstance : function(regionId, formId, template, viewPath, filterPath, getData) {
@@ -110,7 +138,7 @@ Summit.Report = Summit.Report || {
     instance.initialise(regionId, formId, null, template, viewPath, filterPath);
     this.reportInstances.push(instance);
     if(getData) {
-      this.doRequest(instance);
+      this.doRequest(instance, false);
     }
     return instance;
   },
@@ -120,11 +148,36 @@ Summit.Report = Summit.Report || {
    * Params : reportInstance - the initialised report instance including JSON data.
    */
   processJsonResponse : function(reportInstance) {
+    var container = $("#mustacheReportRegion-" + reportInstance.regionId);
     this.buildHtmlTable(reportInstance);
-    if(reportInstance.columnIndexForId != null) {
-      this.linkRowsToViewPage(reportInstance, $("#mustacheReportRegion-" + reportInstance.regionId));
+    this.linkRowsToViewPage(reportInstance, container);
+    if(reportInstance.data.count == 0) {
+      var searched = $("#searchInput-" + reportInstance.regionId).val();
+      container.append($("<div role=\"status\"></div>").addClass("report-empty").text(searched ? "No rows match your search." : "No rows to show."));
     }
     this.buildPagination(reportInstance, true);
+  },
+
+  /**
+   * Shows why the data could not be loaded, in place of the table. The server explains errors as JSON.
+   */
+  processFailedRequest : function(reportInstance, xhr) {
+    var message = "This report could not be loaded.";
+    var details = xhr.responseJSON;
+    if(details != null && details.message) {
+      message += " " + details.message + (details.location ? " [" + details.location + "]" : "");
+    }
+    else {
+      message += xhr.status ? " The server answered with status " + xhr.status + "." : " The server could not be reached.";
+    }
+    reportInstance.setData(null);
+    this.showMessage(reportInstance, "report-error", message);
+  },
+
+  showMessage : function(reportInstance, cssClass, message) {
+    $("#mustacheReportRegion-" + reportInstance.regionId).empty()
+      .append($("<div></div>").addClass(cssClass).attr("role", cssClass === "report-error" ? "alert" : "status").text(message));
+    $("#mustacheReportNav-" + reportInstance.regionId).empty();
   },
 
   /**
@@ -134,9 +187,8 @@ Summit.Report = Summit.Report || {
    */
   buildHtmlTable : function(reportInstance) {
     // TODO : should make it easy for the template to be retrieved via a server side AJAX call
-    var template = reportInstance.template != null ? reportInstance.template
-                                                   : "<table id=\"mustache_table\" class=\"rounded-corner\"><thead>{{#header}}<tr class=\"tablerowheader\">{{#cells}}<th class=\"tablecell\">{{value}}</th>{{/cells}}</tr>{{/header}}</thead><tbody>{{#body}}<tr class=\"tablerowdata\">{{#cells}}<td class=\"tablecell\">{{value}}</td>{{/cells}}</tr>{{/body}}</tbody></table>";
-    var html = Mustache.to_html(template, reportInstance.data);
+    var template = reportInstance.template != null ? reportInstance.template : this.DEFAULT_TEMPLATE;
+    var html = Mustache.to_html(template, $.extend({ regionId: reportInstance.regionId }, reportInstance.data));
     $("#mustacheReportRegion-" + reportInstance.regionId).html(html);
   },
 
@@ -147,41 +199,36 @@ Summit.Report = Summit.Report || {
    *        : withTotalCount - boolean true/false, if true will show the total count of rows from the current query, but imposes a performance penalty.
    */
   buildPagination : function(reportInstance, withTotalCount) {
-    // TODO : should make it easy for the template to be retrieved via a server side AJAX call
-    var rowCount = withTotalCount ? "{{rowFrom}} - {{rowTo}} of {{totalCount}}" : "{{rowFrom}} - {{rowTo}}";
-    var template = "<a id=\"navPrev-" + reportInstance.regionId + "\" href=\"javascript:Summit.Report.navigate(" + reportInstance.regionId + ", 'prev')\"><img src=\"" + Summit.Page.contextPath + "/images/arrow-left-xs.png\" title=\"Prev\" alt=\"Prev\" align=\"absmiddle\"></a>" + rowCount + "<a id=\"navNext-" + reportInstance.regionId + "\" href=\"javascript:Summit.Report.navigate(" + reportInstance.regionId + ",'next')\"><img src=\"" + Summit.Page.contextPath + "/images/arrow-right-xs.png\" title=\"Next\" alt=\"Next\" align=\"absmiddle\"></a>";
-    var currentPage = $("#searchPage-" + reportInstance.regionId).val();
-    if (currentPage == null) {
-      currentPage = "1";
+    var regionId = reportInstance.regionId;
+    var navElement = $("#mustacheReportNav-" + regionId).empty();
+    var count = reportInstance.data.count;
+    var currentPage = Number($("#searchPage-" + regionId).val()) || 1;
+    if(count == 0 && currentPage == 1) {
+      return;
     }
-    var rowsDisplayed = $("#searchRows-" + reportInstance.regionId).val();
-    var data = {
-      rowFrom: function() {
-        if( currentPage == "1" ) {
-          if (reportInstance.data.count == 0) {
-            return 0; // we have no records.
-          }
-          return 1; // we have records, and we start from 1 on the first page.
-        }
+    var totalCount = reportInstance.data.totalCount; /* not present if the request did not ask for pages of rows */
+    var rowsPerPage = Number($("#searchRows-" + regionId).val()) || 0;
+    var rowFrom = ((currentPage - 1) * rowsPerPage) + 1;
+    var rowTo = rowFrom + count - 1;
 
-        return ((currentPage -1) * rowsDisplayed) + 1; //we have records and we are not on the first page.
-      },
-
-      rowTo: function() {
-        return (this.rowFrom() + (reportInstance.data.count -1) );
-      },
-
-      totalCount: reportInstance.data.totalCount
+    var that = this;
+    var addLink = function(idPrefix, direction, title, image) {
+      $("<a href=\"#\"></a>").attr("id", idPrefix + "-" + regionId)
+        .append($("<img align=\"absmiddle\">").attr({ src: Summit.Page.contextPath + "/images/" + image, title: title, alt: title }))
+        .on("click", function(event) {
+          event.preventDefault();
+          that.navigate(regionId, direction);
+        })
+        .appendTo(navElement);
+    };
+    if(currentPage > 1) {
+      addLink("navPrev", "prev", "Prev", "arrow-left-xs.png");
     }
-    var html = Mustache.to_html(template, data);
-    $("#mustacheReportNav-" + reportInstance.regionId).html(html);
-    /* Hide buttons if at first or last pages */
-    if(data.rowTo() == data.totalCount) {
-      $("#mustacheReportNav-" + reportInstance.regionId).find("#navNext-" + reportInstance.regionId).hide();
+    if(count > 0) {
+      navElement.append(document.createTextNode(rowFrom + " - " + rowTo + (withTotalCount && totalCount != null ? " of " + totalCount : "")));
     }
-
-    if(data.rowFrom() <= 1) {
-      $("#mustacheReportNav-" + reportInstance.regionId).find("#navPrev-" + reportInstance.regionId).hide();
+    if(totalCount != null && rowTo < totalCount && count > 0) {
+      addLink("navNext", "next", "Next", "arrow-right-xs.png");
     }
   },
 
@@ -190,11 +237,7 @@ Summit.Report = Summit.Report || {
    * Avoids pagination errors when performing new searches (always defaults to first page)
    */
   resetPagination: function(regionId) {
-    var formElement = $("#searchForm-" + regionId);
-    if(formElement != null) {
-      var pageElement = formElement.find("#searchPage-" + regionId);
-      $(pageElement).val("1");
-    }
+    $("#searchPage-" + regionId).val("1");
   },
 
   /**
@@ -203,18 +246,9 @@ Summit.Report = Summit.Report || {
    *          direction - the direction as a string, either 'prev' or 'next' is supported.
    */
   navigate : function(regionId, direction) {
-    var formElement = $("#searchForm-" + regionId);
-    if(formElement != null) {
-      var pageElement = formElement.find("#searchPage-" + regionId);
-      var currentPage = Number(pageElement.val());
-      if(direction == "prev") {
-        currentPage -= 1;
-      }
-      else if(direction == "next") {
-        currentPage += 1;
-      }
-      pageElement.val(currentPage);
-      formElement.submit();
-    }
+    var pageElement = $("#searchPage-" + regionId);
+    var currentPage = Number(pageElement.val()) || 1;
+    pageElement.val(Math.max(1, currentPage + (direction == "prev" ? -1 : 1)));
+    this.doRequest(this.getReportInstance(regionId), false);
   }
 }

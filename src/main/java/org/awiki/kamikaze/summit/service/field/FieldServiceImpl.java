@@ -10,6 +10,9 @@ import java.util.Map;
 
 import org.apache.commons.collections4.IterableUtils;
 import org.apache.commons.collections4.Predicate;
+import org.apache.commons.lang3.StringUtils;
+import org.awiki.kamikaze.summit.mapper.BindVarMapper;
+import org.awiki.kamikaze.summit.constants.FieldConstants;
 import org.awiki.kamikaze.summit.dto.render.FieldDto;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
@@ -17,6 +20,7 @@ import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.dto.render.PageRegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionDto;
 import org.awiki.kamikaze.summit.dto.render.RegionFieldDto;
+import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.mapper.FieldMapper;
 import org.awiki.kamikaze.summit.repository.FieldRepository;
 import org.awiki.kamikaze.summit.service.field.processor.FieldProcessorService;
@@ -70,8 +74,13 @@ public class FieldServiceImpl implements FieldService {
     
     for(RegionFieldDto regionFieldDto : regionFieldDtos) {
       final FieldDto fieldDto = regionFieldDto.getField();
-      final FieldProcessorService fieldProcessor = fieldProcessors.getFieldProcessorService(fieldDto.getClass().getCanonicalName());
-      fields.add(fieldProcessor.processFieldForRender(fieldDto, fieldsToPopulate, parameterMap));
+      try {
+        final FieldProcessorService fieldProcessor = fieldProcessors.getFieldProcessorService(fieldDto.getClass().getCanonicalName());
+        fields.add(fieldProcessor.processFieldForRender(fieldDto, fieldsToPopulate, parameterMap));
+      }
+      catch(RuntimeException e) {
+        throw new PageItemException("field", fieldDto.getId(), fieldDto.getName(), null, e);
+      }
     }
     return fields;
   }
@@ -114,12 +123,32 @@ public class FieldServiceImpl implements FieldService {
   public Collection<PageItem<String>> getAllFields(PageDto pageDto)
   {
     Collection<PageItem<String>> fields = new LinkedHashSet<>();
+    Collection<PageItem<String>> fieldsWithoutValues = new LinkedHashSet<>();
     for(PageRegionDto pr : pageDto.getPageRegions()) {
-      for(RegionFieldDto rf : pr.getRegionDto().getRegionFields()) {
-        fields.add(rf.getField());
+      final RegionDto region = pr.getRegionDto();
+      for(RegionFieldDto rf : region.getRegionFields()) {
+        (region.getRenderError() == null ? fields : fieldsWithoutValues).add(rf.getField());
       }
     }
-    return fields;
+    // The last field of a name is the one bound in conditionals, and the fields of a
+    // region that failed must not hide the values of the regions that did not.
+    fieldsWithoutValues.addAll(fields);
+    return fieldsWithoutValues;
+  }
+
+  @Override
+  public List<String> findInvalidNumbers(final RegionDto region, final MultiValueMap<String, String> parameterMap)
+  {
+    final List<String> messages = new ArrayList<>();
+    for(final RegionFieldDto regionField : region.getRegionFields()) {
+      final FieldDto field = regionField.getField();
+      final String value = parameterMap.getFirst(field.getName());
+      if(FieldConstants.TYPE_NUMBER.equals(field.getCodeFieldType()) && StringUtils.isNotBlank(value) && ! BindVarMapper.isNumber(value)) {
+        final boolean labelled = field.getLabel() != null && StringUtils.isNotBlank(field.getLabel().getText());
+        messages.add((labelled ? field.getLabel().getText() : field.getName()) + " must be a number.");
+      }
+    }
+    return messages;
   }
 
   @Override

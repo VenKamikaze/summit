@@ -38,6 +38,8 @@ public class RegionDto implements PageItem<String> {
   private Collection<PageItem<String>> subPageItems = new LinkedHashSet<>(0);
   
   private ConditionalDto conditional = null;
+
+  private RuntimeException renderError = null; // not mapped: set if processing this region failed
   
   public Long getId() {
     return id;
@@ -70,6 +72,18 @@ public class RegionDto implements PageItem<String> {
   public void setSource(Set<String> source) {
     this.source = source;
   }
+
+  /**
+   * The query of a report region. TODO: a region has a set of sources but only the first is used.
+   */
+  @Transient
+  public String getReportSource() {
+    if(source == null || source.isEmpty()) {
+      throw new IllegalStateException("This report region has no source. It needs a SQL query.");
+    }
+    return source.iterator().next();
+  }
+
   public Set<PageRegionDto> getPageRegions() {
     return pageRegions;
   }
@@ -152,6 +166,20 @@ public class RegionDto implements PageItem<String> {
   public void setConditional(ConditionalDto c)
   {
     this.conditional = c;
+  }
+
+  /**
+   * The failure to show in place of this region, or null if it can be rendered.
+   */
+  @Transient
+  public RuntimeException getRenderError()
+  {
+    return renderError;
+  }
+
+  public void setRenderError(RuntimeException renderError)
+  {
+    this.renderError = renderError;
   }
 
   @Transient

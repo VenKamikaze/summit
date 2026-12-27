@@ -41,6 +41,12 @@ Summit.Page = Summit.Page || {
     return params.toString();
   },
 
+  /* For submit buttons that destroy something (template -83): only a confirmed click submits.
+   * The question is the button's field source, or a general one if it has none. */
+  confirmSubmit : function(button) {
+    return window.confirm(button.getAttribute("data-confirm") || (button.value + ": are you sure? This cannot be undone."));
+  },
+
   submit : function(el) {
     var form = (el != null && el.length > 0) ? el.form : $();
     if (form) {
