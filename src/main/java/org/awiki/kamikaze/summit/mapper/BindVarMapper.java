@@ -3,6 +3,8 @@ package org.awiki.kamikaze.summit.mapper;
 import java.math.BigDecimal;
 
 import org.awiki.kamikaze.summit.constants.FieldConstants;
+import org.awiki.kamikaze.summit.dto.render.DropDownFieldDto;
+import org.awiki.kamikaze.summit.dto.render.DropDownOptionItemDto;
 import org.awiki.kamikaze.summit.dto.render.FieldDto;
 import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
@@ -15,6 +17,11 @@ import lombok.NonNull;
 public interface BindVarMapper 
 {
   default BindVar mapFieldDto(@NonNull FieldDto f) {
+    if(f instanceof DropDownFieldDto dropdown) { // its value is the selected option, it has no processed source
+      return dropdown.getChildPageItems().stream().map(DropDownOptionItemDto.class::cast)
+          .filter(option -> DropDownOptionItemDto.SELECTED_TRUE.equals(option.getSelected())).findFirst()
+          .map(option -> new BindVar(option.getKey(), java.sql.Types.VARCHAR, f.getName())).orElseGet(() -> mapOther(f));
+    }
     if(f.getProcessedSource() != null)
 	{
       if(FieldConstants.TYPE_NUMBER.equals(f.getCodeFieldType())) {

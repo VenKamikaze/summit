@@ -13,6 +13,7 @@ import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.exception.SubmitNotShownException;
 import org.awiki.kamikaze.summit.repository.ApplicationRepository;
 import org.awiki.kamikaze.summit.repository.PageRepository;
+import org.awiki.kamikaze.summit.service.DevToolbar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -34,11 +35,14 @@ public class PageErrorAdvice {
   private final ErrorDescriber errorDescriber;
   private final ApplicationRepository applications;
   private final PageRepository pages;
+  private final DevToolbar devToolbar;
 
-  public PageErrorAdvice(final ErrorDescriber errorDescriber, final ApplicationRepository applications, final PageRepository pages) {
+  public PageErrorAdvice(final ErrorDescriber errorDescriber, final ApplicationRepository applications, final PageRepository pages,
+          final DevToolbar devToolbar) {
     this.errorDescriber = errorDescriber;
     this.applications = applications;
     this.pages = pages;
+    this.devToolbar = devToolbar;
   }
 
   @ExceptionHandler(ResourceNotFoundException.class)
@@ -59,14 +63,14 @@ public class PageErrorAdvice {
     final ErrorDescription renderFailure = errorDescriber.describe(e.getCause(), "An unexpected error occurred.");
     final ModelAndView page = errorPage(HttpStatus.INTERNAL_SERVER_ERROR, "Your changes were not saved",
             new ErrorDescription("The form could not be shown again: " + renderFailure.message(), renderFailure.location(), renderFailure.source()), request);
-    return page.addObject("submitErrors", e.getSubmitErrors());
+    return page.addObject("submitErrors", e.getSubmitErrors()).addObject("edit", devToolbar.findEditLink(e));
   }
 
   @ExceptionHandler(Exception.class)
   public ModelAndView failed(final Exception e, final HttpServletRequest request) {
     logger.error("Failed: " + request.getMethod() + " " + request.getRequestURI(), e);
     return errorPage(HttpStatus.INTERNAL_SERVER_ERROR, "This page could not be displayed",
-            errorDescriber.describe(e, "An unexpected error occurred."), request);
+            errorDescriber.describe(e, "An unexpected error occurred."), request).addObject("edit", devToolbar.findEditLink(e));
   }
 
   private ModelAndView errorPage(final HttpStatus status, final String heading, final ErrorDescription error, final HttpServletRequest request) {
@@ -81,7 +85,18 @@ public class PageErrorAdvice {
       model.put("application", describe(request, "applicationId", id -> applications.findById(id).map(Application::getName)));
       model.put("page", describe(request, "pageId", id -> pages.findById(id).map(Page::getName)));
     }
+    model.put("devToolbar", devToolbar(request));
     return new ModelAndView("error", model, status);
+  }
+
+  private String devToolbar(final HttpServletRequest request) {
+    final Map<?, ?> pathVariables = (Map<?, ?>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+    try {
+      return devToolbar.format(Long.parseLong((String) pathVariables.get("applicationId")), Long.parseLong((String) pathVariables.get("pageId")));
+    }
+    catch(NumberFormatException | NullPointerException e) {
+      return null; // not the address of a page
+    }
   }
 
   private interface NameLookup {

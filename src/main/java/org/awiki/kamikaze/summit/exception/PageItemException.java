@@ -9,6 +9,8 @@ public class PageItemException extends RuntimeException
 {
   private static final long serialVersionUID = 3871255298874419923L;
 
+  private final String itemType;
+  private final transient Object itemId;
   private final String location;
   private final String source;
 
@@ -20,8 +22,18 @@ public class PageItemException extends RuntimeException
    */
   public PageItemException(final String itemType, final Object id, final String name, final String source, final Throwable cause) {
     super(itemType + " '" + name + "' (id " + id + ")", cause);
+    this.itemType = itemType;
+    this.itemId = id;
     this.location = getMessage();
     this.source = source;
+  }
+
+  public String getItemType() {
+    return itemType;
+  }
+
+  public Object getItemId() {
+    return itemId;
   }
 
   public String getLocation() {

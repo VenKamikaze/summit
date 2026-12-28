@@ -253,6 +253,8 @@ http_get "/run/${IDE}/$(id_of "${IDE}" page "Application settings")?id=-37050"
 assert_http_ok "GET application form of the copy"
 assert_contains "shows an application" 'value="ZZ Neighbour"'
 assert_contains "buttons stay in the copy" "location.href='/run/${IDE}/"
+# Except for the developer toolbar, which every application has that is not the IDE itself
+RESPONSE_BODY="$(sed 's|<aside id="summit-dev-toolbar.*</aside>||' <<< "${RESPONSE_BODY}")"
 assert_not_contains "nothing leads to the original" "/run/-20000/"
 http_get "/run/${IDE}/$(id_of "${IDE}" page Pages)?applicationId=-37050"
 assert_contains "relative links as well" "value=\"$(id_of "${IDE}" page "Page overview")?pageParams=applicationId:-37050,id:\""

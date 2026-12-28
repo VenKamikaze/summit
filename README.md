@@ -32,6 +32,8 @@ cd summit
 This creates the database if it does not exist (asking for your sudo password, to act as the `postgres` user), builds Summit and runs it.
 Then open the IDE at http://localhost:8080/run/-20000/-21000.
 
+New to Summit? [Getting started](doc/getting-started.md) builds a small application step by step.
+
 To use a PostgreSQL container instead of a local server, with docker or podman:
 
 ```bash
@@ -106,6 +108,7 @@ export SUMMIT_IDE_PASSWORD='{bcrypt}$2y$12$...the rest of the hash...'
 never the list of applications. The log also has a line `Access to the Summit IDE: ...` at every start.
 
 - Without a login, users do not see error details such as SQL and table names. `summit.show-error-details` overrides that.
+- Pages of an application have a bar at the bottom that leads to the IDE, for those who may use it. `summit.dev-toolbar=false` removes it.
 - Applications have no login of their own: every page and report in them is public.
 - `server.address` (`SERVER_ADDRESS`) is the network address Summit listens on; the default is all of them. `127.0.0.1` keeps other machines out, but
   not the visitors of a proxy on the same machine: behind a proxy, the IDE needs `login` or `disabled` just the same.
@@ -125,6 +128,7 @@ are skipped without them. They create and remove their own rows, so use a develo
 
 ## Documentation
 
+- [doc/getting-started.md](doc/getting-started.md): a tutorial, from two tables to a running application
 - [doc/metadata-authoring-guide.md](doc/metadata-authoring-guide.md): writing pages, reports and forms as SQL
 - [doc/ide-plan.md](doc/ide-plan.md): how the IDE is built, and what is planned
 - [CLAUDE.md](CLAUDE.md): architecture, data model and conventions

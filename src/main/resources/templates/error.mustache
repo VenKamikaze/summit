@@ -29,8 +29,10 @@ pre { font-family: var(--summit-font-code, monospace); background: var(--summit-
 {{#location}}<dt>Caused by</dt><dd>{{location}}</dd>{{/location}}
 {{#status}}<dt>Status</dt><dd>{{status}}</dd>{{/status}}
 </dl>
+{{#edit}}<p><a href="{{url}}">{{label}}</a></p>{{/edit}}
 {{#source}}<p>Source:</p><pre>{{source}}</pre>{{/source}}
 <p><a href="javascript:history.back()">Go back</a> &middot; <a href="{{#contextPath}}{{contextPath}}{{/contextPath}}/">Home</a></p>
 </main>
+{{#devToolbar}}{{{devToolbar}}}{{/devToolbar}}
 </body>
 </html>

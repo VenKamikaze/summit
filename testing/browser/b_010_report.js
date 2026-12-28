@@ -52,7 +52,8 @@ run('Report regions in the browser', {
 
       await t.search(page, REGION, { text: NAME, type: 'startsWith', rows: 5 });
       await t.eventually('first page', '01 02 03 04 05', names);
-      t.eq('text on the first page', '1 5 12', await t.pagination(page, REGION));
+      // The rows are the same before the search is done: applications of one's own come first
+      await t.eventually('text on the first page', '1 5 12', () => t.pagination(page, REGION));
       t.eq('prev on the first page', false, await prev.isVisible());
       await next.click();
       await t.eventually('second page', '06 07 08 09 10', names);

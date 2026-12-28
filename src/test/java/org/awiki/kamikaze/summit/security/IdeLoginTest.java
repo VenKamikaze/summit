@@ -251,6 +251,15 @@ class IdeLoginTest
     }
 
     @Test
+    void onlyDevelopersGetTheToolbar() throws Exception {
+        mvc.perform(get("/run/-30050/-30050")).andExpect(status().isOk()).andExpect(content().string(not(containsString("summit-dev-toolbar"))));
+        mvc.perform(get("/run/-30050/-99999")).andExpect(status().isNotFound()).andExpect(content().string(not(containsString("summit-dev-toolbar"))));
+
+        mvc.perform(get("/run/-30050/-30050").cookie(logIn(null))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("<aside id=\"summit-dev-toolbar\"")));
+    }
+
+    @Test
     void norInACsvDownload() throws Exception {
         mvc.perform(get("/api/filter/csv/-30051")).andExpect(status().isInternalServerError())
                 .andExpect(content().string(not(containsString("zz_secret_table"))));
