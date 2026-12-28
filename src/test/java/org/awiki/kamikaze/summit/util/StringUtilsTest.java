@@ -72,6 +72,20 @@ class StringUtilsTest {
     }
 
     @Test
+    void testNormaliseLineBreaks() {
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("notes", "\r\na\r\n\r\nb\rc\nd\r\n");
+        form.add("notes", null);
+        form.add("name", "x");
+
+        MultiValueMap<String, String> result = StringUtils.normaliseLineBreaks(form);
+
+        assertEquals("\na\n\nb\nc\nd\n", result.get("notes").get(0));
+        assertNull(result.get("notes").get(1));
+        assertEquals("x", result.getFirst("name"));
+    }
+
+    @Test
     void testEscapeDataForTemplate() {
         assertEquals("&lt;a b=&quot;c&quot;&gt; &amp;amp; &#35;&#35;__DATA__##",
                 StringUtils.escapeDataForTemplate("<a b=\"c\"> &amp; ##__DATA__##"));

@@ -24,7 +24,7 @@
 
 START TRANSACTION;
 
-delete from field_conditional where id in (-21100, -21101, -21102, -21103);
+delete from field_conditional where id in (-21100, -21101, -21102, -21103, -21104);
 delete from page_processing_conditional where id in (-21100, -21101, -21102, -21103, -21104);
 delete from validation_conditional where id in (-21100);
 delete from validation where id in (-21100);
@@ -34,10 +34,10 @@ delete from page_processing_source where id in (-21100, -21101, -21102, -21103, 
 delete from page_processing where id in (-21100, -21101, -21102, -21103, -21104, -21105);
 delete from field_label where id in (-21100, -21101);
 delete from label where id in (-21100, -21101);
-delete from field_source where id in (-21105);
-delete from region_field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106);
-delete from field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106);
-delete from source where id in (-21100, -21105, -21106, -21107, -21108, -21109, -21110, -21111, -21112, -21113, -21114, -21115, -21116, -21117);
+delete from field_source where id in (-21105, -21107);
+delete from region_field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107);
+delete from field where id in (-21100, -21101, -21102, -21103, -21104, -21105, -21106, -21107);
+delete from source where id in (-21100, -21105, -21106, -21107, -21108, -21109, -21110, -21111, -21112, -21113, -21114, -21115, -21116, -21117, -21118);
 delete from page_region where id = -21100;
 delete from region where id = -21100;
 delete from application_page where id = -21100;
@@ -119,6 +119,20 @@ values (-21105, 'location.href=''##__CONTEXTPATH__##/run/-20000/-20002?pageParam
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-21105, -21105, -21105, 'Y');
+
+-- Create from Table button: generate pages for a database table in this app
+-- (summitdev-20261224-ide-p7-wizard.sql).
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-21107, -81, 'Create from Table', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-21107, -21100, -21107, 8);
+
+insert into source (id, "source")
+values (-21118, 'location.href=''##__CONTEXTPATH__##/run/-20000/-26000?applicationId='' + document.getElementById(''-21100'').value;');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-21107, -21107, -21118, 'Y');
 
 ---------------------------------------------------------------------------
 -- POST: Save = INSERT (id from application_seq), Update = UPDATE.
@@ -257,5 +271,9 @@ insert into field_conditional (id, field_id, conditional_id) values
   (-21101, -21104, -21103),  -- Update   : shown when the app exists
   (-21102, -21105, -21103),  -- Pages    : shown when the app exists
   (-21103, -21106, -21106);  -- Delete   : shown when the app exists and has no pages
+
+-- Create from Table: shown when the app exists
+insert into field_conditional (id, field_id, conditional_id)
+values (-21104, -21107, -21103);
 
 COMMIT;

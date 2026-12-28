@@ -32,11 +32,11 @@
 
 START TRANSACTION;
 
-delete from field_source where id in (-20102, -20103);
-delete from region_field where id in (-20002, -20103, -20104);
-delete from field where id in (-20002, -20102, -20103);
+delete from field_source where id in (-20102, -20103, -20105);
+delete from region_field where id in (-20002, -20103, -20104, -20105);
+delete from field where id in (-20002, -20102, -20103, -20105);
 delete from region_source where id in (-20000);
-delete from source where id in (-20002, -20102, -20103);
+delete from source where id in (-20002, -20102, -20103, -20105);
 delete from page_region where id in (-20000);
 delete from region where id in (-20000);
 delete from application_page where id in (-20002);
@@ -120,5 +120,19 @@ values (-20102, 'location.href=''##__CONTEXTPATH__##/run/-20000/-20102?pageParam
 -- Link source to field
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-20102, -20102, -20102, 'Y');
+
+-- Create from Table: the wizard that generates pages for a database table
+-- (summitdev-20261224-ide-p7-wizard.sql).
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-20105, -81, 'Create from Table', 'static', 'SUBMIT', 'static');
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-20105, -20000, -20105, 4);
+
+insert into source (id, "source")
+values (-20105, 'location.href=''##__CONTEXTPATH__##/run/-20000/-26000?applicationId='' + document.getElementById(''-20002'').value;');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-20105, -20105, -20105, 'Y');
 
 COMMIT;

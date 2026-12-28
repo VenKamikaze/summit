@@ -35,7 +35,8 @@ START TRANSACTION;
 -- can be applied to existing databases. Insert-if-missing rather than
 -- delete-and-insert because fields outside this file may reference it later.
 insert into template
-select -64, null, 'Input Item - TextArea', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<textarea name="##__NAME__##" id="##__ID__##" rows="10" cols="80">##__DATA__##</textarea>##__LABEL-RIGHT__##</div>'
+select -64, null, 'Input Item - TextArea', 'org.awiki.kamikaze.summit.dto.render.FieldDto', '<div class="field">##__LABEL-LEFT__##<textarea name="##__NAME__##" id="##__ID__##" rows="10" cols="80">
+##__DATA__##</textarea>##__LABEL-RIGHT__##</div>'
  where not exists (select 1 from template where id = -64);
 
 ---------------------------------------------------------------------------
