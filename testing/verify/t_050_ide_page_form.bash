@@ -68,7 +68,7 @@ assert_sql "application_page id came from application_page_seq" "t" \
   "select ap.id > 0 from application_page ap join page p on ap.page_id = p.id where p.name = '${TEST_NAME}'"
 NEW_ID="$(sql "select id from page where name = '${TEST_NAME}'")"
 assert_eq "Save branches to the overview of the new page (generated-id write-back)" \
-  "${SUMMIT_URL}/run/-20000/-28000?id=${NEW_ID}" "${REDIRECT_URL}"
+  "${SUMMIT_URL}/run/-20000/-28000?applicationId=-20000&id=${NEW_ID}" "${REDIRECT_URL}"
 
 echo "The redirect after Save shows the overview; its page settings are the form in edit mode"
 http_get "${REDIRECT_URL#${SUMMIT_URL}}"
@@ -97,7 +97,7 @@ http_post_form "${PAGE}" \
   "page_num=999002" "template_id=-100" "Update=Update"
 assert_eq "POST Update redirects" "302" "${RESPONSE_CODE}"
 assert_eq "Update branches to the page overview" \
-  "${SUMMIT_URL}/run/-20000/-28000?id=${NEW_ID}" "${REDIRECT_URL}"
+  "${SUMMIT_URL}/run/-20000/-28000?applicationId=-20000&id=${NEW_ID}" "${REDIRECT_URL}"
 assert_sql "page row updated" "${TEST_NAME} Renamed" \
   "select name from page where id = ${NEW_ID}"
 assert_sql "application_page row updated in the same statement" "999002" \

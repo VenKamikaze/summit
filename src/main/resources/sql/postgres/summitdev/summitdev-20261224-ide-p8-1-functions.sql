@@ -483,6 +483,8 @@ declare
   shown record;
 begin
   select * into shown from summit_ide_page(p_id, p_application_id);
+  -- Others that pick a page number for the application wait, so that no two get the same one.
+  perform 1 from application where id = coalesce(shown.application_id, p_application_id::bigint) for no key update;
   if shown.id is null then
     v_id := summit_ide_next_id('page');
     insert into page (id, template_id, name) values (v_id, p_template_id::bigint, p_name);
@@ -498,13 +500,12 @@ begin
 end
 $fn$;
 
--- Takes the page out of the application, and deletes it if no other application has it.
+-- Takes the page out of the application, and deletes it if no other application has it, with
+-- what only it uses: summit_ide_run_delete is in summitdev-20261224-ide-p9-lifecycle.sql.
 create or replace function summit_ide_delete_page(p_id text, p_application_id text) returns void
 language plpgsql as $fn$
 begin
-  delete from application_page where id in (select ap.id from application_page ap join summit_ide_page(p_id, p_application_id) s
-                                             on ap.page_id = s.id and ap.application_id = s.application_id);
-  delete from page p where id::text = p_id and not exists (select 1 from application_page where page_id = p.id);
+  perform summit_ide_run_delete('page', id, application_id) from summit_ide_page(p_id, p_application_id);
 end
 $fn$;
 
@@ -607,21 +608,11 @@ $fn$;
 -- Takes the region off the page, and deletes it if no other page has it.
 create or replace function summit_ide_delete_region(p_id text, p_page_id text) returns void
 language plpgsql as $fn$
-declare
-  v_id bigint;
-  v_page bigint;
-  v_sources bigint[];
 begin
-  select id, page_id into v_id, v_page from summit_ide_region(p_id, p_page_id);
-  delete from page_region where region_id = v_id and page_id = v_page;
-  if exists (select 1 from page_region where region_id = v_id) then
-    return;
-  end if;
-  with gone as (delete from region_source where region_id = v_id returning source_id) select array_agg(source_id) into v_sources from gone;
-  delete from region where id = v_id;
-  perform summit_ide_drop_source(s) from unnest(v_sources) s;
+  perform summit_ide_run_delete('region', id, page_id) from summit_ide_region(p_id, p_page_id);
 end
 $fn$;
+
 drop function if exists summit_ide_check_region(text, text, text, text);
 
 drop function if exists summit_ide_field(text);
@@ -814,25 +805,8 @@ $fn$;
 drop function if exists summit_ide_delete_field(text);
 create or replace function summit_ide_delete_field(p_id text, p_region_id text default null) returns void
 language plpgsql as $fn$
-declare
-  v_id bigint;
-  v_region bigint;
-  v_sources bigint[];
-  v_conditionals bigint[];
-  v_labels bigint[];
 begin
-  select id, region_id into v_id, v_region from summit_ide_field(p_id, p_region_id);
-  delete from region_field where field_id = v_id and region_id = v_region;
-  if exists (select 1 from region_field where field_id = v_id) then
-    return;
-  end if;
-  with gone as (delete from field_source where field_id = v_id returning source_id) select array_agg(source_id) into v_sources from gone;
-  with gone as (delete from field_conditional where field_id = v_id returning conditional_id) select array_agg(conditional_id) into v_conditionals from gone;
-  with gone as (delete from field_label where field_id = v_id returning label_id) select array_agg(label_id) into v_labels from gone;
-  delete from field where id = v_id;
-  perform summit_ide_drop_label(l) from unnest(v_labels) l;
-  perform summit_ide_drop_source(s) from unnest(v_sources) s;
-  perform summit_ide_drop_conditional(c) from unnest(v_conditionals) c;
+  perform summit_ide_run_delete('field', id, region_id) from summit_ide_field(p_id, p_region_id);
 end
 $fn$;
 
