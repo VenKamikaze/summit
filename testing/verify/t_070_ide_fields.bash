@@ -19,6 +19,8 @@ require_app
 NO_EXTRAS=("source=" "label=" "label_type_code=LEFT_OPT" "condition_type=none" "condition_source=")
 REPORT="/run/-20000/-24000"
 FORM="/run/-20000/-24100"
+# The inputs for help text and input settings, left empty (see t_150)
+SETTINGS=("help_text=" "placeholder=" "max_length=" "checked_value=" "unchecked_value=")
 TEST_NAME="zzverifyfield"
 
 cleanup() {
@@ -72,7 +74,7 @@ assert_contains "source type dropdown from CODE_SOURCE_TYPE" \
 assert_contains "default source type has the (none) sentinel option" \
   '<option  value="none">(none)</option>'
 assert_contains "textarea for the default value source" \
-  '<textarea name="default_source" id="-24108" rows="10" cols="80">'
+  '<textarea name="default_source" id="-24108" rows="10" cols="80" aria-describedby="-24108-help">'
 
 echo "Edit mode for an existing field (applications list row link -21001)"
 http_get "${FORM}?pageParams=id:-21001"
@@ -90,7 +92,7 @@ assert_not_contains "Save button hidden" 'name="Save"'
 
 echo "POST Save with a default source inserts FIELD + REGION_FIELD + SOURCE + FIELD_SOURCE"
 http_get "${FORM}?pageParams=id:0,regionId:${HOST_REGION}"   # refresh CSRF token
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=0" "regionId=${HOST_REGION}" "name=${TEST_NAME}" "field_num=1" \
   "template_id=-61" "field_type_code=TEXT" "source_type_code=static" \
@@ -123,7 +125,7 @@ assert_not_contains "Save button hidden for new field" 'name="Save"'
 
 echo "POST Save with (none) + empty default source inserts FIELD + REGION_FIELD only"
 http_get "${FORM}?pageParams=id:0,regionId:${HOST_REGION}"
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=0" "regionId=${HOST_REGION}" "name=${TEST_NAME}2" "field_num=2" \
   "template_id=-60" "field_type_code=TEXT" "source_type_code=static" \
@@ -147,7 +149,7 @@ assert_contains "text field renders with its static default value" \
 assert_contains "default value rendered" 'ZZ Verify Field Default'
 
 echo "POST Update modifies FIELD, REGION_FIELD and the default SOURCE via one CTE"
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=${NEW_ID}" "regionId=${HOST_REGION}" "name=${TEST_NAME}renamed" "field_num=3" \
   "template_id=-61" "field_type_code=TEXT" "source_type_code=static" \
@@ -170,7 +172,7 @@ http_get "${FORM}?pageParams=id:${NEW_ID}"
 assert_contains "Delete button shown for an existing field" 'name="Delete"'
 
 echo "POST Delete removes FIELD + REGION_FIELD + FIELD_SOURCE + SOURCE"
-http_post_form "${FORM}" \
+http_post_form "${FORM}" "${SETTINGS[@]}" \
   "__SUMMIT_FORM_ID__=form--24100" \
   "id=${NEW_ID}" "regionId=${HOST_REGION}" "name=${TEST_NAME}renamed" "field_num=3" \
   "template_id=-61" "field_type_code=TEXT" "source_type_code=static" \
@@ -190,7 +192,7 @@ echo "Update keeps, adds and removes what belongs to a field"
 post_field() {
   local -A v=([id]="${NEW_ID2}" [regionId]="${HOST_REGION}" [name]="${TEST_NAME}2" [field_num]=2 [template_id]=-61 [field_type_code]=TEXT
     [source_type_code]=static [source]="" [default_source_type_code]=none [default_source]="" [label]="" [label_type_code]=LEFT_OPT
-    [condition_type]=none [condition_source]="")
+    [condition_type]=none [condition_source]="" [help_text]="" [placeholder]="" [max_length]="" [checked_value]="" [unchecked_value]="")
   local kv button="Update=Update" args=()
   for kv in "$@"; do
     case "${kv}" in Save*|Update=*|Delete=*) button="${kv}" ;; *) v[${kv%%=*}]="${kv#*=}" ;; esac
@@ -217,10 +219,15 @@ assert_contains "wrong condition is rejected" 'Condition Query: Operator does no
 assert_contains "the entered condition is still there" 'select 1 from page where id = :name</textarea>'
 assert_eq "nothing was saved" "ZZ Label|LEFT_OPT|none|NOTEXISTS|select 1 from region where id = -21000" "$(field_state)"
 post_field "source_type_code=dml_select" "source=select 1"
-assert_contains "only a drop-down can have a list of rows" 'Only a drop-down can have a query for several rows'
-post_field "template_id=-63"
-assert_contains "drop-down type and template go together" 'A drop-down needs both'
-post_field "template_id=-63" "field_type_code=DROPDOWN" \
+assert_contains "only a drop-down can have a list of rows" 'Options or Value From: only a drop-down can have a query for several rows'
+post_field "template_id=-63" "field_type_code=NUMBER"
+assert_contains "drop-down type and template go together" 'Data Type: choose &quot;Drop-Down or Radio Group&quot; for the Item Type &quot;Input Item - DropDown&quot;.'
+assert_eq "the data type is marked, and nothing else" "field_type_code" "$(grep -o '<[a-z]* [^>]*aria-invalid="true"' <<< "${RESPONSE_BODY}" | sed 's/.*name="\([^"]*\)".*/\1/')"
+post_field "field_type_code=SUBMIT"
+assert_contains "the data type of a button for a text item" 'Data Type: the Item Type &quot;Input Item - Text&quot; is not a button.'
+post_field "template_id=-80"
+assert_sql "the item type sets the data type of a button" "SUBMIT" "select field_type_code from field where id = ${NEW_ID2}"
+post_field "template_id=-63" \
   "source=select code, description from code_field_type where :zzparam is null or code = :zzparam"
 assert_eq "options stored; the rest is removed" "LEFT_OPT|select code, description from code_field_type where :zzparam is null or code = :zzparam|none|none" "$(field_state)"
 assert_sql "nothing is left of the removed parts" "0|0|1" \
@@ -228,7 +235,7 @@ assert_sql "nothing is left of the removed parts" "0|0|1" \
 http_get "/run/-20000/${HOST_PAGE}"
 assert_contains "drop-down shows its options" 'value="TEXT">Text Field</option>'
 http_get "/run/-20000/${HOST_PAGE}?zzparam=NUMBER"
-assert_contains "options depend on a parameter" 'value="NUMBER">Whole Number Field</option>'
+assert_contains "options depend on a parameter" 'value="NUMBER">Number</option>'
 assert_not_contains "options depend on a parameter (others gone)" 'value="TEXT">Text Field</option>'
 post_field "source_type_code=dml_selcel" "source=select '<b>' || :zzparam"
 http_get "/run/-20000/${HOST_PAGE}?zzparam=x"

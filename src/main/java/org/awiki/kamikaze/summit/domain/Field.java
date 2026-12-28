@@ -47,6 +47,11 @@ public class Field implements java.io.Serializable
   private Label               label;
 
   private String              notes;
+  private String              helpText;
+  private String              placeholder;
+  private Integer             maxLength;
+  private String              checkedValue;
+  private String              uncheckedValue;
   private Set<RegionField>    regionFields = new HashSet<RegionField>(0);
   private Template            template;
   
@@ -210,6 +215,61 @@ public class Field implements java.io.Serializable
   public void setNotes(String notes)
   {
     this.notes = notes;
+  }
+
+  @Column(name = "HELP_TEXT", length = 4000)
+  public String getHelpText()
+  {
+    return this.helpText;
+  }
+
+  public void setHelpText(String helpText)
+  {
+    this.helpText = helpText;
+  }
+
+  @Column(name = "PLACEHOLDER", length = 200)
+  public String getPlaceholder()
+  {
+    return this.placeholder;
+  }
+
+  public void setPlaceholder(String placeholder)
+  {
+    this.placeholder = placeholder;
+  }
+
+  @Column(name = "MAX_LENGTH")
+  public Integer getMaxLength()
+  {
+    return this.maxLength;
+  }
+
+  public void setMaxLength(Integer maxLength)
+  {
+    this.maxLength = maxLength;
+  }
+
+  @Column(name = "CHECKED_VALUE", length = 200)
+  public String getCheckedValue()
+  {
+    return this.checkedValue;
+  }
+
+  public void setCheckedValue(String checkedValue)
+  {
+    this.checkedValue = checkedValue;
+  }
+
+  @Column(name = "UNCHECKED_VALUE", length = 200)
+  public String getUncheckedValue()
+  {
+    return this.uncheckedValue;
+  }
+
+  public void setUncheckedValue(String uncheckedValue)
+  {
+    this.uncheckedValue = uncheckedValue;
   }
 
   @OneToMany(fetch = FetchType.LAZY, mappedBy = "field")

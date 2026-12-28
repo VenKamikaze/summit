@@ -24,11 +24,19 @@ class BindVarServiceImplTest {
         assertEquals(List.of("x"), names("select NULLIF(:x, '')"));
         assertEquals(List.of("a", "b"), names("select :a || ' - ' || :b || '%' || :a"));
         assertEquals(List.of("REQUEST"), names("select 'true' where :REQUEST = 'Save'"));
+        assertEquals(List.of("a", "b"), names("select '' where :a = '-' and CAST(NULLIF(:b, '') as DATE) in ('(none)', 'it''s')"));
     }
 
     @Test
     void skipsLiteralsIdentifiersCommentsAndCasts() {
         assertEquals(List.of("id"), names("select 'it''s :no', \"a:no\", x::text -- :no\n, '10:30' /* :no ' */ where id = :id"));
+        assertEquals(List.of("a"), names("select to_char(now(), 'HH24:MI:SS'), ':b', x::text where y = :a"));
+    }
+
+    @Test
+    void apostrophesInCommentsAndAliasesHideNothing() {
+        assertEquals(List.of("id"), names("select name -- the customer's name\n from customer where id = :id"));
+        assertEquals(List.of("id"), names("select name as \"Customer's name\" /* don't */ from customer where id = :id"));
     }
 
     @Test

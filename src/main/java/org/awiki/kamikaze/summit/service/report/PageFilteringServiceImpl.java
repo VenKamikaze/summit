@@ -163,7 +163,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
       source = regionDto.getReportSource();
       FilterTypeEnum.parse(filterType); // reject an unknown one even if there is nothing to search for
 
-      final List<String> invalidNumbers = fieldService.findInvalidNumbers(regionDto, parameterMap);
+      final Collection<String> invalidNumbers = fieldService.findInvalidNumbers(regionDto, parameterMap).values();
       if (! invalidNumbers.isEmpty()) {
         throw new BadRequestException(StringUtils.join(invalidNumbers, " "));
       }

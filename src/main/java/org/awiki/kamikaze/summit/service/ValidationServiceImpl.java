@@ -29,9 +29,9 @@ public class ValidationServiceImpl implements ValidationService
   }
 
   @Override
-  public List<String> validate(final Collection<ValidationDto> validations, final MultiValueMap<String, String> parameterMap)
+  public List<ValidationDto> validate(final Collection<ValidationDto> validations, final MultiValueMap<String, String> parameterMap)
   {
-    final List<String> errors = new ArrayList<>();
+    final List<ValidationDto> failed = new ArrayList<>();
     for(final ValidationDto validation : validations) {
       try {
         if(validation.getConditional() != null &&
@@ -40,7 +40,7 @@ public class ValidationServiceImpl implements ValidationService
         }
         if(! passes(validation, parameterMap)) {
           log.info("Validation failed: " + validation.getName());
-          errors.add(validation.getErrorMessage());
+          failed.add(validation);
         }
       }
       catch(RuntimeException e) {
@@ -48,7 +48,7 @@ public class ValidationServiceImpl implements ValidationService
                 validation.getSource() == null ? null : validation.getSource().getSource(), e);
       }
     }
-    return errors;
+    return failed;
   }
 
   private boolean passes(final ValidationDto validation, final MultiValueMap<String, String> parameterMap)

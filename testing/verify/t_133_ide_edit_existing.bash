@@ -62,6 +62,7 @@ ORDER_FORM="${FORM_ID}"
 sql "insert into template (id, description, class_name, source) select -39300, 'ZZ old template', 'x.Old', source from template where id = -103;
      update region set template_id = -39300 where id = $(region_of "${CUSTOMER_FORM}");
      update page set template_id = -39300 where id = ${ORDER_FORM};
+     update field set help_text = E' one\r\n\r\ntwo \n', placeholder = '  e.g. x ', max_length = 7, checked_value = ' 1 ', unchecked_value = '' where name = 'note' and id in (select field_id from region_field where region_id = $(region_of "${ORDER_FORM}"));
      update source set source = E'\n' || source || E'\r\n\r\n' where id = (select source_id from page_processing_source x join page_processing p on p.id = x.page_processing_id where page_id = ${ORDER_FORM} order by p.id limit 1)" > /dev/null
 snapshot before
 OUTPUT="$(submit_forms true Update)"
@@ -93,7 +94,7 @@ new_row() { # <page> <field>=<value>... -> LANDED
 }
 new_field() { # <name> <template> <type> [<label>] [<condition>]
   new_row -24100 "regionId=${REGION}" "name=$1" "field_num=" "template_id=$2" "field_type_code=$3" "source_type_code=static" "source=" "default_source_type_code=none" \
-    "default_source=" "label=${4:-}" "label_type_code=LEFT_OPT" "condition_type=none" "condition_source="
+    "default_source=" "label=${4:-}" "label_type_code=LEFT_OPT" "condition_type=none" "condition_source=" "help_text=" "placeholder=" "max_length=" "checked_value=" "unchecked_value="
 }
 new_field zz_help -90 TEXT
 assert_sql "field is the last one" "t" "select field_num = (select max(field_num) from region_field where region_id = ${REGION}) and field_num > 1 from region_field where field_id = ${LANDED}"
