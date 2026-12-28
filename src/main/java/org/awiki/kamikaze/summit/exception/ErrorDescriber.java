@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.awiki.kamikaze.summit.config.SummitGlobalsConfig;
+import org.awiki.kamikaze.summit.security.IdeAccess;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.BadSqlGrammarException;
@@ -23,13 +24,16 @@ public class ErrorDescriber
   private static final String SQLSTATE_RAISE_EXCEPTION = "P0001";
 
   private final SummitGlobalsConfig config;
+  private final IdeAccess ideAccess;
 
-  public ErrorDescriber(final SummitGlobalsConfig config) {
+  public ErrorDescriber(final SummitGlobalsConfig config, final IdeAccess ideAccess) {
     this.config = config;
+    this.ideAccess = ideAccess;
   }
 
+  /** For the user of the current request. */
   public boolean isShowDetails() {
-    return config.isShowErrorDetails();
+    return config.getShowErrorDetails() != null ? config.getShowErrorDetails() : ideAccess.isDeveloper();
   }
 
   /**

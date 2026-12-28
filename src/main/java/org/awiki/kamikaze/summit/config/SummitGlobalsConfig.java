@@ -2,6 +2,7 @@ package org.awiki.kamikaze.summit.config;
 
 import java.util.Map;
 
+import org.awiki.kamikaze.summit.security.IdeAccess;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import lombok.Data;
@@ -19,8 +20,11 @@ public class SummitGlobalsConfig
   private Map<String, String> globals;
 
   /** Where GET / goes. Context-relative; defaults to the IDE's applications list. */
-  private String homePath = "/run/-20000/-21000";
+  private String homePath = IdeAccess.IDE_HOME;
 
-  /** Whether error pages and messages show the cause, the metadata at fault and its SQL. Turn off for end users. */
-  private boolean showErrorDetails = true;
+  /**
+   * Whether error pages and messages show the cause, the metadata at fault and its SQL. If it is not set, those
+   * who may use the IDE get to see them: everyone with summit.ide.access=open, otherwise logged-in developers.
+   */
+  private Boolean showErrorDetails;
 }

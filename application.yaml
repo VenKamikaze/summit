@@ -11,7 +11,11 @@
 #
 # summit:
 #   home-path: /run/-20000/-21000
-#   show-error-details: true
+#   show-error-details: false
+#   ide:
+#     access: login
+#     username: developer
+#     password: "{bcrypt}$2y$10$..."
 #   globals:
 #     '[##__CONTEXTPATH__##]': ""
 #     '[##__APIPATH__##]': /api

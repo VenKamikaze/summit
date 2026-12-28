@@ -37,7 +37,8 @@ To use a PostgreSQL container instead of a local server, with docker or podman:
 
 This needs no local server, only `psql`: skip the `initdb` and `systemctl` steps above.
 
-There is no login or access control yet: anyone who can reach the port can change every application. Do not expose it to a network.
+The IDE is open to anyone who can reach the port, and lets them change every application and run any SQL. Read
+[Publishing an application](#publishing-an-application) before you let others reach it.
 
 ### Settings
 
@@ -75,6 +76,38 @@ create.bash install --drop   # start again from nothing; asks for confirmation
 create.bash status           # does the database need an install or an upgrade?
 create.bash --help
 ```
+
+## Publishing an application
+
+The Summit IDE runs on the same server as the applications built with it, and by default it is open: anyone who can reach the server can change
+every application and run any SQL as the database user. Before others can reach it, set at least:
+
+| Property | Environment variable | Production | Shared development server |
+| --- | --- | --- | --- |
+| `summit.ide.access` | `SUMMIT_IDE_ACCESS` | `disabled` (the IDE is answered with 404) | `login` |
+| `summit.ide.username` | `SUMMIT_IDE_USERNAME` | | default: `developer` |
+| `summit.ide.password` | `SUMMIT_IDE_PASSWORD` | | required, at least 12 characters |
+| `summit.home-path` | `SUMMIT_HOMEPATH` | your start page, e.g. `/run/1/2` | |
+| `spring.datasource.password` | `SPRING_DATASOURCE_PASSWORD` | not the default | not the default |
+
+Set passwords in the environment or in an `application.yaml` in the working directory that only the server's user can read. Do not pass them as
+arguments: other users of the machine can see those. For the IDE password, use a bcrypt hash, made with `htpasswd -nBC 12 developer` (the part after
+the colon). The single quotes matter, because the shell would replace the parts that start with `$`:
+
+```bash
+export SUMMIT_IDE_ACCESS=login
+export SUMMIT_IDE_PASSWORD='{bcrypt}$2y$12$...the rest of the hash...'
+```
+
+**Check it after every deployment**: open `/run/-20000/-21000` on the published address, without being logged in. It must show the login page or a 404,
+never the list of applications. The log also has a line `Access to the Summit IDE: ...` at every start.
+
+- Without a login, users do not see error details such as SQL and table names. `summit.show-error-details` overrides that.
+- Applications have no login of their own: every page and report in them is public.
+- `server.address` (`SERVER_ADDRESS`) is the network address Summit listens on; the default is all of them. `127.0.0.1` keeps other machines out, but
+  not the visitors of a proxy on the same machine: behind a proxy, the IDE needs `login` or `disabled` just the same.
+- Use HTTPS. If a proxy does that, set `server.forward-headers-strategy=native`, so that redirects and cookies use https too.
+- Nothing limits the number of login attempts. Do not put a server with `login` on the internet without a proxy that does.
 
 ## Tests
 
