@@ -73,13 +73,13 @@ select setval('region_source_seq', greatest((select coalesce(max(id), 1) from re
 ---------------------------------------------------------------------------
 
 insert into page (id, template_id, "name")
-values (-23000, -100, 'Page Regions Report');
+values (-23000, -100, 'Regions');
 
 insert into application_page (id, application_id, page_id, page_num)
 values (-23000, -20000, -23000, 5);
 
 insert into region (id, template_id, "name", code_region_position, code_region_type, source_type_code)
-values (-23000, -200, 'Regions on Page', 'body1', 'Report', 'dml_report');
+values (-23000, -200, 'Regions', 'body1', 'Report', 'dml_report');
 
 insert into page_region (id, page_id, region_id, region_num)
 values (-23000, -23000, -23000, 1);
@@ -132,13 +132,13 @@ values (-23002, -23002, -23002, 'Y');
 ---------------------------------------------------------------------------
 
 insert into page (id, template_id, "name")
-values (-23100, -100, 'Region - Create / Edit');
+values (-23100, -100, 'Region settings');
 
 insert into application_page (id, application_id, page_id, page_num)
 values (-23100, -20000, -23100, 6);
 
 insert into region (id, template_id, "name", code_region_position, code_region_type, source_type_code)
-values (-23100, -103, 'Region Form', 'body1', 'Form', 'static');
+values (-23100, -103, 'Region settings', 'body1', 'Form', 'static');
 
 insert into page_region (id, page_id, region_id, region_num)
 values (-23100, -23100, -23100, 1);

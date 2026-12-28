@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -15,6 +16,7 @@ import jakarta.persistence.Transient;
 import org.apache.commons.collections4.CollectionUtils;
 import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.service.formatter.FormatEnums;
+import org.awiki.kamikaze.summit.util.StringUtils;
 import jakarta.validation.constraints.NotBlank;
 
 
@@ -38,8 +40,8 @@ public class RegionDto implements PageItem<String> {
   private Collection<PageItem<String>> subPageItems = new LinkedHashSet<>(0);
   
   private ConditionalDto conditional = null;
-
   private RuntimeException renderError = null; // not mapped: set if processing this region failed
+  private boolean        titleRepeatsPage = false;
   
   public Long getId() {
     return id;
@@ -105,6 +107,11 @@ public class RegionDto implements PageItem<String> {
     this.codeSourceType = codeSourceType;
   }
   
+  /** Set if the region's name is also the title of its page: showing it again as a heading adds nothing. */
+  public void setTitleRepeatsPage(boolean titleRepeatsPage) {
+    this.titleRepeatsPage = titleRepeatsPage;
+  }
+
   public void setSubPageItems(Collection<PageItem<String>> subPageItems) {
     this.subPageItems = subPageItems;
   }
@@ -154,6 +161,7 @@ public class RegionDto implements PageItem<String> {
   {
     Map<String, String> result = new TreeMap<String, String>();
     result.put(FormatEnums.REPLACEMENT_REGION_ID_VARIABLE.toString(), getId().toString());
+    result.put(FormatEnums.REPLACEMENT_REGION_NAME_VARIABLE.toString(), StringUtils.escapeDataForTemplate(titleRepeatsPage ? "" : Objects.toString(getName(), "")));
     return result;
   }
   

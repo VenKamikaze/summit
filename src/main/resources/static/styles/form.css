@@ -1,61 +1,102 @@
-#main {
-  margin: 1em 0em 0em 1em !important;
+/* Forms: form region -103 and the field templates -60 to -64, -80 and up. */
+@import url("theme.css");
+
+.region > form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--summit-gap) 0.75rem;
 }
 
-.region {
-  width: 55%;
-  background: #e8edff;
+.region > form > .field {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  min-width: 0;
 }
 
-.region form {
-  padding: 2em;
+.field > label:first-child {
+  flex: 0 0 var(--summit-label-width);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-form .field label {
-  font-weight: bold;
-  text-align: left;
-  float: left;
-  width: 12em;
-  font-size: 11pt;
-  padding-left: 10px !important;
+.field > :is(input, select, textarea) + label {
+  flex: 0 1 auto;
 }
 
-label.label_mandatory {
-  background-image: url('images/mandatory.png');
-  background-repeat: no-repeat;
-  background-size: 8px 8px;
-  background-position: left top;
+label.label_mandatory::after {
+  content: " *";
+  content: " *" / " (required)";
+  color: var(--summit-danger);
 }
 
-label .label_optional {
-
+.field > input:not([type="submit"], [type="button"], [type="reset"], [type="checkbox"], [type="radio"], [type="hidden"]),
+.field > select,
+.field > textarea {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 34rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.625rem;
+  border: 1px solid var(--summit-control-line);
+  border-radius: var(--summit-radius);
+  background: var(--summit-surface);
+  color: var(--summit-text);
+  font: inherit;
 }
 
-form input {
-  width: 18em;
-  margin-bottom: 0.3em;
+.field > input[type="number"] {
+  max-width: 14rem;
 }
 
-form input .sml {
-  width: 10em;
+.field > textarea {
+  max-width: 60rem;
+  resize: vertical;
 }
 
-
-form input .large {
-  width: 25em;
+/* Source code, by field name */
+.field > textarea:is([name*="source" i], [name*="sql" i], [name*="html" i], [name*="script" i]) {
+  font-family: var(--summit-font-code);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  tab-size: 2;
 }
 
-form input[type=submit] {
-  margin-top: 1em;
-  width: auto;
+.field > :is(input, select, textarea):read-only:not(select, [type="submit"], [type="button"]) {
+  background: var(--summit-background);
+}
+
+/* Buttons share a row; a destructive one keeps its distance. The :has() rules
+ * cover button templates without the field-button class. */
+.region > form > .field-button {
+  flex: 0 0 auto;
+}
+
+.region > form > .field:has(> input:is([type="submit"], [type="button"], [type="reset"])) {
+  flex: 0 0 auto;
+}
+
+.region > form > .field:has(> input:is([name^="Delete" i], [name^="Remove" i], .summit-button-danger):is([type="submit"], [type="button"])) {
+  margin-left: auto;
 }
 
 .field .fielderror {
-  position: absolute;
-  left: 50em;
-  font-weight: bold;
-  color: darkorange;
-  padding-top: 3pt;
-  text-decoration: underline;
+  flex-basis: 100%;
+  color: var(--summit-danger);
+  font-weight: 600;
 }
 
+@media (max-width: 48rem) {
+  .region > form > .field > label:first-child {
+    flex-basis: 100%;
+  }
+
+  .field > input,
+  .field > select,
+  .field > textarea,
+  .field > input[type="number"] {
+    max-width: none;
+  }
+}

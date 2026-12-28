@@ -1,0 +1,69 @@
+/*
+ * Design tokens. main.css, table.css and form.css all import this file.
+ *
+ * To re-theme an application, give it a page template with e.g.
+ *   <style>:root { --summit-accent: #6b2d5c; --summit-header: #3d1a35; }</style>
+ * in its head. Styles outside a layer always win over the ones in this layer, whatever the order.
+ * Set the dark values as well, in a prefers-color-scheme: dark block.
+ */
+@layer summit-tokens {
+  :root {
+    color-scheme: light dark;
+
+    /* A humanist signage face where the system has one */
+    --summit-font: Frutiger, "Frutiger Linotype", "Segoe UI", "Myriad Pro", "Noto Sans", "Open Sans", "Helvetica Neue", Arial, sans-serif;
+    --summit-font-code: "Cascadia Code", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+
+    --summit-background: #edf1f4;
+    --summit-surface: #ffffff;
+    --summit-text: #17252f;
+    --summit-muted: #50626f;
+    --summit-line: #cfd9e0;
+    --summit-control-line: #788995;
+    --summit-hover: #e4edf4;
+
+    --summit-header: #12344f;
+    --summit-header-text: #ffffff;
+    --summit-accent: #17567f;
+    --summit-accent-hover: #0f3f5f;
+    --summit-accent-text: #ffffff;
+
+    /* "You are here": the yellow of alpine trail signs */
+    --summit-sign: #ffd200;
+    --summit-sign-text: #17252f;
+
+    --summit-danger: #ad231c;
+    --summit-danger-tint: #fbe9e7;
+    --summit-success: #1b6638;
+    --summit-success-tint: #e4f3e9;
+    --summit-focus: #0b72b9;
+
+    --summit-gap: 1rem;
+    --summit-radius: 4px;
+    --summit-content-width: 80rem;
+    --summit-label-width: 12rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --summit-background: #1a2630;
+      --summit-surface: #22313d;
+      --summit-text: #e8eef2;
+      --summit-muted: #aabac6;
+      --summit-line: #3a4d5c;
+      --summit-control-line: #8397a5;
+      --summit-hover: #2c3f4e;
+
+      --summit-header: #0d2436;
+      --summit-accent: #86c1ea;
+      --summit-accent-hover: #abd6f3;
+      --summit-accent-text: #10202c;
+
+      --summit-danger: #ffaca4;
+      --summit-danger-tint: #47292a;
+      --summit-success: #94d8ac;
+      --summit-success-tint: #203f30;
+      --summit-focus: #ffd200;
+    }
+  }
+}

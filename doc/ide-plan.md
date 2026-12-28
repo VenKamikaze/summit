@@ -237,7 +237,8 @@ Learned 2026-07-02 while building the application form:
 - An empty pageParams value (`id:`) is passed on as an empty string.
 - Every bind in a render-processing source MUST be present in the parameter map
   or rendering fails with "No value supplied for the SQL parameter" — another
-  reason for the `id:0` convention on create links.
+  reason for the `id:0` convention on create links. (Since 2026-12-24 a missing
+  one is null when a page is opened; it still fails a submit.)
 
 ## Gotchas learned while building (metadata authoring rules)
 

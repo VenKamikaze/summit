@@ -49,7 +49,7 @@ select -20000, -20000, 'Summit - IDE'
 
 -- Page definition
 insert into page (id, template_id, "name")
-values (-20002, -100, 'Application Pages Report');
+values (-20002, -100, 'Pages');
 
 -- Link page to internal application
 insert into application_page (id, application_id, page_id, page_num)
@@ -57,7 +57,7 @@ values (-20002, -20000, -20002, 2);
 
 -- Region definition (Report)
 insert into region (id, template_id, "name", code_region_position, code_region_type, source_type_code)
-values (-20000, -200, 'Pages in Application', 'body1', 'Report', 'dml_report');
+values (-20000, -200, 'Pages', 'body1', 'Report', 'dml_report');
 
 -- Link region to page
 insert into page_region (id, page_id, region_id, region_num)

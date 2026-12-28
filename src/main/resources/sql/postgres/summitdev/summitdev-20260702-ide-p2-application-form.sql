@@ -49,14 +49,14 @@ select setval('application_seq', greatest((select coalesce(max(id), 1) from appl
 
 -- Page (template -100 = Summit Standard Page Style 1)
 insert into page (id, template_id, "name")
-values (-21100, -100, 'Application - Create / Edit');
+values (-21100, -100, 'Application settings');
 
 insert into application_page (id, application_id, page_id, page_num)
 values (-21100, -20000, -21100, 3);
 
 -- Form region (template -103 = Summit - Internal Edit - Form Region)
 insert into region (id, template_id, "name", code_region_position, code_region_type, source_type_code)
-values (-21100, -103, 'Application Form', 'body1', 'Form', 'static');
+values (-21100, -103, 'Application settings', 'body1', 'Form', 'static');
 
 insert into page_region (id, page_id, region_id, region_num)
 values (-21100, -21100, -21100, 1);

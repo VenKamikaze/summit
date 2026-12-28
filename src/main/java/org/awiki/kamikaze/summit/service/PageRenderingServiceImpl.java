@@ -68,6 +68,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private ValidationService validationService;
   private ErrorDescriber errorDescriber;
   private TransactionTemplate transaction;
+  private NavigationService navigationService;
 
   
   @Autowired
@@ -110,6 +111,11 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     this.validationService = validationService;
   }
 
+  @Autowired
+  public void setNavigationService(NavigationService navigationService) {
+    this.navigationService = navigationService;
+  }
+
 
   @Autowired
   public void setErrorDescriber(ErrorDescriber errorDescriber) {
@@ -150,7 +156,8 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         throw new BadRequestException(StringUtils.join(invalidNumbers, " "));
       }
     }
-    return substituteNotification(renderPageItems(pageDto, parameterMap), notificationMessages, isError);
+    pageDto.setShellVariables(navigationService.getShellVariables(appPage.getApplication(), pageDto, parameterMap));
+    return substituteNotification(renderPageItems(pageDto, parameterMap, isError), notificationMessages, isError);
   }
 
   private ResourceNotFoundException pageNotFound(final long applicationId, final long pageId) {
@@ -182,11 +189,12 @@ public class PageRenderingServiceImpl implements PageRenderingService {
    * @param pageDto
    * @return
    */
-  private String renderPageItems(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
+  private String renderPageItems(final PageDto pageDto, final MultiValueMap<String, String> parameterMap, final boolean isError) {
     // Get the collection of pageItems in each region
     //Map<String, List<PageItem<?>>> regionPageItems = processRegionsForRender(pageDto);
     long start = System.nanoTime();
-    Map<String, PageProcessingSourceSelectDto> fieldsToPopulate = processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(), parameterMap, new ArrayList<>());
+    Map<String, PageProcessingSourceSelectDto> fieldsToPopulate = processPageProcessingSource(pageDto.getPageRenderPreRegionPageProcessings(),
+            isError ? parameterMap : withNullForMissing(parameterMap), new ArrayList<>());
     long end = System.nanoTime();
     log.info(Thread.currentThread().getStackTrace()[1].getMethodName().toString() + ": processPageRenderSource took: " + (end - start) / 1000000 + "ms");
     
@@ -238,6 +246,26 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     return templateBody;
   }
   */
+  /**
+   * A page opened without one of its parameters renders as if the parameter were null (e.g. a
+   * blank form), as in its region sources. On a submit a missing bind stays an error, also when a
+   * refused one is shown again: the form lacks that field, and a blank form would pass for it.
+   */
+  private static MultiValueMap<String, String> withNullForMissing(final MultiValueMap<String, String> parameterMap) {
+    return new LinkedMultiValueMap<>(parameterMap) {
+      @Override
+      public boolean containsKey(final Object key) {
+        return true;
+      }
+
+      @Override
+      public List<String> get(final Object key) {
+        final List<String> values = super.get(key);
+        return values == null ? Collections.singletonList(null) : values;
+      }
+    };
+  }
+
   // Map of REGION_POSITION_X to List<String (rendered content)> 
   
   /**
@@ -289,6 +317,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private void processRegionsForRender(final PageDto pageDto, final Map<String, PageProcessingSourceSelectDto> fieldsToPopulate, final MultiValueMap<String, String> parameterMap)  {
     for(PageRegionDto pageRegionDto : pageDto.getPageRegions() ) {
       RegionDto regionDto = pageRegionDto.getRegionDto();
+      regionDto.setTitleRepeatsPage(StringUtils.equalsIgnoreCase(regionDto.getName(), pageDto.getName()));
       try {
         processRegionForRender(regionDto, fieldsToPopulate, parameterMap);
       }

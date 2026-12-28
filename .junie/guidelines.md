@@ -75,7 +75,7 @@ Summit uses a metadata-driven approach where the application structure is define
 
 ### Default templates in data driven content generation
 - When creating new pages/regions/fields, please default to using the following templates unless there's a reason not to:
-  - Page, template ID: -100
+  - Page, template ID: -100 (-105 for navigation down the left)
   - Report Region, template ID: -200
   - Field item hidden report td href link, template ID: -50
   - Field item Hidden, template ID: -60

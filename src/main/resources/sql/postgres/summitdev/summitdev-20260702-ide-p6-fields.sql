@@ -71,13 +71,13 @@ select setval('field_source_seq', greatest((select coalesce(max(id), 1) from fie
 ---------------------------------------------------------------------------
 
 insert into page (id, template_id, "name")
-values (-24000, -100, 'Region Fields Report');
+values (-24000, -100, 'Fields');
 
 insert into application_page (id, application_id, page_id, page_num)
 values (-24000, -20000, -24000, 7);
 
 insert into region (id, template_id, "name", code_region_position, code_region_type, source_type_code)
-values (-24000, -200, 'Fields on Region', 'body1', 'Report', 'dml_report');
+values (-24000, -200, 'Fields', 'body1', 'Report', 'dml_report');
 
 insert into page_region (id, page_id, region_id, region_num)
 values (-24000, -24000, -24000, 1);
@@ -129,13 +129,13 @@ values (-24002, -24002, -24002, 'Y');
 ---------------------------------------------------------------------------
 
 insert into page (id, template_id, "name")
-values (-24100, -100, 'Field - Create / Edit');
+values (-24100, -100, 'Field settings');
 
 insert into application_page (id, application_id, page_id, page_num)
 values (-24100, -20000, -24100, 8);
 
 insert into region (id, template_id, "name", code_region_position, code_region_type, source_type_code)
-values (-24100, -103, 'Field Form', 'body1', 'Form', 'static');
+values (-24100, -103, 'Field settings', 'body1', 'Form', 'static');
 
 insert into page_region (id, page_id, region_id, region_num)
 values (-24100, -24100, -24100, 1);

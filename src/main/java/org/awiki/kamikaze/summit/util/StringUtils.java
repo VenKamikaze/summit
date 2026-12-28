@@ -44,6 +44,12 @@ public class StringUtils
     return value == null ? null : StringEscapeUtils.escapeHtml4(value).replace("##__", "&#35;&#35;__");
   }
 
+  /** The name of a page or application to show; one without a name is e.g. "Page 12". */
+  public static String nameOrId(final String name, final String type, final long id)
+  {
+    return org.apache.commons.lang3.StringUtils.isBlank(name) ? type + " " + id : name;
+  }
+
   /**
    * Parse the pageParams format, key:value,key2:value2. A value may be empty or
    * contain further colons; items without a key are ignored.
