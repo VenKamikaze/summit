@@ -12,6 +12,7 @@ public class PageRegionDto {
   
   @NotBlank(message = "Must not be empty.")
   private Long    regionNum;
+  private String  width;
   
   public Long getId() {
     return id;
@@ -30,6 +31,12 @@ public class PageRegionDto {
   }
   public void setRegionDto(RegionDto regionDto) {
     this.regionDto = regionDto;
+  }
+  public String getWidth() {
+    return width;
+  }
+  public void setWidth(String width) {
+    this.width = width;
   }
   public Long getRegionNum() {
     return regionNum;

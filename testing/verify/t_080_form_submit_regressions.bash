@@ -71,7 +71,7 @@ assert_sql "second submit from the redirected page is applied" "two" \
 echo "A re-render after a failed validation keeps the submitted dropdown choice only"
 http_get "${REGION_FORM}?pageParams=id:-21000"
 http_post_form_body "${REGION_FORM}" "__SUMMIT_FORM_ID__=form--23100" "id=-21000" "pageId=-21000" \
-  "name=x" "region_num=" "template_id=-103" "code_region_position=body1" "code_region_type=Report" \
+  "name=x" "region_num=" "template_id=-103" "code_region_position=body1" "width=full" "content=" "chart_type=bar" "condition_type=none" "condition_source=" "code_region_type=Report" \
   "source_type_code=dml_report" "source=x" "Update=Update"
 assert_contains "validation failed" 'class="summit-error"'
 assert_contains "submitted template selected" '<option selected="selected" value="-103">'

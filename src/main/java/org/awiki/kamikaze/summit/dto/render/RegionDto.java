@@ -42,6 +42,10 @@ public class RegionDto implements PageItem<String> {
   private ConditionalDto conditional = null;
   private RuntimeException renderError = null; // not mapped: set if processing this region failed
   private boolean        titleRepeatsPage = false;
+  private String         content;
+  private String         chartType;
+  private String         width;          // not mapped: from the PageRegionDto, null for the full width
+  private boolean        shown = true;   // not mapped: false if its display condition is not met, or failed
   
   public Long getId() {
     return id;
@@ -73,6 +77,12 @@ public class RegionDto implements PageItem<String> {
   }
   public void setSource(Set<String> source) {
     this.source = source;
+  }
+
+  /** The query of a region that need not have one; null if it has none. */
+  @Transient
+  public String getFirstSource() {
+    return source == null || source.isEmpty() ? null : source.iterator().next();
   }
 
   /**
@@ -110,6 +120,35 @@ public class RegionDto implements PageItem<String> {
   /** Set if the region's name is also the title of its page: showing it again as a heading adds nothing. */
   public void setTitleRepeatsPage(boolean titleRepeatsPage) {
     this.titleRepeatsPage = titleRepeatsPage;
+  }
+
+  public String getContent() {
+    return content;
+  }
+  public void setContent(String content) {
+    this.content = content;
+  }
+  public String getChartType() {
+    return chartType;
+  }
+  public void setChartType(String chartType) {
+    this.chartType = chartType;
+  }
+
+  @Transient
+  public String getWidth() {
+    return width;
+  }
+  public void setWidth(String width) {
+    this.width = width;
+  }
+
+  @Transient
+  public boolean isShown() {
+    return shown;
+  }
+  public void setShown(boolean shown) {
+    this.shown = shown;
   }
 
   public void setSubPageItems(Collection<PageItem<String>> subPageItems) {
@@ -165,6 +204,7 @@ public class RegionDto implements PageItem<String> {
     return result;
   }
   
+  /** Decides whether the region is shown, see {@link #isShown()}: RegionConditionService evaluates it, before anything in the region runs. */
   @Override
   public ConditionalDto getConditional()
   {

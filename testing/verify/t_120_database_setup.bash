@@ -86,6 +86,9 @@ assert_eq "second install is refused" "1" "${SETUP_RC}"
 assert_contains "and says how to go on" "create.bash upgrade"
 setup install --drop
 assert_eq "--drop without confirmation is refused" "1" "${SETUP_RC}"
+assert_sql "users, access and region types are back" "7" "select count(*) from information_schema.columns where table_schema = 'public' and (table_name, column_name) in (('application', 'access_code'),
+  ('application_page', 'access_code'), ('application_page', 'access_role'), ('application_user', 'password_hash'), ('region', 'content'), ('region', 'chart_type'), ('page_region', 'width'))"
+assert_sql "and used by the IDE" "1" "select count(*) from field where template_id = -122"
 assert_sql "the user's application is still there" "ZZ Mine" "select name from application where id = 999120"
 
 echo "Every delta is part of a fresh install: running them all changes nothing"
@@ -119,7 +122,9 @@ assert_sql "page is restored" "t" "select name <> 'changed' from page where id =
 
 echo "Upgrading an old database"
 forget_files
-sql "drop table validation_conditional, validation, code_validation_type; alter table page_processing drop column success_message; drop sequence validation_seq, source_seq; update template set source = replace(source, '##__NOTIFICATION__##', '') where id = -100" > /dev/null
+sql "drop table validation_conditional, validation, code_validation_type; alter table page_processing drop column success_message; drop sequence validation_seq, source_seq; update template set source = replace(source, '##__NOTIFICATION__##', '') where id = -100;
+  drop table application_user_role, application_user; alter table application drop column access_code; alter table application_page drop column access_code, drop column access_role;
+  alter table region drop column content, drop column chart_type; alter table page_region drop column width; delete from template where id = -122" > /dev/null
 setup reload
 assert_eq "reload is refused" "1" "${SETUP_RC}"
 setup upgrade

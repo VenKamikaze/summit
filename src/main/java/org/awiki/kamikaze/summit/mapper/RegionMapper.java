@@ -17,6 +17,8 @@ public interface RegionMapper
   //CodeTableMapper covers it: @Mapping(source = "codeRegionPosition.code", target = "codeRegionPosition")
   @Mapping(target = "pageRegions", ignore = true) // leads to the other pages that use this region
   @Mapping(target = "renderError", ignore = true)
+  @Mapping(target = "width", ignore = true)
+  @Mapping(target = "shown", ignore = true)
   RegionDto map(Region region, @Context CycleAvoidingMappingContext context);
   @Mapping(target = "codeRegionPosition", ignore = true)
   @Mapping(target = "codeRegionType", ignore = true)
@@ -29,6 +31,8 @@ public interface RegionMapper
   
   @Mapping(target = "pageRegions", ignore = true) // leads to the other pages that use this region
   @Mapping(target = "renderError", ignore = true)
+  @Mapping(target = "width", ignore = true)
+  @Mapping(target = "shown", ignore = true)
   void updateDto(Region region, @MappingTarget RegionDto dto, @Context CycleAvoidingMappingContext context);
   @Mapping(target = "codeRegionPosition", ignore = true)
   @Mapping(target = "codeRegionType", ignore = true)

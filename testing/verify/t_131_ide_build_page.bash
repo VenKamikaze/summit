@@ -87,7 +87,7 @@ assert_contains "new processing on an empty page: no buttons yet" "Buttons on th
 
 echo "Add a form region with fields and buttons"
 ide -23100 Save "id=0" "pageId=${FORM_PAGE}" "name=ZZ Customer" "region_num=1" "template_id=-103" "code_region_position=body1" \
-  "code_region_type=Form" "source_type_code=static" "source="
+  "width=full" "content=" "chart_type=bar" "condition_type=none" "condition_source=" "code_region_type=Form" "source_type_code=static" "source="
 REGION="$(new_id)"
 EXISTING="select 1 from zz_customer where id = :id"
 field "${REGION}" 1 id -60 NUMBER
@@ -97,7 +97,7 @@ field "${REGION}" 4 Save -80 SUBMIT "" NOTEXISTS "${EXISTING}"
 field "${REGION}" 5 Update -80 SUBMIT "" EXISTS "${EXISTING}"
 field "${REGION}" 6 Delete -83 SUBMIT "Really?" EXISTS "${EXISTING}"
 http_get_region_json -28001 "id:${FORM_PAGE}"
-assert_json "overview lists the region with its number of fields" '.body[0].cells | map(.value) | join("|")' "${REGION}|1|ZZ Customer|Form|6"
+assert_json "overview lists the region with its number of fields" '.body[0].cells | map(.value) | join("|")' "${REGION}|1|ZZ Customer|Form|6|Full|Always"
 
 echo "Processing form rejects mistakes, and keeps the input"
 http_get "/run/-20000/-28100?pageParams=id:0,pageId:${FORM_PAGE}"

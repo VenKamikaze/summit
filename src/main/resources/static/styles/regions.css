@@ -1,0 +1,243 @@
+/* Text and chart regions. The place of a region next to others is in main.css. */
+@layer summit-tokens {
+  :root {
+    /* In this order the neighbours can be told apart, also by people who are colour-blind */
+    --summit-chart-1: #257de0;
+    --summit-chart-2: #f47230;
+    --summit-chart-3: #00b894;
+    --summit-chart-4: #f2a600;
+    --summit-chart-5: #ee7fac;
+    --summit-chart-6: #008a17;
+    --summit-chart-7: #6a4ce2;
+    --summit-chart-8: #ec4647;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --summit-chart-1: #338ced;
+      --summit-chart-2: #e76624;
+      --summit-chart-3: #00a888;
+      --summit-chart-4: #d28e05;
+      --summit-chart-5: #e24d8b;
+      --summit-chart-6: #0aac23;
+      --summit-chart-7: #9887ef;
+      --summit-chart-8: #eb6263;
+    }
+  }
+}
+
+/* ----------------------------------------------------------------- text -- */
+
+.region-text {
+  max-width: 48rem;
+  overflow-wrap: anywhere;
+}
+
+.region-text > :first-child {
+  margin-top: 0;
+}
+
+.region-text > :last-child {
+  margin-bottom: 0;
+}
+
+/* Fields and buttons of the region */
+.region-text ~ .field,
+.chart ~ .field,
+.chart-figures ~ .field {
+  display: inline-block;
+  margin: 1rem 0.5rem 0 0;
+}
+
+/* -------------------------------------------------------------- numbers -- */
+
+.chart-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem 2rem;
+  margin: 0;
+}
+
+/* As many next to each other as fit without breaking a number */
+.chart-figures > div {
+  flex: 1 1 auto;
+  min-width: 9rem;
+  max-width: 100%;
+}
+
+.chart-figures dt {
+  color: var(--summit-muted);
+}
+
+.chart-figures dd {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------- charts -- */
+
+.chart-plot {
+  position: relative;
+  min-width: 0;
+}
+
+.chart-plot svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+  font: 13px var(--summit-font);
+}
+
+.chart-plot text {
+  fill: var(--summit-text);
+}
+
+.chart-plot .chart-tick {
+  fill: var(--summit-muted);
+}
+
+.chart-grid,
+.chart-axis,
+.chart-crosshair {
+  stroke: var(--summit-line);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.chart-axis,
+.chart-crosshair {
+  stroke: var(--summit-control-line);
+}
+
+.chart-hit {
+  fill: transparent;
+}
+
+.chart-band:hover .chart-hit {
+  fill: var(--summit-hover);
+  opacity: 0.6;
+}
+
+.chart-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chart-point {
+  stroke: var(--summit-surface);
+  stroke-width: 2;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chart-legend li::before,
+.chart-tooltip-row::before {
+  content: "";
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 2px;
+  background: var(--chart-colour);
+}
+
+.chart-legend-line li::before,
+.chart-tooltip-row::before {
+  height: 3px;
+}
+
+.chart-tooltip {
+  position: absolute;
+  z-index: 5;
+  max-width: min(16rem, 100%);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--summit-line);
+  border-radius: var(--summit-radius);
+  background: var(--summit-surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.chart-tooltip-label {
+  color: var(--summit-muted);
+}
+
+.chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chart-note,
+.chart-empty {
+  margin: 0 0 0.75rem;
+  color: var(--summit-muted);
+}
+
+.chart-data {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.chart-data summary {
+  width: fit-content;
+  padding-block: 0.25rem;
+  color: var(--summit-accent);
+  cursor: pointer;
+}
+
+.chart-table {
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.chart-table table {
+  border-collapse: collapse;
+}
+
+.chart-table th,
+.chart-table td {
+  padding: 0.3rem 0.75rem;
+  border-bottom: 1px solid var(--summit-line);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-table th:first-child {
+  text-align: left;
+}
+
+.chart-table tbody th {
+  font-weight: 400;
+}
+
+@media (forced-colors: active) {
+  .chart-legend li::before,
+  .chart-tooltip-row::before,
+  .chart-bar,
+  .chart-line {
+    forced-color-adjust: none;
+  }
+}

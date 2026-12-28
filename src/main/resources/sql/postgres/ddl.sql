@@ -317,7 +317,9 @@ create table REGION
   NAME character varying(1000),
   CODE_REGION_POSITION character varying(10) references CODE_REGION_POSITION(CODE),
   CODE_REGION_TYPE character varying(10) references CODE_REGION_TYPE(CODE),
-  SOURCE_TYPE_CODE character varying(10) references CODE_SOURCE_TYPE(CODE)
+  SOURCE_TYPE_CODE character varying(10) references CODE_SOURCE_TYPE(CODE),
+  CONTENT text, -- the HTML of a text region; its source is an optional query for the {{column}}s in it
+  CHART_TYPE character varying(10) check (CHART_TYPE in ('bar', 'line', 'number')) -- of a chart region, default bar
 );
 
 create table REGION_SOURCE
@@ -332,7 +334,8 @@ create table PAGE_REGION
   ID bigint primary key,
   PAGE_ID bigint not null references PAGE(ID),
   REGION_ID bigint not null references REGION(ID),
-  REGION_NUM bigint not null
+  REGION_NUM bigint not null,
+  WIDTH character varying(10) check (WIDTH in ('full', 'half', 'third', 'twothirds')) -- on a wide screen; null is full
 );
 
 

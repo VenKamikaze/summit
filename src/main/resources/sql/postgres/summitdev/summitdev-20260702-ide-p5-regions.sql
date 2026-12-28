@@ -39,6 +39,15 @@ delete from region_field where id in (-23150);
 delete from field where id in (-23150);
 delete from source where id in (-23150, -23151);
 
+-- Content, width and display condition of a region: ids -34000 to -34099
+delete from field_label where id between -34099 and -34000;
+delete from label where id between -34099 and -34000;
+delete from field_source where id between -34099 and -34000;
+delete from page_processing_source_select where id between -34099 and -34000;
+delete from region_field where id between -34099 and -34000;
+delete from field where id between -34099 and -34000;
+delete from source where id between -34099 and -34000;
+
 -- Textarea field template for the multi-line SQL source. Owned by
 -- setup-backend.sql on fresh databases; created here if missing so this file
 -- can be applied to existing databases. Insert-if-missing rather than
@@ -172,7 +181,12 @@ values (-23100, -23100, 0, 'id'),
        (-23105, -23100, 5, 'code_region_position'),
        (-23106, -23100, 6, 'code_region_type'),
        (-23107, -23100, 7, 'source_type_code'),
-       (-23108, -23100, 8, 'source');
+       (-23108, -23100, 8, 'source'),
+       (-34000, -23100, 9, 'width'),
+       (-34001, -23100, 10, 'content'),
+       (-34002, -23100, 11, 'chart_type'),
+       (-34003, -23100, 12, 'condition_type'),
+       (-34004, -23100, 13, 'condition_source');
 
 -- Fields
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code) values
@@ -193,37 +207,58 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-23190, -84, 'Save without checking', 'static',    'SUBMIT',   null),
   (-23191, -90, 'help_type',            'static',     'TEXT',     'static'),
   (-23192, -90, 'help_source',          'static',     'TEXT',     'static'),
-  (-23193, -90, 'help_number',          'static',     'TEXT',     'static');
+  (-23193, -90, 'help_number',          'static',     'TEXT',     'static'),
+  (-34000, -63, 'width',                'dml_select', 'DROPDOWN', null),
+  (-34001, -64, 'content',              'static',     'TEXT',     null),
+  (-34002, -63, 'chart_type',           'dml_select', 'DROPDOWN', null),
+  (-34003, -63, 'condition_type',       'dml_select', 'DROPDOWN', null),
+  (-34004, -64, 'condition_source',     'static',     'TEXT',     null),
+  (-34005, -90, 'help_content',         'static',     'TEXT',     'static'),
+  (-34006, -90, 'help_condition',       'static',     'TEXT',     'static'),
+  (-34007, -122, 'region_types',        'dml_selcel', 'TEXT',     null);
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-23100, -23100, -23100, 1),
   (-23195, -23100, -23195, 1),
   (-23101, -23100, -23101, 2),
   (-23102, -23100, -23102, 3),
-  (-23103, -23100, -23103, 4),
-  (-23193, -23100, -23193, 5),
-  (-23104, -23100, -23104, 6),
-  (-23105, -23100, -23105, 7),
-  (-23106, -23100, -23106, 8),
-  (-23107, -23100, -23107, 9),
-  (-23191, -23100, -23191, 10),
-  (-23108, -23100, -23108, 11),
-  (-23192, -23100, -23192, 12),
-  (-23109, -23100, -23109, 13),
-  (-23110, -23100, -23110, 14),
-  (-23190, -23100, -23190, 15),
-  (-23111, -23100, -23111, 16),
-  (-23112, -23100, -23112, 17);
+  (-23106, -23100, -23106, 4),
+  (-23191, -23100, -23191, 5),
+  (-34002, -23100, -34002, 6),
+  (-34001, -23100, -34001, 7),
+  (-34005, -23100, -34005, 8),
+  (-23108, -23100, -23108, 9),
+  (-23192, -23100, -23192, 10),
+  (-23103, -23100, -23103, 11),
+  (-23193, -23100, -23193, 12),
+  (-34000, -23100, -34000, 13),
+  (-34003, -23100, -34003, 14),
+  (-34004, -23100, -34004, 15),
+  (-34006, -23100, -34006, 16),
+  (-23104, -23100, -23104, 17),
+  (-23105, -23100, -23105, 18),
+  (-23107, -23100, -23107, 19),
+  (-34007, -23100, -34007, 20),
+  (-23109, -23100, -23109, 21),
+  (-23110, -23100, -23110, 22),
+  (-23190, -23100, -23190, 23),
+  (-23111, -23100, -23111, 24),
+  (-23112, -23100, -23112, 25);
 
 -- Labels
 insert into label (id, template_id, label_type_code, text, notes) values
   (-23100, -1000, 'LEFT_OPT',  'Region Name',         'Human readable region name'),
   (-23101, -1000, 'LEFT_OPT', 'Region Number',       'Render order within the page'),
-  (-23102, -1000, 'LEFT_MAND', 'Region Template',     'Report or form region template'),
+  (-23102, -1000, 'LEFT_MAND', 'Region Template',     'Must fit the region type'),
   (-23103, -1000, 'LEFT_MAND', 'Position',            'Template position slot'),
-  (-23104, -1000, 'LEFT_MAND', 'Region Type',         'Report / Form'),
+  (-23104, -1000, 'LEFT_MAND', 'Region Type',         'Report, form, text or chart'),
   (-23105, -1000, 'LEFT_MAND', 'Source Type',         'How the region source is processed'),
-  (-23106, -1000, 'LEFT_OPT',  'Region Source (SQL)', 'e.g. the report query; the key as _id for row links');
+  (-23106, -1000, 'LEFT_OPT',  'Region Source (SQL)', 'e.g. the report query; the key as _id for row links'),
+  (-34000, -1000, 'LEFT_MAND', 'Width', 'On a wide screen'),
+  (-34001, -1000, 'LEFT_OPT',  'Text', 'HTML of a text region'),
+  (-34002, -1000, 'LEFT_MAND', 'Chart Type', null),
+  (-34003, -1000, 'LEFT_MAND', 'Show the Region', null),
+  (-34004, -1000, 'LEFT_OPT',  'Condition Query', null);
 
 insert into field_label (id, field_id, label_id) values
   (-23100, -23102, -23100),
@@ -232,23 +267,36 @@ insert into field_label (id, field_id, label_id) values
   (-23103, -23105, -23103),
   (-23104, -23106, -23104),
   (-23105, -23107, -23105),
-  (-23106, -23108, -23106);
+  (-23106, -23108, -23106),
+  (-34000, -34000, -34000),
+  (-34001, -34001, -34001),
+  (-34002, -34002, -34002),
+  (-34003, -34003, -34003),
+  (-34004, -34004, -34004);
 
 -- Dropdown option sources (two columns: key, display value; bind-free SQL -
 -- the dropdown processor passes no bind variables).
 -- Region templates have no common class_name (-200 is SourceProcessorResultTable,
 -- -103 is EditRegionDto), so list the usable ones explicitly.
 insert into source (id, "source") values
-  (-23101, 'select ''auto'', ''Standard for the type'' union all select CAST(id as VARCHAR), label from (select id, case id when -200 then ''Report'' when -102 then ''Report without search'' when -103 then ''Form'' else description end as label from template where id in (-200, -102, -103) or CAST(id as VARCHAR) = :template_id order by id = -103, id) t'),
+  (-23101, 'select ''auto'', ''Standard for the type'' union all select CAST(id as VARCHAR), label from (select id, case id when -200 then ''Report'' when -102 then ''Report without search'' when -103 then ''Form'' when -120 then ''Text'' when -121 then ''Chart'' else description end as label from template where id in (-200, -102, -103, -120, -121) or CAST(id as VARCHAR) = :template_id order by id = -103, id) t'),
   (-23102, 'select code, description from code_region_position order by sort_order'),
   (-23103, 'select code, description from code_region_type order by sort_order'),
-  (-23104, 'select ''auto'', ''Standard for the type'' union all select ''dml_report'', ''Query (report)'' union all select ''static'', ''None (form)'' union all select code, description from code_source_type where code = :source_type_code and code not in (''dml_report'', ''static'')');
+  (-23104, 'select ''auto'', ''Standard for the type'' union all select ''dml_report'', ''Query (report)'' union all select ''static'', ''None (form)'' union all select code, description from code_source_type where code = :source_type_code and code not in (''dml_report'', ''static'')'),
+  (-34000, 'select ''full'', ''Full width'' union all select ''half'', ''Half'' union all select ''third'', ''One third'' union all select ''twothirds'', ''Two thirds'''),
+  (-34002, 'select ''bar'', ''Bars'' union all select ''line'', ''Lines'' union all select ''number'', ''Single numbers'''),
+  (-34003, 'select ''none'', ''Always'' union all select code, case code when ''EXISTS'' then ''If the query finds a row'' when ''NOTEXISTS'' then ''If the query finds no row'' when ''TEXT_TRUE'' then ''If the query returns true'' else description end from code_conditional_type'),
+  (-34007, 'select summit_ide_region_types()');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-23101, -23104, -23101, 'N'),
   (-23102, -23105, -23102, 'N'),
   (-23103, -23106, -23103, 'N'),
-  (-23104, -23107, -23104, 'N');
+  (-23104, -23107, -23104, 'N'),
+  (-34000, -34000, -34000, 'N'),
+  (-34002, -34002, -34002, 'N'),
+  (-34003, -34003, -34003, 'N'),
+  (-34007, -34007, -34007, 'N');
 
 -- Fields button: navigate to the fields-on-region report (IDE page 6) for
 -- this region. Element id '-23100' is the hidden id field.
@@ -260,21 +308,25 @@ values (-23105, -23111, -23110, 'Y');
 
 -- Help texts
 insert into source (id, "source") values
-  (-23191, 'A report shows the rows of a query. A form holds fields and buttons, and gets its values from a processing of the page. The standard template and source type fit the region type.'),
+  (-23191, 'A report shows the rows of a query. A form holds fields and buttons, and gets its values from a processing of the page. A text is written by you, and can show values of one row. A chart draws the numbers of a query. The standard template and source type fit the region type.'),
   (-23192, 'Only for a report: a query, whose column aliases are the headings. To open a page when a row is clicked, the query must have the key of the row with the alias _id, which is not shown, for example: select id as _id, name as "Name" from customer order by name, id. Write :shopId for the value of a (hidden) field shopId of this region; add that field after saving. To compare it with a number column, give it the data type Number; with a text field write CAST(shop_id as VARCHAR) = :shopId.'),
-  (-23193, 'Regions show from top to bottom in the order of their numbers. Leave it blank to add this one at the end.');
+  (-23193, 'Regions show from top to bottom in the order of their numbers. Leave it blank to add this one at the end. Regions that are not full width stand next to each other if they fit; on a phone, all have the full width.'),
+  (-34005, 'Only for a text region: HTML, or plain text with blank lines between paragraphs. {{name}} is the value of the column name in the first row of the region source, always shown as text. &#35;&#35;__CONTEXTPATH__&#35;&#35; starts the address of a page: &lt;a href="&#35;&#35;__CONTEXTPATH__&#35;&#35;/run/1/2"&gt;Orders&lt;/a&gt;.'),
+  (-34006, 'The region is only shown if the condition is met; otherwise its queries do not run and its data and form cannot be used. This is no protection if the condition only compares parameters: anyone can change them in the address, so :role = ''admin'' hides nothing from anybody. Use :APP_USER for that, the user who is logged in to the application, for example if the query finds a row: select 1 from application_user_role r join application_user u on u.id = r.user_id where u.application_id = 1 and u.username = :APP_USER and r.role_name = ''manager'', with the id of the application. Write :shopId for the page parameter shopId. All parameters are text, and null if missing: compare a number with CAST(id as VARCHAR) = :shopId. The fields of the region cannot be used, because they are not known yet. After a submit only the fields of the submitted form are known: every form of the page needs a hidden field for each parameter that a condition on the page uses. A processing runs for all forms of the page, so one that belongs to this form needs its own condition.');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-23191, -23191, -23191, 'Y'),
   (-23192, -23192, -23192, 'Y'),
-  (-23193, -23193, -23193, 'Y');
+  (-23193, -23193, -23193, 'Y'),
+  (-34005, -34005, -34005, 'Y'),
+  (-34006, -34006, -34006, 'Y');
 
 -- POST: Save = one CTE inserting REGION + PAGE_REGION + SOURCE + REGION_SOURCE,
 --       Update = one CTE updating REGION, PAGE_REGION.region_num and SOURCE.
 -- The Save CTE is run as dml_selcel so the generated region id is selected
 -- back; the source_select row writes it into :id for the Save branch.
 insert into source (id, "source") values
-  (-23105, 'select summit_ide_save_region(:REQUEST, :id, :pageId, :name, :region_num, :template_id, :code_region_position, :code_region_type, :source_type_code, :source)');
+  (-23105, 'select summit_ide_save_region(:REQUEST, :id, :pageId, :name, :region_num, :template_id, :code_region_position, :code_region_type, :source_type_code, :source, :width, :content, :chart_type, :condition_type, :condition_source)');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-23101, -23100, 'POST1', 1, 'Region created.'),
@@ -383,7 +435,7 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-23150, -81, 'Delete with contents', 'static', 'SUBMIT', 'static');
 
 insert into region_field (id, region_id, field_id, field_num) values
-  (-23150, -23100, -23150, 20);
+  (-23150, -23100, -23150, 26);
 
 insert into source (id, "source") values
   (-23150, 'location.href=''##__CONTEXTPATH__##/run/-20000/-29600?id='' + document.getElementById(''-23100'').value + ''&pageId='' + document.getElementById(''-23101'').value;');

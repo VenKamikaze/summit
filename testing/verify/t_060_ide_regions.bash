@@ -92,7 +92,7 @@ http_get "${FORM}?pageParams=id:0,pageId:${HOST_ID}"   # refresh CSRF token
 http_post_form "${FORM}" \
   "__SUMMIT_FORM_ID__=form--23100" \
   "id=0" "pageId=${HOST_ID}" "name=${TEST_NAME}" "region_num=1" \
-  "template_id=-200" "code_region_position=body1" "code_region_type=Report" \
+  "template_id=-200" "code_region_position=body1" "width=full" "content=" "chart_type=bar" "condition_type=none" "condition_source=" "code_region_type=Report" \
   "source_type_code=dml_report" \
   "source=select 42 as id, 'ZZ Verify' as \"Verify Column\"" "Save=Save"
 assert_eq "POST Save redirects" "302" "${RESPONSE_CODE}"
@@ -130,7 +130,7 @@ echo "POST Update modifies REGION, PAGE_REGION and SOURCE via one CTE"
 http_post_form "${FORM}" \
   "__SUMMIT_FORM_ID__=form--23100" \
   "id=${NEW_ID}" "pageId=${HOST_ID}" "name=${TEST_NAME} Renamed" "region_num=2" \
-  "template_id=-200" "code_region_position=body1" "code_region_type=Report" \
+  "template_id=-200" "code_region_position=body1" "width=full" "content=" "chart_type=bar" "condition_type=none" "condition_source=" "code_region_type=Report" \
   "source_type_code=dml_report" \
   "source=select 42 as id, 'ZZ Verify Renamed' as \"Verify Column\"" "applicationId=-20000" "Update=Update"
 assert_eq "POST Update redirects" "302" "${RESPONSE_CODE}"
@@ -157,7 +157,7 @@ http_get "${FORM}?pageParams=id:${NEW_ID}"   # refresh CSRF token
 http_post_form "${FORM}" \
   "__SUMMIT_FORM_ID__=form--23100" \
   "id=${NEW_ID}" "pageId=${HOST_ID}" "name=${TEST_NAME} Renamed" "region_num=2" \
-  "template_id=-200" "code_region_position=body1" "code_region_type=Report" \
+  "template_id=-200" "code_region_position=body1" "width=full" "content=" "chart_type=bar" "condition_type=none" "condition_source=" "code_region_type=Report" \
   "source_type_code=dml_report" "source=x" "applicationId=-20000" "Delete=Delete"
 assert_eq "POST Delete redirects" "302" "${RESPONSE_CODE}"
 assert_eq "Delete branches to the overview of the host page" \

@@ -97,7 +97,7 @@ PAGE_ID="$(sql "select id from page where name = 'ZZ Check'")"
 FORM="/run/-20000/-23100"
 post_region() { # <id> <sql> <button>
   http_post_form_body "${FORM}" "__SUMMIT_FORM_ID__=form--23100" "id=$1" "pageId=${PAGE_ID}" "name=ZZ Check region" "region_num=1" "template_id=-200" \
-    "code_region_position=body1" "code_region_type=Report" "source_type_code=dml_report" "source=$2" "$3=$3"
+    "code_region_position=body1" "width=full" "content=" "chart_type=bar" "condition_type=none" "condition_source=" "code_region_type=Report" "source_type_code=dml_report" "source=$2" "$3=$3"
 }
 region_sql() { sql "select s.source from region r join region_source rs on rs.region_id = r.id join source s on s.id = rs.source_id where r.name = 'ZZ Check region'"; }
 http_get "${FORM}?pageParams=id:0,pageId:${PAGE_ID}"

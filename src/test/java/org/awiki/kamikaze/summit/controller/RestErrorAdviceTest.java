@@ -1,6 +1,7 @@
 package org.awiki.kamikaze.summit.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
 import java.net.SocketTimeoutException;
+import java.util.List;
 
 import org.apache.catalina.connector.ClientAbortException;
 import org.awiki.kamikaze.summit.exception.ErrorDescriber;
@@ -31,7 +33,10 @@ class RestErrorAdviceTest {
         response.setCommitted(true);
         assertNull(advice.failed(new ClientAbortException(new IOException("Broken pipe")), request, response));
         assertNull(advice.failed(new ClientAbortException(new SocketTimeoutException()), request, response));
-        assertEquals("", output.getAll());
+        // Not that there is no output at all: threads of the application contexts of other tests log as well.
+        for(final String logged : List.of("RestErrorAdvice", "/api/filter/csv/1", "Broken pipe", "SocketTimeoutException")) {
+            assertFalse(output.getAll().contains(logged), output.getAll());
+        }
     }
 
     @Test

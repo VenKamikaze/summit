@@ -135,7 +135,7 @@ public class DevToolbar
     try {
       final List<PageItemException> items = ExceptionUtils.getThrowableList(error).stream()
           .filter(PageItemException.class::isInstance).map(PageItemException.class::cast).toList();
-      final Long regionId = items.stream().filter(item -> "region".equals(item.getItemType())).map(DevToolbar::idOf)
+      final Long regionId = items.stream().filter(item -> "region".equals(ownerType(item))).map(DevToolbar::idOf)
           .filter(Objects::nonNull).findFirst().orElse(null);
       if(regionId != null && ideAccess.isIdeRegion(regionId)) {
         return null;
@@ -158,14 +158,18 @@ public class DevToolbar
     if(id == null) {
       return null;
     }
-    // A conditional is edited on the form of what it is a condition of.
-    return switch(StringUtils.removeStart(item.getItemType(), "conditional of ")) {
+    return switch(ownerType(item)) {
       case "region" -> new EditLink(url(regionForm(id)), "Edit this region");
       case "field" -> new EditLink(url("-24100?pageParams=id:" + id + (regionId == null ? "" : ",regionId:" + regionId)), "Edit this field");
       case "page processing" -> new EditLink(url("-28100?pageParams=id:" + id), "Edit this processing");
       case "validation" -> new EditLink(url("-28200?pageParams=id:" + id), "Edit this validation");
       default -> null;
     };
+  }
+
+  /** A conditional is edited on the form of what it is a condition of. */
+  private static String ownerType(final PageItemException item) {
+    return StringUtils.removeStart(StringUtils.removeStart(item.getItemType(), "conditional of "), "display condition of ");
   }
 
   private static Long idOf(final PageItemException item) {

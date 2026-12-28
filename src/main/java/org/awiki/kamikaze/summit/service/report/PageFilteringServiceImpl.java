@@ -31,6 +31,7 @@ import org.awiki.kamikaze.summit.mapper.RegionMapper;
 import org.awiki.kamikaze.summit.repository.ApplicationPageRepository;
 import org.awiki.kamikaze.summit.repository.RegionRepository;
 import org.awiki.kamikaze.summit.service.BindVarService;
+import org.awiki.kamikaze.summit.service.RegionConditionService;
 import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.ReportSourceProcessorService;
@@ -58,6 +59,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   // private final ProxyFormatterService sourceFormatters;
   private SQLReportQueryBuilderService reportSQLQueryBuilder;
   private BindVarService bindVarService;
+  private RegionConditionService regionConditionService;
 
   @Value("${summit.report.csv-max-rows:10000}")
   private long csvMaxRows;
@@ -111,6 +113,11 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   }
 
   @Autowired
+  public void setRegionConditionService(RegionConditionService regionConditionService) {
+    this.regionConditionService = regionConditionService;
+  }
+
+  @Autowired
   public void setTransactionManager(PlatformTransactionManager transactionManager) {
     this.metadataTransaction = new TransactionTemplate(transactionManager);
     this.metadataTransaction.setReadOnly(true);
@@ -119,25 +126,34 @@ public class PageFilteringServiceImpl implements PageFilteringService {
   @Override
   public SourceProcessorResultTable filterPage(long applicationId, long pageId, final ReportQuery query,
       boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
-    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId), query, getTotalCount, parameterMap);
+    return filterQueryOnRegion(getReportRegionOfPage(applicationId, pageId, parameterMap), query, getTotalCount, parameterMap);
   }
 
   @Override
   public SourceProcessorResultTable filterRegion(long regionId, final ReportQuery query,
       boolean getTotalCount, final MultiValueMap<String, String> parameterMap) {
-    return filterQueryOnRegion(getReportRegion(regionId), query, getTotalCount, parameterMap);
+    return filterQueryOnRegion(getReportRegion(regionId, parameterMap), query, getTotalCount, parameterMap);
   }
 
-  private RegionDto getReportRegion(final long regionId) {
+  /** @throws ResourceNotFoundException also if the region is not shown: then none of its queries may run */
+  private RegionDto getReportRegion(final long regionId, final MultiValueMap<String, String> parameterMap) {
     final RegionDto region = metadataTransaction.execute(status -> regionStore.findById(regionId).map(r -> mapper.map(r, new CycleAvoidingMappingContext())))
         .orElseThrow(() -> new ResourceNotFoundException("Region " + regionId + " does not exist."));
     if (! REGION_TYPE_REPORT.equals(region.getCodeRegionType())) {
       throw new ResourceNotFoundException("Region " + regionId + " is not a report region.");
     }
+    assertShown(region, parameterMap);
     return region;
   }
 
-  private RegionDto getReportRegionOfPage(final long applicationId, final long pageId) {
+  private void assertShown(final RegionDto region, final MultiValueMap<String, String> parameterMap) {
+    if (! regionConditionService.isShown(region, parameterMap)) {
+      throw new ResourceNotFoundException("Region " + region.getId() + " is not available: its display condition is not met.");
+    }
+  }
+
+  /** The first report that the page shows. */
+  private RegionDto getReportRegionOfPage(final long applicationId, final long pageId, final MultiValueMap<String, String> parameterMap) {
     final PageDto pageDto = metadataTransaction.execute(status -> {
       final ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);
       if (appPage == null) {
@@ -145,9 +161,20 @@ public class PageFilteringServiceImpl implements PageFilteringService {
       }
       return pageMapper.map(appPage.getPage(), new CycleAvoidingMappingContext());
     });
-    return pageDto.getPageRegions().stream().map(PageRegionDto::getRegionDto)
-        .filter(r -> REGION_TYPE_REPORT.equals(r.getCodeRegionType())).findFirst()
-        .orElseThrow(() -> new ResourceNotFoundException("No report region found on " + applicationId + "/" + pageId + "."));
+    RuntimeException reason = null;
+    for (final PageRegionDto pageRegion : pageDto.getPageRegions()) {
+      final RegionDto region = pageRegion.getRegionDto();
+      if (REGION_TYPE_REPORT.equals(region.getCodeRegionType())) {
+        try {
+          assertShown(region, parameterMap);
+          return region;
+        }
+        catch (ResourceNotFoundException | PageItemException e) { // as on the page, one that fails is not shown
+          reason = reason == null ? e : reason;
+        }
+      }
+    }
+    throw reason != null ? reason : new ResourceNotFoundException("No report region found on " + applicationId + "/" + pageId + ".");
   }
 
   private SourceProcessorResultTable filterQueryOnRegion(final RegionDto regionDto, final ReportQuery query,
@@ -172,7 +199,7 @@ public class PageFilteringServiceImpl implements PageFilteringService {
       throw new ServiceBusyException("Other downloads are being prepared. Please try again in a moment.");
     }
     try {
-      final RegionDto regionDto = getReportRegion(regionId);
+      final RegionDto regionDto = getReportRegion(regionId, parameterMap);
       return withReport(regionDto, query, parameterMap, report -> {
         CsvExport export = null;
         boolean complete = false;

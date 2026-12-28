@@ -31,6 +31,8 @@ public class Region implements java.io.Serializable
 {
 
   public static final String REGION_TYPE_REPORT = "Report";
+  public static final String REGION_TYPE_TEXT = "Text";
+  public static final String REGION_TYPE_CHART = "Chart";
 
   private static final long serialVersionUID = -4342338136016395303L;
   
@@ -48,6 +50,8 @@ public class Region implements java.io.Serializable
   private Template           template;
   
   private Conditional        conditional = null;
+  private String             content;    // of a text region
+  private String             chartType;  // of a chart region
 
   public Region()
   {
@@ -117,6 +121,28 @@ public class Region implements java.io.Serializable
   public void setName(String name)
   {
     this.name = name;
+  }
+
+  @Column(name = "content")
+  public String getContent()
+  {
+    return content;
+  }
+
+  public void setContent(String content)
+  {
+    this.content = content;
+  }
+
+  @Column(name = "chart_type", length = 10)
+  public String getChartType()
+  {
+    return chartType;
+  }
+
+  public void setChartType(String chartType)
+  {
+    this.chartType = chartType;
   }
 
   @ManyToMany
