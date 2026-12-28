@@ -43,21 +43,21 @@ select -64, null, 'Input Item - TextArea', 'org.awiki.kamikaze.summit.dto.render
 -- Deletes (children first), both pages
 ---------------------------------------------------------------------------
 
-delete from field_conditional where id in (-23100, -23101, -23102, -23103);
-delete from page_processing_conditional where id in (-23100, -23101, -23102, -23103, -23104);
+delete from field_conditional where id in (-23100, -23101, -23102, -23103, -23194);
+delete from page_processing_conditional where id in (-23100, -23101, -23102, -23103, -23104, -23190);
 delete from validation_conditional where id in (-23100);
 delete from validation where id in (-23100);
-delete from conditional where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108);
+delete from conditional where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23190, -23194);
 delete from page_processing_source_select where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109);
-delete from page_processing_source where id in (-23100, -23101, -23102, -23103, -23104, -23105);
-delete from page_processing where id in (-23100, -23101, -23102, -23103, -23104, -23105);
+delete from page_processing_source where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23190);
+delete from page_processing where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23190);
 delete from field_label where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106);
 delete from label where id in (-23100, -23101, -23102, -23103, -23104, -23105, -23106);
-delete from field_source where id in (-23001, -23002, -23101, -23102, -23103, -23104, -23105);
-delete from region_field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112);
-delete from field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112);
+delete from field_source where id in (-23001, -23002, -23101, -23102, -23103, -23104, -23105, -23191, -23192, -23193, -23194);
+delete from region_field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193, -23194);
+delete from field where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23111, -23112, -23190, -23191, -23192, -23193, -23194);
 delete from region_source where id in (-23000);
-delete from source where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23112, -23113, -23114, -23115, -23116, -23117, -23118);
+delete from source where id in (-23000, -23001, -23002, -23100, -23101, -23102, -23103, -23104, -23105, -23106, -23107, -23108, -23109, -23110, -23112, -23113, -23114, -23115, -23116, -23117, -23118, -23190, -23191, -23192, -23193, -23194, -23195, -23196);
 delete from page_region where id in (-23000, -23100);
 delete from region where id in (-23000, -23100);
 delete from application_page where id in (-23000, -23100);
@@ -104,13 +104,13 @@ values (-23000, -23000, -23000, 1);
 -- Row link -> region form in edit mode (the form derives pageId from the
 -- region id, so only id: is passed)
 insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
-values (-23001, -50, 'regions-sprt-link', 'static', 'TEXT', 'static');
+values (-23001, -50, 'regions-sprt-link', 'static', 'TEXT', 'dml_selcel');
 
 insert into region_field (id, region_id, field_id, field_num)
 values (-23001, -23000, -23001, 2);
 
 insert into source (id, "source")
-values (-23001, '##__CONTEXTPATH__##/run/-20000/-23100?pageParams=id:');
+values (-23001, 'select ''-23100?pageParams=pageId:'' || :pageId || '',id:''');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-23001, -23001, -23001, 'Y');
@@ -145,12 +145,8 @@ insert into page_region (id, page_id, region_id, region_num)
 values (-23100, -23100, -23100, 1);
 
 -- GET: populate the form from REGION + PAGE_REGION + (optional) SOURCE.
--- coalesce keeps the textarea sane for regions without a REGION_SOURCE link.
--- The '' literal is safe here because it comes BEFORE the only bind (:id) -
--- the scraper trap is a quoted literal starting with a non-word char AFTER
--- a bind.
 insert into source (id, "source")
-values (-23100, 'select r.id, pr.page_id, r.name, pr.region_num, r.template_id, r.code_region_position, r.code_region_type, r.source_type_code, coalesce(s.source, '''') from region r join page_region pr on pr.region_id = r.id left join region_source rs on rs.region_id = r.id left join source s on s.id = rs.source_id where CAST(r.id as VARCHAR) = :id');
+values (-23100, 'select * from summit_ide_region(:id, :pageId)');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num)
 values (-23100, -23100, 'RENDER_PG1', 1);
@@ -183,27 +179,35 @@ insert into field (id, template_id, "name", source_type_code, field_type_code, d
   (-23109, -80, 'Save',                 'static',     'SUBMIT',   null),
   (-23110, -80, 'Update',               'static',     'SUBMIT',   null),
   (-23111, -81, 'Fields',               'static',     'SUBMIT',   'static'),
-  (-23112, -83, 'Delete',               'static',     'SUBMIT',   null);
+  (-23112, -83, 'Delete',               'static',     'SUBMIT',   null),
+  (-23190, -84, 'Save without checking', 'static',    'SUBMIT',   null),
+  (-23191, -90, 'help_type',            'static',     'TEXT',     'static'),
+  (-23192, -90, 'help_source',          'static',     'TEXT',     'static'),
+  (-23193, -90, 'help_number',          'static',     'TEXT',     'static');
 
 insert into region_field (id, region_id, field_id, field_num) values
   (-23100, -23100, -23100, 1),
   (-23101, -23100, -23101, 2),
   (-23102, -23100, -23102, 3),
   (-23103, -23100, -23103, 4),
-  (-23104, -23100, -23104, 5),
-  (-23105, -23100, -23105, 6),
-  (-23106, -23100, -23106, 7),
-  (-23107, -23100, -23107, 8),
-  (-23108, -23100, -23108, 9),
-  (-23109, -23100, -23109, 10),
-  (-23110, -23100, -23110, 11),
-  (-23111, -23100, -23111, 12),
-  (-23112, -23100, -23112, 13);
+  (-23193, -23100, -23193, 5),
+  (-23104, -23100, -23104, 6),
+  (-23105, -23100, -23105, 7),
+  (-23106, -23100, -23106, 8),
+  (-23107, -23100, -23107, 9),
+  (-23191, -23100, -23191, 10),
+  (-23108, -23100, -23108, 11),
+  (-23192, -23100, -23192, 12),
+  (-23109, -23100, -23109, 13),
+  (-23110, -23100, -23110, 14),
+  (-23190, -23100, -23190, 15),
+  (-23111, -23100, -23111, 16),
+  (-23112, -23100, -23112, 17);
 
 -- Labels
 insert into label (id, template_id, label_type_code, text, notes) values
   (-23100, -1000, 'LEFT_OPT',  'Region Name',         'Human readable region name'),
-  (-23101, -1000, 'LEFT_MAND', 'Region Number',       'Render order within the page'),
+  (-23101, -1000, 'LEFT_OPT', 'Region Number',       'Render order within the page'),
   (-23102, -1000, 'LEFT_MAND', 'Region Template',     'Report or form region template'),
   (-23103, -1000, 'LEFT_MAND', 'Position',            'Template position slot'),
   (-23104, -1000, 'LEFT_MAND', 'Region Type',         'Report / Form'),
@@ -222,12 +226,12 @@ insert into field_label (id, field_id, label_id) values
 -- Dropdown option sources (two columns: key, display value; bind-free SQL -
 -- the dropdown processor passes no bind variables).
 -- Region templates have no common class_name (-200 is SourceProcessorResultTable,
--- -103 is EditRegionDto), so list the two usable ones explicitly.
+-- -103 is EditRegionDto), so list the usable ones explicitly.
 insert into source (id, "source") values
-  (-23101, 'select id, description from template where id in (-200, -103) order by id desc'),
+  (-23101, 'select ''auto'', ''Standard for the type'' union all select CAST(id as VARCHAR), label from (select id, case id when -200 then ''Report'' when -102 then ''Report without search'' when -103 then ''Form'' else description end as label from template where id in (-200, -102, -103) or CAST(id as VARCHAR) = :template_id order by id = -103, id) t'),
   (-23102, 'select code, description from code_region_position order by sort_order'),
   (-23103, 'select code, description from code_region_type order by sort_order'),
-  (-23104, 'select code, description from code_source_type order by sort_order');
+  (-23104, 'select ''auto'', ''Standard for the type'' union all select ''dml_report'', ''Query (report)'' union all select ''static'', ''None (form)'' union all select code, description from code_source_type where code = :source_type_code and code not in (''dml_report'', ''static'')');
 
 insert into field_source (id, field_id, source_id, flag_default_value) values
   (-23101, -23104, -23101, 'N'),
@@ -243,13 +247,23 @@ values (-23110, 'location.href=''##__CONTEXTPATH__##/run/-20000/-24000?pageParam
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-23105, -23111, -23110, 'Y');
 
+-- Help texts
+insert into source (id, "source") values
+  (-23191, 'A report shows the rows of a query. A form holds fields and buttons, and gets its values from a processing of the page. The standard template and source type fit the region type.'),
+  (-23192, 'Only for a report: a query, whose column aliases are the headings. To open a page when a row is clicked, the first column must be the key of the row with the alias id, for example: select id, name as "Name" from customer order by name. Write :shopId for the value of a (hidden) field shopId of this region; add that field after saving. To compare it with a number column, make it a Whole Number field; with a text field write CAST(shop_id as VARCHAR) = :shopId.'),
+  (-23193, 'Regions show from top to bottom in the order of their numbers. Leave it blank to add this one at the end.');
+
+insert into field_source (id, field_id, source_id, flag_default_value) values
+  (-23191, -23191, -23191, 'Y'),
+  (-23192, -23192, -23192, 'Y'),
+  (-23193, -23193, -23193, 'Y');
+
 -- POST: Save = one CTE inserting REGION + PAGE_REGION + SOURCE + REGION_SOURCE,
 --       Update = one CTE updating REGION, PAGE_REGION.region_num and SOURCE.
 -- The Save CTE is run as dml_selcel so the generated region id is selected
 -- back; the source_select row writes it into :id for the Save branch.
 insert into source (id, "source") values
-  (-23105, 'with new_source as (insert into source (id, source) select nextval(''source_seq''), :source returning id), new_region as (insert into region (id, template_id, name, code_region_position, code_region_type, source_type_code) select nextval(''region_seq''), CAST(:template_id as NUMERIC), :name, :code_region_position, :code_region_type, :source_type_code returning id), new_pr as (insert into page_region (id, page_id, region_id, region_num) select nextval(''page_region_seq''), CAST(:pageId as NUMERIC), nr.id, CAST(:region_num as NUMERIC) from new_region nr returning id), new_rs as (insert into region_source (id, region_id, source_id) select nextval(''region_source_seq''), nr.id, ns.id from new_region nr, new_source ns returning id) select id from new_region'),
-  (-23106, 'with upd_region as (update region set template_id = CAST(:template_id as NUMERIC), name = :name, code_region_position = :code_region_position, code_region_type = :code_region_type, source_type_code = :source_type_code where CAST(id as VARCHAR) = :id returning id), upd_pr as (update page_region set region_num = CAST(:region_num as NUMERIC) where region_id in (select id from upd_region) returning id) update source set source = :source where id in (select rs.source_id from region_source rs join upd_region ur on rs.region_id = ur.id)');
+  (-23105, 'select summit_ide_save_region(:REQUEST, :id, :pageId, :name, :region_num, :template_id, :code_region_position, :code_region_type, :source_type_code, :source)');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message) values
   (-23101, -23100, 'POST1', 1, 'Region created.'),
@@ -257,14 +271,14 @@ insert into page_processing (id, page_id, processing_type_code, processing_num, 
 
 insert into page_processing_source (id, page_processing_id, source_id, source_type_code) values
   (-23101, -23101, -23105, 'dml_selcel'),
-  (-23102, -23102, -23106, 'dml_modify');
+  (-23102, -23102, -23105, 'dml_selcel');
 
 insert into page_processing_source_select (id, page_processing_source_id, field_index, field_name)
 values (-23109, -23101, 0, 'id');
 
 insert into source (id, "source") values
-  (-23107, 'select ''true'' where :REQUEST = ''Save'''),
-  (-23108, 'select ''true'' where :REQUEST = ''Update''');
+  (-23107, 'select ''true'' where :REQUEST = ''Save'' or (:REQUEST = ''Save without checking'' and not exists (select 1 from region where CAST(id as VARCHAR) = :id))'),
+  (-23108, 'select ''true'' where :REQUEST = ''Update'' or (:REQUEST = ''Save without checking'' and exists (select 1 from region where CAST(id as VARCHAR) = :id))');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code) values
   (-23100, -23107, 'dml_selcel', 'TEXT_TRUE'),
@@ -280,14 +294,14 @@ insert into page_processing_conditional (id, page_processing_id, conditional_id)
 ---------------------------------------------------------------------------
 
 insert into source (id, "source") values
-  (-23114, 'with del_rs as (delete from region_source where CAST(region_id as VARCHAR) = :id returning source_id), del_src as (delete from source where id in (select source_id from del_rs) returning id), del_pr as (delete from page_region where CAST(region_id as VARCHAR) = :id returning id) delete from region where CAST(id as VARCHAR) = :id'),
+  (-23114, 'select summit_ide_delete_region(:id, :pageId)'),
   (-23115, 'select ''true'' where :REQUEST = ''Delete''');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num, success_message)
 values (-23104, -23100, 'POST1', 3, 'Region deleted.');
 
 insert into page_processing_source (id, page_processing_id, source_id, source_type_code)
-values (-23104, -23104, -23114, 'dml_modify');
+values (-23104, -23104, -23114, 'dml_selcel');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-23105, -23115, 'dml_selcel', 'TEXT_TRUE');
@@ -296,25 +310,9 @@ insert into page_processing_conditional (id, page_processing_id, conditional_id)
 values (-23103, -23104, -23105);
 
 ---------------------------------------------------------------------------
--- Validations: run on POST before any processing, gated to Save/Update.
----------------------------------------------------------------------------
-
-insert into source (id, "source")
-values (-23117, 'select ''true'' where :REQUEST in (''Save'', ''Update'')');
-
-insert into conditional (id, source_id, source_type_code, conditional_type_code)
-values (-23107, -23117, 'dml_selcel', 'TEXT_TRUE');
-
-insert into validation (id, page_id, "name", validation_num, validation_type_code, field_name, error_message)
-values (-23100, -23100, 'region_num not null', 1, 'NOT_NULL', 'region_num', 'Region Number is required.');
-
-insert into validation_conditional (id, validation_id, conditional_id)
-values (-23100, -23100, -23107);
-
----------------------------------------------------------------------------
 -- Branches: after a Save, land on the NEW region's edit page (the POST1
 -- write-back replaced :id with the generated id); after an Update or Delete,
--- land back on the Regions-on-Page report. The :name variables in the static
+-- land on the page overview (-28000, p8). The :name variables in the static
 -- URL templates substitute from the (post-write-back) submitted form.
 ---------------------------------------------------------------------------
 
@@ -324,7 +322,7 @@ where not exists (select 1 from code_processing_type where code = 'BRANCH1');
 
 insert into source (id, "source") values
   (-23112, 'select ''true'' where :REQUEST in (''Update'', ''Delete'')'),
-  (-23113, '/run/-20000/-23000?pageId=:pageId'),
+  (-23113, '/run/-20000/-28000?id=:pageId'),
   (-23118, '/run/-20000/-23100?id=:id');
 
 insert into page_processing (id, page_id, processing_type_code, processing_num) values
@@ -335,9 +333,9 @@ insert into page_processing_source (id, page_processing_id, source_id, source_ty
   (-23105, -23105, -23118, 'static'),
   (-23103, -23103, -23113, 'static');
 
--- The Save branch reuses the :REQUEST = 'Save' conditional source (-23107).
+-- The Save branch is first, and also takes any other button that is not Update or Delete.
 insert into conditional (id, source_id, source_type_code, conditional_type_code) values
-  (-23108, -23107, 'dml_selcel', 'TEXT_TRUE'),
+  (-23108, -23112, 'dml_selcel', 'NOTEXISTS'),
   (-23104, -23112, 'dml_selcel', 'TEXT_TRUE');
 
 insert into page_processing_conditional (id, page_processing_id, conditional_id) values
@@ -365,5 +363,25 @@ insert into field_conditional (id, field_id, conditional_id) values
   (-23101, -23110, -23103),  -- Update : shown when the region exists
   (-23102, -23111, -23103),  -- Fields : shown when the region exists
   (-23103, -23112, -23106);  -- Delete : shown when the region exists and has no fields
+
+-- Instead of Delete: why it is not offered.
+insert into field (id, template_id, "name", source_type_code, field_type_code, default_source_type_code)
+values (-23194, -90, 'help_delete', 'dml_selcel', 'TEXT', null);
+
+insert into region_field (id, region_id, field_id, field_num)
+values (-23194, -23100, -23194, 30);
+
+insert into source (id, "source") values
+  (-23195, 'select ''To delete this region, first delete its fields and buttons ('' || count(*) || '').'' from region_field where CAST(region_id as VARCHAR) = :id'),
+  (-23196, 'select 1 from region r where r.id = :id and exists (select 1 from region_field rf where rf.region_id = r.id)');
+
+insert into field_source (id, field_id, source_id, flag_default_value)
+values (-23194, -23194, -23195, 'N');
+
+insert into conditional (id, source_id, source_type_code, conditional_type_code)
+values (-23194, -23196, 'dml_selcel', 'EXISTS');
+
+insert into field_conditional (id, field_id, conditional_id)
+values (-23194, -23194, -23194);
 
 COMMIT;

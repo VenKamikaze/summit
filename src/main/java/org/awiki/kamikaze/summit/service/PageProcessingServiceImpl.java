@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
@@ -27,6 +28,8 @@ import org.springframework.util.MultiValueMap;
 public class PageProcessingServiceImpl implements PageProcessingService
 {
   private static final Logger log = LoggerFactory.getLogger(PageProcessingServiceImpl.class);
+
+  private static final Pattern URL_VARIABLE = Pattern.compile(":(\\w+)");
 
   private ProxySourceProcessorService sourceProcessors;
   private BindVarService bindVarService;
@@ -121,13 +124,12 @@ public class PageProcessingServiceImpl implements PageProcessingService
 
   /**
    * Substitute :name variables in a static branch URL template with the (URL-encoded) first
-   * value of the matching parameter. Uses the same bind-variable pattern as SQL sources so
-   * templates follow the documented bind scraping rules. A :name with no matching parameter
+   * value of the matching parameter. A :name with no matching parameter
    * substitutes as an empty string (logged), keeping the URL well-formed. Literal numbers
    * (the pageParams=id:0 create-mode convention) are not variables and are left alone.
    */
   private String substituteUrlParameters(final String template, final MultiValueMap<String, String> parameterMap) {
-    final Matcher m = BindVarServiceImpl.bindParameters.matcher(template);
+    final Matcher m = URL_VARIABLE.matcher(template);
     final StringBuffer sb = new StringBuffer();
     while(m.find()) {
       final String name = m.group(1);

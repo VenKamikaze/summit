@@ -68,7 +68,8 @@ public class ErrorDescriber
     return summary + " " + rootMessage(error) + (location == null ? "" : " [" + location + "]");
   }
 
-  private boolean isRaisedByAuthor(final Throwable error) {
+  /** Whether SQL of the page refused the input with RAISE EXCEPTION, as opposed to something being broken. */
+  public boolean isRaisedByAuthor(final Throwable error) {
     return ExceptionUtils.getRootCause(error) instanceof SQLException sqlException
             && SQLSTATE_RAISE_EXCEPTION.equals(sqlException.getSQLState());
   }

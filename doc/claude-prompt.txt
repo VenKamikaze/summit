@@ -90,11 +90,11 @@ BIND VARIABLE RULES (critical — the wrong choice is a runtime 500)
 - Page-processing sources and PAGE_PROCESSING/VALIDATION conditionals get binds
   from the parameter map / submitted form — ALWAYS VARCHAR. Compare numeric
   columns with CAST(col as VARCHAR) = :bind; numeric DML values need
-  CAST(:bind as NUMERIC).
+  CAST(NULLIF(:bind, '') as NUMERIC), or a blank input fails.
 - A page parameter that was not passed is NULL in render processing, but an error in
   POST processing ("create" links pass pageParams=id:0 — id 0 never exists -> blank form).
-- The bind scraper regex skips a bind if a later quoted literal starts with a
-  non-word char: NULLIF(:x, '') hides :x. Avoid '' literals after binds.
+- Field sources and dropdown options get binds from the page's parameters and
+  loaded values, always VARCHAR, null if unknown.
 - Fields are only visible as binds to sources in the SAME region.
 
 SECURITY: Spring Security currently permits all requests (placeholder). CSRF is
@@ -120,8 +120,8 @@ fields report + field form — the full APPLICATION -> PAGE -> REGION -> FIELD
 chain is maintainable from the web UI, with validations, success/error messages,
 Delete actions (bottom-up), post-POST branching, and Save landing on the new
 row's edit page via generated-id write-back. Hand-authored metadata IDs live in
--40000..-20000. Deferred: IDE maintenance pages for
-processing/branch/validation/conditional metadata, Oracle pagination ordering.
+-40000..-20000. The IDE also maintains
+processing, branches, validations, conditions and navigation. Deferred: Oracle pagination ordering.
 dto/edit, PageEditController and Old* services are an abandoned approach — ignore them.
 
 What I need help with is: [specific feature/enhancement/issue]

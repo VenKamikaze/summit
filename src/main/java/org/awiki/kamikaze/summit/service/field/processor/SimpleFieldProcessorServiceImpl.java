@@ -13,10 +13,10 @@ import org.awiki.kamikaze.summit.dto.render.PageItem;
 import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
 import org.awiki.kamikaze.summit.dto.render.RegionFieldDto;
 import org.awiki.kamikaze.summit.dto.render.SourceDto;
+import org.awiki.kamikaze.summit.service.BindVarService;
 import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.SingularSourceProcessorService;
-import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -26,6 +26,7 @@ import org.springframework.util.MultiValueMap;
 public class SimpleFieldProcessorServiceImpl implements FieldProcessorService {
 
   private ProxySourceProcessorService sourceProcessors;
+  private BindVarService bindVarService;
   private ProxyFieldProcessorService fieldProcessors;
   
   public static final List<String> RESPONSIBILITIES = new ArrayList<String>(1);
@@ -36,6 +37,11 @@ public class SimpleFieldProcessorServiceImpl implements FieldProcessorService {
   public void setProxySourceProcessorService(@Lazy ProxySourceProcessorService sourceProcessors)
   {
     this.sourceProcessors = sourceProcessors;  
+  }
+
+  @Autowired
+  public void setBindVarService(BindVarService bindVarService) {
+    this.bindVarService = bindVarService;
   }
 
   @Autowired
@@ -85,20 +91,21 @@ public class SimpleFieldProcessorServiceImpl implements FieldProcessorService {
     else { 
       // process the source content to get the value, which can override pre-region processing, but not parameters in a request.
       if(fieldDto.getSource() != null && fieldDto.getSource().size() > 0) {
-        fieldDto = processFieldSource(fieldDto, null, false); // TODO FIXME handle bind vars
+        fieldDto = processFieldSource(fieldDto, fieldsToPopulate, parameterMap, false);
       }
     }
     
     // Default value is optional, if set, and there's no processed content, it may be displayed.
     if(fieldDto.getDefaultValueSource() != null && fieldDto.getDefaultValueSource().size() > 0)
     {
-      fieldDto = processFieldSource(fieldDto, null, true); // TODO FIXME handle bind vars);
+      fieldDto = processFieldSource(fieldDto, fieldsToPopulate, parameterMap, true);
     }
     
     return fieldDto;
   }
   
-  private FieldDto processFieldSource(final FieldDto fieldToProcess, List<BindVar> bindVars, boolean defaultValue)
+  private FieldDto processFieldSource(final FieldDto fieldToProcess, final Map<String, PageProcessingSourceSelectDto> fieldsToPopulate,
+          final MultiValueMap<String, String> parameterMap, boolean defaultValue)
   {
     if((defaultValue && fieldToProcess.getSource() != null) || (!defaultValue && fieldToProcess.getDefaultValueSource() != null))
     {
@@ -110,9 +117,11 @@ public class SimpleFieldProcessorServiceImpl implements FieldProcessorService {
       if(processor != null) {
         String result = StringUtils.EMPTY;
         for(SourceDto source : sourceToProcess) {
-          result += processor.processSource(source.getSource(), sourceType, bindVars).getResultValue();
+          result += StringUtils.defaultString(processor.processSource(source.getSource(), sourceType,
+                  bindVarService.createBindVarsForFieldSource(source.getSource(), fieldsToPopulate, parameterMap)).getResultValue());
         }
         content.setPostProcessedContent(result);
+        content.setData(!SingularSourceProcessorService.BUILT_IN_STATIC_TEXT_TYPE.equals(sourceType));
       }
       else {
         throw new UnsupportedOperationException("Multi-result select query for a field is not implemented yet!");
