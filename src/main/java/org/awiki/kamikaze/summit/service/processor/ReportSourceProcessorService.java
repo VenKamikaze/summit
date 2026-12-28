@@ -1,17 +1,15 @@
 package org.awiki.kamikaze.summit.service.processor;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
+import java.util.stream.Collectors;
 
-import org.awiki.kamikaze.summit.dto.render.RegionDto;
 import org.awiki.kamikaze.summit.mapper.RegionMapper;
 import org.awiki.kamikaze.summit.repository.RegionRepository;
 import org.awiki.kamikaze.summit.service.BindVarService;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
-import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable.Column;
-import org.awiki.kamikaze.summit.util.component.CycleAvoidingMappingContext;
+import org.awiki.kamikaze.summit.service.report.ReportColumn;
+import org.awiki.kamikaze.summit.util.SQLUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,12 +17,18 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 public abstract class ReportSourceProcessorService implements TabularQuerySourceProcessorService {
   
   static final Logger logger = LoggerFactory.getLogger(ReportSourceProcessorService.class);
   
+  private static final int STREAMING_FETCH_SIZE = 500;
+
   NamedParameterJdbcTemplate jdbc;
   BindVarService bindVarService;
   RegionMapper regionMapper;
@@ -53,22 +57,16 @@ public abstract class ReportSourceProcessorService implements TabularQuerySource
   /**
    * Cachable list of columns associated with a particular region.
    * @param regionId
-   * @return
+   * @param columnsQuery the report's source as a query without rows
    */
   @Cacheable(value="reportColumnList")
-  public Collection<String> getColumnList(long regionId, final List<BindVar> bindVars) {
-    RegionDto regionDto = regionMapper.map(regionRepo.findById(regionId).get(), new CycleAvoidingMappingContext());
-    final SourceProcessorResultTable table = executeQuery(regionDto.getSource().iterator().next(), bindVars);
-    table.setId(String.valueOf(regionId));
-    return getColumnNames(table);
+  public List<ReportColumn> getColumnList(long regionId, final String columnsQuery, final List<BindVar> bindVars) {
+    return getColumns(executeQuery(columnsQuery, bindVars));
   }
   
-  Collection<String> getColumnNames(final SourceProcessorResultTable table) {
-    ArrayList<String> columns = new ArrayList<String>(table.getColumns().size());
-    for (Column c : table.getColumns()) {
-      columns.add(c.getName());
-    }
-    return columns;
+  static List<ReportColumn> getColumns(final SourceProcessorResultTable table) {
+    return table.getColumns().stream()
+            .map(c -> new ReportColumn(c.getName(), c.getSqlType(), c.getTypeName())).collect(Collectors.toList());
   }
   
   /**
@@ -81,13 +79,25 @@ public abstract class ReportSourceProcessorService implements TabularQuerySource
   }
   
   @CachePut(value="reportColumnList", key="regionId")
-  Collection<String> updateColumnList(long regionId, Collection<String> columns) 
+  List<ReportColumn> updateColumnList(long regionId, List<ReportColumn> columns) 
   {
     logger.info(getClass().getCanonicalName() + ": forcing population of cache \"reportColumnList\" for regionId=" + regionId);
     return columns;
   }
   
   public abstract SourceProcessorResultTable querySource(Long regionId, final String source, List<BindVar> bindVars);
+
+  /**
+   * Passes the rows on while they come in, for results that are too large to collect. In a
+   * transaction, because the Postgres driver fetches all rows at once without one.
+   */
+  @Transactional
+  public void streamSource(final String source, final List<BindVar> bindVars, final ResultSetExtractor<Void> extractor) {
+    final JdbcTemplate streaming = new JdbcTemplate(jdbc.getJdbcTemplate().getDataSource());
+    streaming.setFetchSize(STREAMING_FETCH_SIZE);
+    new NamedParameterJdbcTemplate(streaming).query(SQLUtils.stripStatementEnd(source),
+            new MapSqlParameterSource(bindVarService.convertBindVarsToSqlParameterMap(bindVars)), extractor);
+  }
   
   /**
    * Cachable total record count associated with a particular query.

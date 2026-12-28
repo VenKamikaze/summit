@@ -13,6 +13,8 @@ Summit.Report.ReportInstance = Summit.Report.ReportInstance || {
 
   initialised : false,
   columnIndexForId : null,
+  search      : null, /* the contents of the search form at the last search, as from serializeArray */
+  sort        : null, /* { column, direction }, or null for the report's own order */
   requestNumber : 0, /* of the latest request sent for this report */
 
   /* Initialise function for Summit.Report.ReportInstance */
@@ -50,6 +52,10 @@ Summit.Report.ReportInstance = Summit.Report.ReportInstance || {
    * It should redirect to the appropriate view page for this particular report row.
    */
   select : function(id) {
-    window.location.href = this.viewPath + encodeURIComponent(id);
+    window.location.href = this.getViewUrl(id);
+  },
+
+  getViewUrl : function(id) {
+    return this.viewPath + encodeURIComponent(id);
   }
 }

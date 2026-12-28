@@ -5,7 +5,7 @@
 # Checks:
 #  - metadata is loaded and wired (application_page -> page -> region -> source)
 #  - the page renders: report region, row-link hidden field, Create button
-#  - the report JSON API returns every application with an 'id' column
+#  - the report JSON API returns every application with an '_id' column
 #    (required by summit-report.js for row linking)
 
 source "$(dirname "$0")/verify-lib.bash"
@@ -44,7 +44,7 @@ assert_contains "JS-owned report div is empty in static HTML" \
 echo "Report API returns the applications"
 http_get_region_json "-21000"
 assert_http_ok "GET region JSON"
-assert_json "first column is 'id' (needed for row links)" '.header.cells[0].value' "id"
+assert_json "first column is '_id' (for row links, not shown)" '.header.cells[0].value + " " + (.columnInfo[0].hidden | tostring)' "_id true"
 assert_json "row count matches application table" '.body | length' \
   "$(sql 'select count(*) from application')"
 assert_json "IDE app itself is listed" \

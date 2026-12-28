@@ -45,7 +45,7 @@ class ErrorDetailsHiddenTest {
 
     @Test
     void apiErrorHasNoDetails() throws Exception {
-        when(filterService.filterRegion(anyLong(), any(), any(), anyLong(), anyLong(), anyBoolean(), any()))
+        when(filterService.filterRegion(anyLong(), any(), anyBoolean(), any()))
                 .thenThrow(new IllegalStateException("secret"));
 
         mvc.perform(get("/api/filter/json/1")).andExpect(status().isInternalServerError())

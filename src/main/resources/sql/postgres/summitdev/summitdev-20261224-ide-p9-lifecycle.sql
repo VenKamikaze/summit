@@ -1406,8 +1406,8 @@ insert into source (id, source) values
   (-29500, 'select object_type as "What", deleted as "Deleted", kept as "Kept, used elsewhere" from summit_ide_delete_summary(''page'', CAST(:id as BIGINT), CAST(:applicationId as BIGINT))'),
   (-29600, 'select object_type as "What", deleted as "Deleted", kept as "Kept, used elsewhere" from summit_ide_delete_summary(''region'', CAST(:id as BIGINT), CAST(:pageId as BIGINT))');
 insert into source (id, source) values
-  (-29480, 'select a.id, a.name as "Application Name", a.application_num as "Application Number", ap.page_num as "Page Number" from application_page ap join application a on a.id = ap.application_id where ap.page_id = :id order by a.name'),
-  (-29680, 'select p.id, p.name as "Page Name", pr.region_num as "Region Number", (select min(a.name) from application_page ap join application a on a.id = ap.application_id where ap.page_id = p.id) as "Application" from page_region pr join page p on p.id = pr.page_id where pr.region_id = :id order by p.name');
+  (-29480, 'select a.id as _id, a.name as "Application Name", a.application_num as "Application Number", ap.page_num as "Page Number" from application_page ap join application a on a.id = ap.application_id where ap.page_id = :id order by a.name, a.id'),
+  (-29680, 'select p.id as _id, p.name as "Page Name", pr.region_num as "Region Number", (select min(a.name) from application_page ap join application a on a.id = ap.application_id where ap.page_id = p.id) as "Application" from page_region pr join page p on p.id = pr.page_id where pr.region_id = :id order by p.name, p.id');
 insert into region_source (id, region_id, source_id) values
   (-29300, -29300, -29300), (-29480, -29480, -29480), (-29500, -29500, -29500), (-29580, -29580, -29480), (-29600, -29600, -29600), (-29680, -29680, -29680);
 

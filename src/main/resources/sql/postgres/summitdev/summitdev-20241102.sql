@@ -66,7 +66,7 @@ values (-20000, -20002, -20000, 1);
 -- Source for the report region
 -- We filter by :applicationId which will be bound from the hidden field
 insert into source (id, "source")
-values (-20002, 'select p.id, p.name as "Page Name", ap.page_num as "Page Number" from application_page ap join page p on ap.page_id = p.id where ap.application_id = :applicationId order by ap.page_num');
+values (-20002, 'select p.id as _id, p.name as "Page Name", ap.page_num as "Page Number" from application_page ap join page p on ap.page_id = p.id where ap.application_id = :applicationId order by ap.page_num, ap.id');
 
 -- Link source to region
 insert into region_source (id, region_id, source_id)

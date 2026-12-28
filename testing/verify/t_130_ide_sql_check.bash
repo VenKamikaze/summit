@@ -101,7 +101,7 @@ post_region() { # <id> <sql> <button>
 }
 region_sql() { sql "select s.source from region r join region_source rs on rs.region_id = r.id join source s on s.id = rs.source_id where r.name = 'ZZ Check region'"; }
 http_get "${FORM}?pageParams=id:0,pageId:${PAGE_ID}"
-assert_contains "help explains the id column" 'the first column must be the key of the row with the alias id'
+assert_contains "help explains the id column" 'the query must have the key of the row with the alias _id'
 post_region 0 "select id from zz_later_sqlcheck" Save
 assert_contains "error of Postgres is shown" 'Region Source: Relation &quot;zz_later_sqlcheck&quot; does not exist.'
 assert_contains "the way out is shown" 'Save without checking&quot; if it is meant to work later'
