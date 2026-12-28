@@ -319,6 +319,11 @@ a:hover {
   white-space: pre-line;
 }
 
+/* A message can list several problems, one per line */
+.notification > div {
+  white-space: pre-line;
+}
+
 /* In place of a region that failed */
 .field-help {
   max-height: 16rem;

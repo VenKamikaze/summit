@@ -36,6 +36,8 @@
     --summit-danger-tint: #fbe9e7;
     --summit-success: #1b6638;
     --summit-success-tint: #e4f3e9;
+    --summit-warning: #6f4a00;
+    --summit-warning-tint: #fff3d6;
     --summit-focus: #0b72b9;
 
     --summit-gap: 1rem;
@@ -63,6 +65,8 @@
       --summit-danger-tint: #47292a;
       --summit-success: #94d8ac;
       --summit-success-tint: #203f30;
+      --summit-warning: #f5cf7c;
+      --summit-warning-tint: #453717;
       --summit-focus: #ffd200;
     }
   }

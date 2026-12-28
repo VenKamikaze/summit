@@ -137,7 +137,22 @@ application or its pages report (page -26000). From SQL:
 select summit_ide_generate_pages(<applicationId>, 'my_table', 'Page name', 'both');  -- or 'report' / 'form'
 ```
 
-It writes the rows this guide describes, with ids from the sequences, and the result is
+No table yet? **Tables** in the IDE's navigation (also reached from the wizard) creates one, and then opens the
+wizard with it:
+
+- **Create Table**: one column per line, such as `price number(10,2) default 0`, `status one of: new, paid` or
+  `customer -> customer`. Quote a name that ends like a
+  type: `"Phone number" text`. The page lists all types. The resulting statement is shown before it is run.
+- **From a Spreadsheet**: paste cells or choose a CSV file (at most 10,000 rows and 1,000,000 characters). Types are
+  guessed where the data leaves no doubt, and can be changed in the same format. All rows are loaded or none, with
+  the row and column of what does not fit. A reference can be loaded by key or by the name of the row.
+  `date mm/dd/yyyy`, `date and time dd/mm/yyyy`, `number decimal comma` and `empty: N/A` say how the data is written.
+  **Correct the Data** on the next page goes back to it.
+- Choosing a table in the list shows its columns and adds new ones. Tables are not dropped or altered otherwise: use psql.
+
+A column comment `Label: Größe (cm)` is used as the column's label; other comments become its help text.
+
+The wizard writes the rows this guide describes, with ids from the sequences, and the result is
 ordinary metadata: adjust it with the IDE forms. What it decides for you:
 
 - The hidden field `id` always holds the key, whatever the key column is called. A key

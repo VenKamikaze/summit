@@ -7,6 +7,9 @@ runs them. It is built with Java 17 and Spring Boot, and uses PostgreSQL.
 Applications are built in the **Summit IDE**, which is itself a Summit application. From the list of applications you work your way down
 through an application's pages, the regions on a page and the fields in a region.
 
+The fastest way to a running application starts from data: under **Tables**, choose **From a Spreadsheet**, paste the cells, check the
+column types, and create a report and a form for the new table. See the [authoring guide](doc/metadata-authoring-guide.md#shortcut-generate-the-pages-from-a-table).
+
 ## Quick start
 
 You need a JDK (17 or later), Maven, `psql`, and a running PostgreSQL server. On Arch Linux, where a new server has to be initialised and started

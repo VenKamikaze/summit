@@ -15,6 +15,7 @@ const PAGES = [LIST, APP, '/run/-20000/-20002?pageParams=applicationId:-20000', 
   '/run/-20000/-29100?pageParams=id:-19000', '/run/-20000/-29200', '/run/-20000/-29400?pageParams=id:-19001', '/run/-20000/-29500?pageParams=id:-19001',
   '/run/-20000/-24100?pageParams=id:0,regionId:-21000', '/run/-20000/-28000?id=-21000', '/run/-20000/-28100?id=0&pageId=-21000',
   '/run/-20000/-28200?id=0&pageId=-21000', '/run/-20000/-28300?applicationId=-20000', '/run/-20000/-28400?id=0&applicationId=-20000',
+  '/run/-20000/-31000', '/run/-20000/-31000?draft=gone', '/run/-20000/-31100', '/run/-20000/-31200', '/run/-20000/-31300?table=1',
   '/run/-10000/-30210?pageParams=id:0', // every input item
   '/run/-19000/-19001', '/run/-19000/-19002'];
 
