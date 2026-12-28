@@ -310,7 +310,7 @@ run('doc/getting-started.md', {
       const dump = execFileSync('pg_dump', ['-w', '-h', env.SUMMIT_DB_HOST || 'localhost', '-p', env.SUMMIT_DB_PORT || '5432', '-U', env.SUMMIT_DB_USER || 'summit',
         env.SUMMIT_DB_NAME || 'summit'], { encoding: 'utf8', maxBuffer: 1 << 30 });
       t.eq('data', true, /COPY public\.shop_customer .*\n1\tAda\t/.test(dump));
-      t.eq('application', true, dump.includes('\tOpen Orders\t') && dump.includes('\tShop\n'));
+      t.eq('application', true, dump.includes('\tOpen Orders\t') && /\tShop[\t\n]/.test(dump));
     },
   },
 });

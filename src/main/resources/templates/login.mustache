@@ -3,18 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Log in | Summit IDE</title>
+<title>Log in | {{name}}</title>
 <link type="text/css" rel="stylesheet" href="{{contextPath}}/styles/main.css">
 <link type="text/css" rel="stylesheet" href="{{contextPath}}/styles/form.css">
 </head>
 <body class="summit-login">
-<header class="summit-header"><span class="summit-brand">Summit IDE</span></header>
+<header class="summit-header"><span class="summit-brand">{{name}}</span></header>
 <main class="main-content" id="main">
 <h1 class="page-title">Log in</h1>
 {{#failed}}<div class="summit-error" role="alert">The username or password is wrong. Try again.</div>{{/failed}}
+{{#throttled}}<div class="summit-error" role="alert">Too many failed attempts. Wait a minute, then try again.</div>{{/throttled}}
 {{#loggedOut}}<div class="summit-success" role="status">You are logged out.</div>{{/loggedOut}}
 <div class="region">
-<form action="{{contextPath}}/login" method="post">
+<form action="{{contextPath}}{{loginPath}}" method="post">
 <input type="hidden" name="_csrf" value="{{csrfToken}}">
 <div class="field"><label for="username">Username</label><input type="text" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></div>
 <div class="field"><label for="password">Password</label><input type="password" id="password" name="password" autocomplete="current-password" required></div>

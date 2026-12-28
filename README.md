@@ -108,12 +108,16 @@ export SUMMIT_IDE_PASSWORD='{bcrypt}$2y$12$...the rest of the hash...'
 never the list of applications. The log also has a line `Access to the Summit IDE: ...` at every start.
 
 - Without a login, users do not see error details such as SQL and table names. `summit.show-error-details` overrides that.
+- An application is public until you require a login: open it in the IDE and choose **Users and access**. There you create its users,
+  give them roles, and can open or close single pages. Everything else in it, reports included, then needs the login too. Its users log
+  in at `/app-login/<application id>`; that never gives them access to the IDE. Try it without being logged in.
 - Pages of an application have a bar at the bottom that leads to the IDE, for those who may use it. `summit.dev-toolbar=false` removes it.
-- Applications have no login of their own: every page and report in them is public.
 - `server.address` (`SERVER_ADDRESS`) is the network address Summit listens on; the default is all of them. `127.0.0.1` keeps other machines out, but
   not the visitors of a proxy on the same machine: behind a proxy, the IDE needs `login` or `disabled` just the same.
 - Use HTTPS. If a proxy does that, set `server.forward-headers-strategy=native`, so that redirects and cookies use https too.
-- Nothing limits the number of login attempts. Do not put a server with `login` on the internet without a proxy that does.
+- Nothing limits the number of login attempts to the IDE. Do not put a server with `login` on the internet without a proxy that does. For
+  the users of applications, after 5 failed attempts only one a minute is let through per user name, on each server. A proxy that
+  limits requests per address is still useful.
 
 ## Tests
 

@@ -279,7 +279,7 @@ insert into conditional (id, source_id, source_type_code, conditional_type_code)
 -- Delete only shows when the page exists AND has no regions, page processings
 -- or validations: deletes are bottom-up (no cascade) for now.
 insert into source (id, "source")
-values (-22012, 'select 1 from page p where p.id = :id and not exists (select 1 from page_region pr where pr.page_id = p.id) and not exists (select 1 from page_processing pp where pp.page_id = p.id) and not exists (select 1 from validation v where v.page_id = p.id)');
+values (-22012, 'select 1 from page p where p.id = :id and not exists (select 1 from page_region pr where pr.page_id = p.id) and not exists (select 1 from page_processing pp where pp.page_id = p.id) and not exists (select 1 from validation v where v.page_id = p.id) and summit_ide_delete_warning(''page'', p.id, summit_ide_to_id(CAST(:applicationId as VARCHAR))) is null');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-22006, -22012, 'dml_selcel', 'EXISTS');
@@ -312,7 +312,7 @@ insert into field_source (id, field_id, source_id, flag_default_value) values
 
 -- Delete with contents takes the place of Delete. Pages of the IDE cannot be deleted.
 insert into source (id, "source")
-values (-22052, 'select 1 from page p where p.id = :id and (exists (select 1 from page_region pr where pr.page_id = p.id) or exists (select 1 from page_processing pp where pp.page_id = p.id) or exists (select 1 from validation v where v.page_id = p.id)) and not exists (select 1 from application_page ap where ap.page_id = p.id and ap.application_id in (-20000, -1))');
+values (-22052, 'select 1 from page p where p.id = :id and (exists (select 1 from page_region pr where pr.page_id = p.id) or exists (select 1 from page_processing pp where pp.page_id = p.id) or exists (select 1 from validation v where v.page_id = p.id) or summit_ide_delete_warning(''page'', p.id, summit_ide_to_id(CAST(:applicationId as VARCHAR))) is not null) and not exists (select 1 from application_page ap where ap.page_id = p.id and ap.application_id in (-20000, -1))');
 
 insert into conditional (id, source_id, source_type_code, conditional_type_code)
 values (-22051, -22052, 'dml_selcel', 'EXISTS');
@@ -336,8 +336,8 @@ insert into region_field (id, region_id, field_id, field_num)
 values (-22009, -22000, -22009, 30);
 
 insert into source (id, "source") values
-  (-22016, 'select ''To delete this page, first delete its '' || string_agg(what || '' ('' || n || '')'', '', '' order by what) || ''. Or choose Delete with contents.'' from (select ''regions'' as what, count(*) as n from page_region where CAST(page_id as VARCHAR) = :id union all select ''processing'', count(*) from page_processing where CAST(page_id as VARCHAR) = :id union all select ''validations'', count(*) from validation where CAST(page_id as VARCHAR) = :id) parts where n > 0'),
-  (-22017, 'select 1 from page p where p.id = :id and (exists (select 1 from page_region pr where pr.page_id = p.id) or exists (select 1 from page_processing pp where pp.page_id = p.id) or exists (select 1 from validation v where v.page_id = p.id)) and not exists (select 1 from application_page ap where ap.page_id = p.id and ap.application_id in (-20000, -1))');
+  (-22016, 'select coalesce(''To delete this page, first delete its '' || string_agg(what || '' ('' || n || '')'', '', '' order by what) || ''. Or choose Delete with contents.'', ''Without this page, more people can open others. Choose Delete with contents to see which.'') from (select ''regions'' as what, count(*) as n from page_region where CAST(page_id as VARCHAR) = :id union all select ''processing'', count(*) from page_processing where CAST(page_id as VARCHAR) = :id union all select ''validations'', count(*) from validation where CAST(page_id as VARCHAR) = :id) parts where n > 0'),
+  (-22017, 'select 1 from page p where p.id = :id and (exists (select 1 from page_region pr where pr.page_id = p.id) or exists (select 1 from page_processing pp where pp.page_id = p.id) or exists (select 1 from validation v where v.page_id = p.id) or summit_ide_delete_warning(''page'', p.id, summit_ide_to_id(CAST(:applicationId as VARCHAR))) is not null) and not exists (select 1 from application_page ap where ap.page_id = p.id and ap.application_id in (-20000, -1))');
 
 insert into field_source (id, field_id, source_id, flag_default_value)
 values (-22009, -22009, -22016, 'N');

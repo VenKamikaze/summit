@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -33,6 +34,7 @@ import org.awiki.kamikaze.summit.exception.PageItemException;
 import org.awiki.kamikaze.summit.exception.ResourceNotFoundException;
 import org.awiki.kamikaze.summit.mapper.PageMapper;
 import org.awiki.kamikaze.summit.repository.ApplicationPageRepository;
+import org.awiki.kamikaze.summit.security.NewPasswordFields;
 import org.awiki.kamikaze.summit.service.field.FieldService;
 import org.awiki.kamikaze.summit.service.formatter.FormatterService;
 import org.awiki.kamikaze.summit.service.formatter.InputValue;
@@ -79,6 +81,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   private TransactionTemplate transaction;
   private TransactionTemplate metadataTransaction;
   private NavigationService navigationService;
+  private NewPasswordFields newPasswordFields;
   private SQLReportQueryBuilderService reportSQLQueryBuilder;
 
   
@@ -130,6 +133,11 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   @Autowired
   public void setReportSQLQueryBuilder(@Qualifier("reportSQLQueryBuilder") SQLReportQueryBuilderService reportSQLQueryBuilder) {
     this.reportSQLQueryBuilder = reportSQLQueryBuilder;
+  }
+
+  @Autowired
+  public void setNewPasswordFields(NewPasswordFields newPasswordFields) {
+    this.newPasswordFields = newPasswordFields;
   }
 
   @Autowired
@@ -417,7 +425,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         
         // All fields turned into bind variables, with variable name coming from the field name.
         // The browser gets the rows, a page at a time. Here, a query without rows shows mistakes in the source.
-        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), bindVarService.convertFieldsToBindVars(regionItems));
+        SourceProcessorResultTable resultTable = reportService.querySource(regionDto.getId(), reportSQLQueryBuilder.buildColumnsQuery(source), bindVarService.convertFieldsToBindVars(source, regionItems));
         
         // m2s: this is creating a double-up of SPRT templates and resulting in two requests per render
         // resultTable.setTemplateDto(regionDto.getTemplateDto());
@@ -442,7 +450,19 @@ public class PageRenderingServiceImpl implements PageRenderingService {
   @Override
   public PageSubmitResult processPageOnSubmit(long applicationId, long pageId, final MultiValueMap<String, String> submittedFormParams)
   {
-    return processPageItemsOnSubmit(loadPage(applicationId, pageId).page(), submittedFormParams);
+    final PageDto pageDto = loadPage(applicationId, pageId).page();
+    try {
+      final List<String> passwordErrors = newPasswordFields.encode(pageDto, submittedFormParams);
+      if(! passwordErrors.isEmpty()) {
+        final PageSubmitResult result = new PageSubmitResult();
+        result.getErrors().addAll(passwordErrors);
+        return result;
+      }
+      return processPageItemsOnSubmit(pageDto, submittedFormParams);
+    }
+    finally {
+      newPasswordFields.remove(pageDto, submittedFormParams);
+    }
   }
   
   /**
@@ -536,7 +556,7 @@ public class PageRenderingServiceImpl implements PageRenderingService {
       final PageSubmitResult result = transaction.execute(status -> runPostProcessings(pageDto, pageState));
       submittedFormParams.putAll(pageState);
       if(result.getBranchTarget() == null) {
-        removePasswords(pageDto, submittedFormParams); // the redirect has the parameters in its URL
+        findPasswordNames(pageDto).forEach(submittedFormParams::remove);
       }
       return result;
     }
@@ -581,14 +601,10 @@ public class PageRenderingServiceImpl implements PageRenderingService {
     }
   }
 
-  private void removePasswords(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
-    for(final PageRegionDto pageRegion : pageDto.getPageRegions()) {
-      for(final RegionFieldDto regionField : pageRegion.getRegionDto().getRegionFields()) {
-        if(InputValue.isPassword(regionField.getField().getTemplate())) {
-          parameterMap.remove(regionField.getField().getName());
-        }
-      }
-    }
+  /** The fields for a password as it was typed, and for the hash of a new one (NewPasswordFields). */
+  private static Set<String> findPasswordNames(final PageDto pageDto) {
+    return pageDto.getPageRegions().stream().flatMap(pageRegion -> pageRegion.getRegionDto().getRegionFields().stream()).map(RegionFieldDto::getField)
+        .filter(field -> InputValue.isPassword(field.getTemplate()) || NewPasswordFields.isNewPassword(field)).map(FieldDto::getName).collect(Collectors.toSet());
   }
 
   private Map<String, String> findInvalidNumbers(final PageDto pageDto, final MultiValueMap<String, String> parameterMap) {
@@ -614,6 +630,9 @@ public class PageRenderingServiceImpl implements PageRenderingService {
         pageState.set(selected.getFieldName(), selected.getFieldValue().getResultValue());
       }
     }
+
+    // What a branch makes is a URL. Not only for what was submitted: a processing may have selected a password.
+    findPasswordNames(pageDto).stream().filter(pageState::containsKey).forEach(name -> pageState.set(name, StringUtils.EMPTY));
 
     start = System.nanoTime();
     result.setBranchTarget(processPageBranch(pageDto.getPagePostProcessingBranches(), pageState));

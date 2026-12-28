@@ -12,6 +12,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.awiki.kamikaze.summit.dto.render.PageProcessingDto;
 import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceDto;
 import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
+import org.awiki.kamikaze.summit.security.AppUser;
 import org.awiki.kamikaze.summit.service.processor.ProxySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.SQLQuerySourceProcessorServiceImpl;
 import org.awiki.kamikaze.summit.service.processor.SingularSourceProcessorService;
@@ -136,8 +137,8 @@ public class PageProcessingServiceImpl implements PageProcessingService
       if(StringUtils.isNumeric(name)) {
         continue; // appendReplacement/appendTail copies the unreplaced match
       }
-      final String value = parameterMap.containsKey(name) ? parameterMap.getFirst(name) : null;
-      if(value == null) {
+      final String value = AppUser.isBindName(name) ? AppUser.currentName() : parameterMap.containsKey(name) ? parameterMap.getFirst(name) : null;
+      if(value == null && !AppUser.isBindName(name)) {
         log.warn("Branch URL template references :" + name + " but no such parameter was submitted; substituting empty. Template: " + template);
       }
       m.appendReplacement(sb, Matcher.quoteReplacement(URLEncoder.encode(StringUtils.defaultString(value), StandardCharsets.UTF_8)));

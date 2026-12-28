@@ -36,8 +36,11 @@ public class LoginController {
     }
     return new ModelAndView("login", Map.of(
         "contextPath", request.getContextPath(),
+        "name", "Summit IDE",
+        "loginPath", "/login",
         "csrfToken", csrfTokenProvider.getCsrfTokenValue(),
         "failed", request.getParameterMap().containsKey("error"),
+        "throttled", false,
         "loggedOut", request.getParameterMap().containsKey("logout")));
   }
 }

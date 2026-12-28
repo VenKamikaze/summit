@@ -4,6 +4,7 @@ import java.util.Map;
 
 import org.awiki.kamikaze.summit.domain.Application;
 import org.awiki.kamikaze.summit.dto.render.PageDto;
+import org.awiki.kamikaze.summit.security.AppUser;
 import org.springframework.util.MultiValueMap;
 
 /**
@@ -17,4 +18,10 @@ public interface NavigationService
    * @return replacement variable to value, for use in templates. Every value is safe to insert as is.
    */
   Map<String, String> getShellVariables(Application application, PageDto page, MultiValueMap<String, String> parameterMap);
+
+  /**
+   * @param user who is logged in to the application, null if nobody is
+   * @return the first page or address in the navigation that this user can open; null if there is none
+   */
+  String getHomeUrl(long applicationId, AppUser user);
 }
