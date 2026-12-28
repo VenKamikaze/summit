@@ -35,7 +35,6 @@ public class SQLQueryReportRegionSourceProcessorServiceImpl extends ReportSource
     final SourceProcessorResultTable table = executeQuery(source, bindVars);
     if(regionId != null) {
       table.setId(String.valueOf(regionId));
-      updateColumnList(regionId, getColumns(table));
     }
     return table;
   }

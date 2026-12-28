@@ -4,7 +4,8 @@
 #   page -19002  form whose Save runs two processings; the second fails for a name that exists
 #   page -19003  broken RENDER_PG1 processing
 #   page -19005  report with awkward column names and a NUMBER bind (:min, a page parameter)
-#   page -19004  report whose SQL cannot be a subquery: fails in the API, not in the page
+#   page -19004  report whose SQL cannot be a subquery (fails in the page), and one that divides by
+#               zero (fails in the API, not in the page)
 #   page -19006  form whose render processing needs :key, which the form does not submit
 
 RT_TABLE="zz_verify_runtime"
@@ -41,10 +42,11 @@ insert into region (id, template_id, name, code_region_position, code_region_typ
   (-19020, -103, 'ZZ Form',     'body1', 'Form',   'static'),
   (-19060, -103, 'ZZ Lost Key',  'body1', 'Form',   'static'),
   (-19040, -200, 'ZZ No Subquery', 'body1', 'Report', 'dml_report'),
+  (-19041, -200, 'ZZ Fails Later', 'body1', 'Report', 'dml_report'),
   (-19050, -200, 'ZZ Names',     'body1', 'Report', 'dml_report');
 insert into page_region (id, page_id, region_id, region_num) values
   (-19010, -19001, -19010, 1), (-19011, -19001, -19011, 2), (-19012, -19001, -19012, 3), (-19013, -19001, -19013, 4),
-  (-19014, -19001, -19014, 5), (-19020, -19002, -19020, 1), (-19040, -19004, -19040, 1), (-19050, -19005, -19050, 1),
+  (-19014, -19001, -19014, 5), (-19020, -19002, -19020, 1), (-19040, -19004, -19040, 1), (-19041, -19004, -19041, 2), (-19050, -19005, -19050, 1),
   (-19060, -19006, -19060, 1);
 insert into source (id, source) values
   (-19010, 'select n as id, ''linked '' || n as name from generate_series(1, 20) n order by n'),
@@ -57,12 +59,13 @@ insert into source (id, source) values
   (-19021, 'insert into zz_verify_runtime (name) values (:name)'),
   (-19030, 'select nope from zz_verify_runtime'),
   (-19040, 'with w as (delete from zz_verify_runtime where false returning name) select 1 as id'),
+  (-19041, 'select 1 / n as id from generate_series(0, 3) n'),
   (-19050, 'select n as id, ''item '' || n as "Item Name", n * 10 as "the ""best"" Value", n * 100 as "Item Name" from generate_series(1, 20) n where n > :min order by n ; -- all of them'),
   (-19060, 'select name from zz_verify_runtime where name = :key'),
   (-19062, 'select ''true'' where CAST(:qty as NUMERIC) > 0');
 insert into region_source (id, region_id, source_id) values
   (-19010, -19010, -19010), (-19011, -19011, -19011), (-19012, -19012, -19012), (-19013, -19013, -19013),
-  (-19014, -19014, -19014), (-19040, -19040, -19040), (-19050, -19050, -19050);
+  (-19014, -19014, -19014), (-19040, -19040, -19040), (-19041, -19041, -19041), (-19050, -19050, -19050);
 
 insert into field (id, template_id, name, source_type_code, field_type_code, default_source_type_code) values
   (-19015, -50, 'rowlink', 'static', 'TEXT', 'static'),

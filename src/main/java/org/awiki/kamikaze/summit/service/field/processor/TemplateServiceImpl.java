@@ -6,6 +6,7 @@ import org.awiki.kamikaze.summit.repository.TemplateRepository;
 import org.awiki.kamikaze.summit.util.component.CycleAvoidingMappingContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TemplateServiceImpl implements TemplateService
@@ -24,6 +25,7 @@ public class TemplateServiceImpl implements TemplateService
   }
 
   @Override
+  @Transactional(readOnly = true)
   public TemplateDto getTemplateDtoForType(final String className)
   {
     return mapper.map(repository.findFirstByClassNameAndIdLessThanOrderByIdDesc(className, 0), new CycleAvoidingMappingContext());

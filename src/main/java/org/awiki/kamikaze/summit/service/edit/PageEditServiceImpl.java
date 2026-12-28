@@ -10,6 +10,7 @@ import org.awiki.kamikaze.summit.util.component.CycleAvoidingMappingContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PageEditServiceImpl implements PageEditService
@@ -32,6 +33,7 @@ public class PageEditServiceImpl implements PageEditService
    * Maps the page domain to the dto, .... nothing else yet implemented!
    */
   @Override
+  @Transactional(readOnly = true)
   public EditPageDto loadPage(long applicationId, long pageId)
   {
     ApplicationPage appPage = appPageStore.findByApplicationIdAndPageId(applicationId, pageId);

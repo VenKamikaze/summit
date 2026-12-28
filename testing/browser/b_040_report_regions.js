@@ -9,7 +9,7 @@ const LINKED = -19010;
 const UNLINKED = -19011;
 const EMPTY = -19012;
 const PLAIN = -19014; // template -102: no search form
-const BROKEN_FILTER = -19040;
+const BROKEN_FILTER = -19041;
 
 const region = (page, id) => page.locator(`[id="mustacheReportRegion-${id}"]`);
 const nav = (page, id) => page.locator(`[id="mustacheReportNav-${id}"]`).textContent();
@@ -119,11 +119,13 @@ run('Several report regions, and buttons that ask', {
     },
 
     'a failed data request is explained in the region': async (t) => {
-      t.expected.push(/\/api\/filter\/json\/-19040/);
+      t.expected.push(/\/api\/filter\/json\/-19041/);
       const page = await t.open('/run/-19000/-19004');
       const message = await region(page, BROKEN_FILTER).locator('.report-error').textContent();
-      t.eq('says what failed', true, message.startsWith('This report could not be loaded. WITH clause'));
-      t.eq('and where', true, message.includes("region 'ZZ No Subquery'"));
+      t.eq('says what failed', true, message.startsWith('This report could not be loaded. division by zero'));
+      t.eq('and where', true, message.includes("region 'ZZ Fails Later'"));
+      const unusable = await page.locator('#regionError--19040').textContent();
+      t.eq('SQL that no report can use is refused by the page itself', true, unusable.includes('WITH clause'));
     },
 
     'an unreachable server is explained in the region': async (t) => {

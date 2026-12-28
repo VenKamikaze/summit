@@ -57,6 +57,25 @@ assert_eq "unknown region" "404" "${RESPONSE_CODE}"
 assert_json "message" '.message' "Region -99999 does not exist."
 http_get "/api/filter/json/-19020"
 assert_eq "region that is not a report" "404" "${RESPONSE_CODE}"
+
+echo "A region without a type or source type affects only itself"
+sql "update region set source_type_code = null where id in (-19010, -19020)" > /dev/null
+http_get "${RUN}/-19001"
+assert_http_ok "GET page with a report without source type"
+assert_contains "error in place of the region" 'id="regionError--19010"'
+assert_contains "says what is missing" 'This report region has no source type. It needs dml_report.'
+assert_contains "region after it is rendered" 'id="mustacheReportRegion--19014"'
+http_get "/api/filter/json/-19010"
+assert_eq "its data is refused" "500" "${RESPONSE_CODE}"
+assert_json "for the same reason" '.message' "This report region has no source type. It needs dml_report."
+http_get "${RUN}/-19002"
+assert_http_ok "GET form without source type"
+assert_not_contains "a form needs none" 'regionError-'
+sql "update region set code_region_type = null where id = -19010" > /dev/null
+http_get "${RUN}/-19001"
+assert_http_ok "GET page with a region without type"
+assert_contains "the others are rendered" 'id="mustacheReportRegion--19014"'
+sql "update region set source_type_code = 'dml_report', code_region_type = 'Report' where id = -19010; update region set source_type_code = 'static' where id = -19020" > /dev/null
 http_get "/api/filter/json/-19010?page=1&rows=many"
 assert_eq "malformed number" "400" "${RESPONSE_CODE}"
 http_get "/api/filter/json/-19012?page=1&rows=5&search=x&filterType=exact"

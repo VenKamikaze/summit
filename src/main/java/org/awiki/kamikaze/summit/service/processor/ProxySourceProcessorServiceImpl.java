@@ -104,6 +104,8 @@ public class ProxySourceProcessorServiceImpl implements ProxySourceProcessorServ
   
   @Override
   public ReportSourceProcessorService getReportSourceProcessorService(final String sourceType) {
+    if (sourceType == null)
+      throw new IllegalStateException("This report region has no source type. It needs " + SQLQueryReportRegionSourceProcessorServiceImpl.BUILT_IN_SQL_DML_TYPE_REPORT + ".");
     if (! tabularSourceServiceCache.containsKey(sourceType))
       throw new UnsupportedOperationException("No service found for sourceType=" + sourceType);
     else if (! (tabularSourceServiceCache.get(sourceType) instanceof ReportSourceProcessorService))

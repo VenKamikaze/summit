@@ -4,7 +4,6 @@ package org.awiki.kamikaze.summit.domain;
 import java.util.HashSet;
 import java.util.Set;
 
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -12,7 +11,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
 /**
@@ -30,8 +28,6 @@ public class Source implements java.io.Serializable
   private Set<Field>                fields = new HashSet<Field>(0);
   private Set<PageProcessingSource> pageProcessingSource = new HashSet<PageProcessingSource>(0);
   
-  private Conditional               conditional = null;
-  private SourceMetadata            sourceMetadata = null;
   // do we need a field that specifies the order to execute the source in (e.g. if you have a many Source attached to one field?)
   
   public Source()
@@ -110,27 +106,7 @@ public class Source implements java.io.Serializable
   {
     this.pageProcessingSource = pageProcessingSource;
   }
-  
-  @OneToOne(mappedBy = "source", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-  public Conditional getConditional()
-  {
-    return conditional;
-  }
 
-  public void setConditional(Conditional conditional)
-  {
-    this.conditional = conditional;
-  }
-
-  @OneToOne(mappedBy = "source", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-  public SourceMetadata getSourceMetadata()
-  {
-    return sourceMetadata;
-  }
-
-  public void setSourceMetadata(SourceMetadata sourceMetadata)
-  {
-    this.sourceMetadata = sourceMetadata;
-  }
-  
+  // No properties for the conditional and the source_metadata with this source: the inverse side of a
+  // one-to-one can't be lazy, so each would be a query for every source of a page.
 }
