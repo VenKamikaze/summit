@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test application -19000 for t_090 (HTTP) and t_091 (browser). Source after verify-lib.bash.
+# Test application -19000 for t_090 (HTTP) and testing/browser (b_040, b_050). Source after verify-lib.bash.
 #   page -19001  reports: linked rows (20), rows without a link (3), no rows, broken SQL
 #   page -19002  form whose Save runs two processings; the second fails for a name that exists
 #   page -19003  broken RENDER_PG1 processing

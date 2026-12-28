@@ -1,0 +1,25 @@
+# PostgreSQL only, as an alternative to a server installed on this machine.
+#   docker compose up -d      (or: podman compose up -d)
+#   SUMMIT_ADMIN_PASSWORD=postgres src/main/resources/sql/postgres/create.bash
+# or let ./run-ide.bash --container do both.
+# "docker compose down" keeps the data; "docker compose down -v" deletes it.
+name: summit
+
+services:
+  db:
+    image: docker.io/library/postgres:17
+    environment:
+      # The admin role. create.bash creates the summit role and database with it.
+      POSTGRES_PASSWORD: ${SUMMIT_ADMIN_PASSWORD:-postgres}
+    ports:
+      - "127.0.0.1:${SUMMIT_DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

@@ -20,20 +20,30 @@ Companion docs:
 ## Build / run / verify
 
 ```bash
+./run-ide.bash [--container] [--upgrade]  # clone → running IDE: database if missing, build if stale, run
 mvn clean package                    # build; NOTE: tests hit the REAL local postgres (not H2) — apply DDL deltas first or SummitApplicationTests fails
 java -jar target/summit-sb-*.jar     # run; expects postgres summit/summit_dev@localhost:5432/summit
-./testing/verify/run-verify.bash     # end-to-end verification suite (needs running app + DB)
+./testing/verify/run-verify.bash [name...]    # end-to-end suite (needs running app + DB)
+./testing/browser/run-browser.bash [name...]  # JS behaviour via Playwright (same; skipped without node/playwright)
 ```
 
 - Config defaults (DB connection, `summit.*`) are in `src/main/resources/application.properties`, so the jar
   runs from any directory; an `application.yaml` in the working directory overrides them (the one in the repo
   root is an example). `summit.home-path`: where `GET /` goes; `summit.show-error-details` (default true):
   turn off for end users.
-- Existing database: apply the `ddl-*-2026*.sql` deltas in date order, then reload
-  the `summitdev/*.sql` files.
-- DB bootstrap (fresh database): `src/main/resources/sql/postgres/` — `create.bash`,
-  `ddl.sql`, `setup-codetables.sql`, `setup-backend.sql` (templates), then
-  `summitdev/*.sql` (IDE app) and optionally `test_dml.sql` / `test_form_dml.sql`.
+- Database: `src/main/resources/sql/postgres/create.bash` — `install` (new database: `ddl.sql`,
+  session tables, `setup-codetables.sql`, `setup-backend.sql` (templates), IDE, demo data),
+  `upgrade` (existing one: dated deltas, then the IDE), `reload` (IDE only). `--help` lists the
+  settings (`SUMMIT_DB_*`, `SUMMIT_ADMIN_PASSWORD`). `compose.yaml` runs PostgreSQL in a container.
+- Files are picked up by name, there is no list to maintain: deltas are `ddl-<topic>-YYYYMMDD.sql`
+  (run in date order), IDE files `summitdev/summitdev-YYYYMMDD*.sql` (run in name order).
+  Each file runs in one transaction; its own START TRANSACTION/COMMIT lines are ignored.
+- SUMMIT_SQL_FILE (made by create.bash only, not in ddl.sql) records the files a database has, with
+  checksums. `upgrade` runs the first delta that is new or changed and all later ones; `status` says
+  `behind` if a delta or IDE file is not recorded, and run-ide.bash then wants `--upgrade`. After
+  loading IDE files with psql by hand, `create.bash reload` records them.
+- A schema, code table or template change goes into the install file AND a re-runnable delta.
+  Upgrading a fresh database must change nothing (t_120 compares dumps).
 - All summitdev SQL files are re-runnable (delete-their-own-rows-then-insert).
 - Reload a metadata file into the running DB: `PGPASSWORD=summit_dev psql -h localhost -U summit -d summit -v ON_ERROR_STOP=1 -q -f <file.sql>`.
 - Restart dance: `pkill -f "summit-sb-.*jar"` (exit 144 is normal), wait for
@@ -42,11 +52,15 @@ java -jar target/summit-sb-*.jar     # run; expects postgres summit/summit_dev@l
 - The verification harness (`testing/verify/verify-lib.bash`) asserts on rendered
   HTML, the report JSON API, and DB state, and handles the CSRF cookie/token dance
   for POSTs. Every IDE page gets a `t_*.bash` script. Env overrides: SUMMIT_URL,
-  SUMMIT_DB_HOST/PORT/USER/NAME.
+  SUMMIT_DB_HOST/PORT/USER/NAME/PASSWORD.
 - Verify-script gotcha: Spring consumes only ONE FlashMap per request, and flash
   maps match on target path AND query params — GET each POST's redirect target
   before the next POST, or a stale same-target flash shadows the next one (bit
   t_040; flashes for different `?id=` targets don't collide, see t_070).
+- Browser checks (`testing/browser/b_*.js`, helpers and usage in `lib.js`) fail on any page error,
+  console error or failed request as well as on their own assertions. Use them for what curl
+  cannot see: report tables, search, pagination, row links, field round trips, layout. A new kind of page
+  belongs in the PAGES list of `b_050_page_shell.js` (phone width).
 
 ## Data model (metadata tables)
 
@@ -145,7 +159,7 @@ report row-link -50.
   page-processing conditionals evaluate with parameter-map binds (see below).
 - Internal replacement variables in templates: `##__DATA__##` (child content),
   `##__REGION-ID__##`, `##__PAGE-ID__##`, `##__ID__##`, `##__NAME__##`,
-  `##__CONTEXTPATH__##`, `##__APIPATH__##` (globals from application.yaml),
+  `##__CONTEXTPATH__##`, `##__APIPATH__##` (globals from application.properties),
   `##__CSRF__##` (hidden input via CsrfTokenProvider), and the page shell set by
   `NavigationServiceImpl`/`PageDto`/`RegionDto` (page, region and application name,
   navigation, breadcrumb; already escaped). See
@@ -210,8 +224,8 @@ unused. CSRF is real: CookieCsrfTokenRepository(httpOnly=false), token inlined
 into forms via `##__CSRF__##` (`summit.csrf-key-name` in application.properties).
 Rendering must reuse the request's token, never generate one: a new token replaces the
 cookie and breaks forms that are already open.
-Session storage is spring-session-jdbc (needs its tables, see
-`sql/postgres/ddl-session-table-*.sql`). POST to /api/filter/json without a
+Session storage is spring-session-jdbc (its tables are in
+`sql/postgres/ddl-session-table-*.sql`; create.bash loads them). POST to /api/filter/json without a
 token is rejected 403 (verified) — but report search/pagination still work
 because `Summit.Report.doRequest` uses `$.ajax` with the default GET method,
 even though the search form says method="post".

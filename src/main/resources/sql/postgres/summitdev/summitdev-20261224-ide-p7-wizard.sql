@@ -104,7 +104,8 @@ language sql stable as $fn$
                      'page_processing', 'page_processing_conditional', 'page_processing_source',
                      'page_processing_source_select', 'page_region', 'region', 'region_conditional',
                      'region_field', 'region_source', 'source', 'source_metadata', 'source_metadata_cols',
-                     'template', 'validation', 'validation_conditional', 'navigation_entry', 'page_breadcrumb')))
+                     'template', 'validation', 'validation_conditional', 'navigation_entry', 'page_breadcrumb',
+                     'summit_sql_file')))
 $fn$;
 
 -- order_date, orderDate and "Order Date" all become 'Order Date'.

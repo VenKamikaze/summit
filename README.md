@@ -1,22 +1,104 @@
-#Summit
+# Summit
 
-Overview:
-In it's current state, Summit can abstract away most of the server-side and custom code required to build a simple web-based reporting solution for an SQL query. 
+Summit is a Free/Libre and Open Source rapid application development tool, modelled on Oracle Application Express (APEX).
+Web applications are data, not code: pages, reports, forms, validations and processing are rows in database tables, and Summit renders and
+runs them. It is built with Java 17 and Spring Boot, and uses PostgreSQL.
 
-It also provides some fairly basic client-side HTML, CSS and javascript code as an example for using the Summit reporting functionality.
+Applications are built in the **Summit IDE**, which is itself a Summit application. From the list of applications you work your way down
+through an application's pages, the regions on a page and the fields in a region.
 
-Future Goal:
-In the short term, I really need to document the structure of Summit better, including some diagrams and some examples of how it all fits together so others can dive in and use it with minimal effort.
-From there, I want to work on some issues in the reporting side of Summit, plus some additional reporting features I would like to implement. I'd also like to start separating out all server side reporting functionality into it's own JAR(s) for easier inclusion into other projects. After that, I'd like to start building a front-end for adding templates, and building pages for reporting.
+## Quick start
 
-Long term I'd like to have a Free/Libre and Open Source Software alternative to Oracle's Application Express.
+You need a JDK (17 or later), Maven, `psql`, and a running PostgreSQL server. On Arch Linux, where a new server has to be initialised and started
+once:
 
-Reporting Example:
-The following screenshots show case some of the current reporting functionality of Summit. This example is driven from the 'src/main/resources/test_dml.sql'.
+```bash
+sudo pacman -S jdk17-openjdk maven postgresql
+sudo -iu postgres initdb --locale=C.UTF-8 --encoding=UTF8 -D /var/lib/postgres/data
+sudo systemctl enable --now postgresql
+```
 
-After running test_dml.sql:
+Then:
 
-1) Hit application '1', page '2' (defined via this URL: http://localhost:8080/summit/run/1/2) and you should see this screen:
+```bash
+git clone https://github.com/VenKamikaze/summit.git
+cd summit
+./run-ide.bash
+```
+
+This creates the database if it does not exist (asking for your sudo password, to act as the `postgres` user), builds Summit and runs it.
+Then open the IDE at http://localhost:8080/run/-20000/-21000.
+
+To use a PostgreSQL container instead of a local server, with docker or podman:
+
+```bash
+./run-ide.bash --container
+```
+
+This needs no local server, only `psql`: skip the `initdb` and `systemctl` steps above.
+
+There is no login or access control yet: anyone who can reach the port can change every application. Do not expose it to a network.
+
+### Settings
+
+Set these in the environment for `run-ide.bash`, the database script and the tests:
+
+| Variable | Default |
+| --- | --- |
+| `SUMMIT_DB_HOST`, `SUMMIT_DB_PORT`, `SUMMIT_DB_NAME`, `SUMMIT_DB_USER` | `localhost`, `5432`, `summit`, `summit` |
+| `SUMMIT_DB_PASSWORD` | `summit_dev` |
+| `SUMMIT_ADMIN_PASSWORD` | the `postgres` password; only needed to create a database on a remote or containerised server |
+| `SUMMIT_PORT` (`run-ide.bash` only) | `8080` |
+
+## Upgrading
+
+After updating the source, stop Summit, make a backup and upgrade the database:
+
+```bash
+pg_dump -h localhost -U summit -f summit-backup.sql summit
+./run-ide.bash --upgrade
+```
+
+This applies the schema changes that the database does not have yet and reloads the IDE. Your own applications are kept, and it is safe to
+repeat. Without `--upgrade`, `run-ide.bash` stops if the database is older than the source.
+
+An upgrade may replace the default templates (those with ids below 0), and your edits to them. To change one, copy it to a template with an id of your
+own and use that.
+
+The database can also be managed on its own with `src/main/resources/sql/postgres/create.bash`:
+
+```bash
+create.bash install          # new database; refuses to touch one that has tables
+create.bash upgrade          # schema changes, then the IDE
+create.bash reload           # the IDE pages only
+create.bash install --drop   # start again from nothing; asks for confirmation
+create.bash status           # does the database need an install or an upgrade?
+create.bash --help
+```
+
+## Tests
+
+```bash
+mvn test                             # unit tests; one of them needs the database summit on localhost
+./testing/verify/run-verify.bash     # pages, forms and database state, over HTTP
+./testing/browser/run-browser.bash   # JavaScript behaviour, in a real browser
+```
+
+The last two need Summit to be running, and accept part of a script's name to run only that script. The browser tests need node and Playwright, and
+are skipped without them. They create and remove their own rows, so use a development database.
+
+## Documentation
+
+- [doc/metadata-authoring-guide.md](doc/metadata-authoring-guide.md): writing pages, reports and forms as SQL
+- [doc/ide-plan.md](doc/ide-plan.md): how the IDE is built, and what is planned
+- [CLAUDE.md](CLAUDE.md): architecture, data model and conventions
+
+## Reporting example
+
+These screenshots show the reporting functionality with the demo application from `src/main/resources/sql/postgres/test_dml.sql`, which is installed by
+default.
+
+1) Hit application '1', page '2' (http://localhost:8080/run/1/2) and you should see this screen:
 ![Screenshot](https://raw.github.com/VenKamikaze/summit/master/doc/screenshots/summit-intro-1.png)
 
 2a) Out of the box, Summit provides pagination capability as we can see if we change the 'rows' drop-down to '5' and hit the 'Go' button:

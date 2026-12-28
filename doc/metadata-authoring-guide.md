@@ -485,6 +485,7 @@ name contains source, sql, html or script.
 ## 7. Loading and verifying
 
 1. Load the file: `PGPASSWORD=summit_dev psql -h localhost -U summit -d summit -v ON_ERROR_STOP=1 -q -f <file.sql>` — no app restart needed for metadata-only changes.
+   For the IDE's own files: `src/main/resources/sql/postgres/create.bash reload`.
 2. GET the page and grep the HTML; POST with the CSRF dance.
 3. Add a `testing/verify/t_*.bash` script using `verify-lib.bash` (asserts on
    rendered HTML, `/api/filter/json/<regionId>`, and DB state; handles CSRF).
