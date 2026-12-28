@@ -76,7 +76,10 @@ public class BindVarServiceImpl implements BindVarService
       }
     }
     
-    return convertFieldsToBindVars(regionQuery, fieldsForBinding.values());
+    final List<BindVar> bindVars = convertFieldsToBindVars(regionQuery, fieldsForBinding.values());
+    // An empty filter is the same as none, in whatever way it was emptied.
+    bindVars.stream().filter(bindVar -> "".equals(bindVar.getValue())).forEach(bindVar -> bindVar.setValue(null));
+    return bindVars;
   }
 
   @Override

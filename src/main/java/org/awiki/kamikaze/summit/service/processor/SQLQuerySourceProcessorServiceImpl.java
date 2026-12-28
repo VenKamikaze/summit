@@ -1,5 +1,6 @@
 package org.awiki.kamikaze.summit.service.processor;
 
+import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.awiki.kamikaze.summit.util.SQLUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -69,6 +71,18 @@ public class SQLQuerySourceProcessorServiceImpl implements TabularQuerySourcePro
     DebugUtils.traceObjectGetters(bindVars);
     // The driver takes a comment after a semicolon for a second statement, and refuses that.
     return jdbc.query(SQLUtils.stripStatementEnd(source),  new MapSqlParameterSource(bindVarService.convertBindVarsToSqlParameterMap(bindVars)), new SourceProcessorResultTableExtractor(null));
+  }
+
+  /** Reads one row at most. */
+  @Override
+  public boolean hasRows(final String source, final List<BindVar> bindVars) {
+    return jdbc.execute(SQLUtils.stripStatementEnd(source), new MapSqlParameterSource(bindVarService.convertBindVarsToSqlParameterMap(bindVars)),
+        (PreparedStatementCallback<Boolean>) statement -> {
+          statement.setMaxRows(1);
+          try(ResultSet rows = statement.executeQuery()) {
+            return rows.next();
+          }
+        });
   }
 
 }

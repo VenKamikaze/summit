@@ -34,6 +34,7 @@ public class IdeRequestMatcher implements RequestMatcher
         new MvcRequestMatcher(introspector, "/api/filter/csv/{regionId}"));
     this.pages = List.of(
         new MvcRequestMatcher(introspector, "/run/{applicationId}/{pageId}"),
+        new MvcRequestMatcher(introspector, "/run/{applicationId}"), // has no page, only the application counts
         new MvcRequestMatcher(introspector, "/api/filter/json/{applicationId}/{pageId}"),
         new MvcRequestMatcher(introspector, "/api/filter/{applicationId}/{pageId}/{columnName}"));
     // These return the definition of a page or field of any application, SQL included.

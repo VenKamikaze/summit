@@ -76,6 +76,12 @@ public class AppAccess
     return decide(applicationId, rules, user);
   }
 
+  /** Whether the application as a whole needs a login. Single pages can differ. */
+  public boolean isProtected(final long applicationId) {
+    return jdbc.queryForList("select access_code from application where id = :id", Map.of("id", applicationId), String.class)
+        .stream().anyMatch(code -> !PUBLIC.equals(code));
+  }
+
   /** The pages of an application that this user cannot open. */
   public Set<Long> findClosedPages(final long applicationId, final AppUser user) {
     final Set<Long> closed = new HashSet<>();

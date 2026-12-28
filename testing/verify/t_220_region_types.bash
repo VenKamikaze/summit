@@ -17,6 +17,8 @@ assert_contains "values are escaped, and nothing in them is replaced" '<p>Hello 
 assert_contains "variables in the text are replaced, a :name is not" '<a href="/run/-34900/-34902">next</a> :city</p>'
 http_get "${TYPES}?city=Rome"
 assert_contains "without a row the values are blank" '<p>Hello  from ,'
+http_get "${TYPES}?city="
+assert_contains "a blank field is null for the query" ' from Bern,'
 
 echo "Chart regions"
 http_get "${TYPES}"

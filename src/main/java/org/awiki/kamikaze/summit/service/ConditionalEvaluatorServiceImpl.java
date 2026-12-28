@@ -11,7 +11,6 @@ import org.awiki.kamikaze.summit.service.processor.SQLQuerySourceProcessorServic
 import org.awiki.kamikaze.summit.service.processor.SingularSourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.TabularQuerySourceProcessorService;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResult;
-import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResultTable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,17 +41,17 @@ public class ConditionalEvaluatorServiceImpl implements ConditionalEvaluatorServ
   public boolean evaluate(final ConditionalDto condition, final MultiValueMap<String, String> parameterMap) {
     
     final SourceProcessorResult sResult;
+    final String sourceType = getSourceType(condition);
     
-    if(SingularSourceProcessorService.BUILT_IN_SQL_DML_SELECT_CELL_TYPE.equals(condition.getSourceTypeCode())) {
-      final SingularSourceProcessorService processor = sourceProcessors.getSingularSourceProcessorService(condition.getSourceTypeCode());
-      sResult = processor.processSource(condition.getSource().getSource(), condition.getSourceTypeCode(), 
+    if(SingularSourceProcessorService.BUILT_IN_SQL_DML_SELECT_CELL_TYPE.equals(sourceType)) {
+      final SingularSourceProcessorService processor = sourceProcessors.getSingularSourceProcessorService(sourceType);
+      sResult = processor.processSource(condition.getSource().getSource(), sourceType, 
               bindVarService.createVarcharBindVarsFromParameterMap(condition.getSource().getSource(), parameterMap));
     }
-    else if(SQLQuerySourceProcessorServiceImpl.BUILT_IN_SQL_DML_SELECT_ROW_TYPE.equals(condition.getSourceTypeCode())) {
-      final TabularQuerySourceProcessorService processor = sourceProcessors.getTabularSourceProcessorService(condition.getSourceTypeCode());
-      final SourceProcessorResultTable qResult = processor.executeQuery(condition.getSource().getSource(), 
-              bindVarService.createVarcharBindVarsFromParameterMap(condition.getSource().getSource(), parameterMap));
-      if(qResult.getCount() > 0) {
+    else if(SQLQuerySourceProcessorServiceImpl.BUILT_IN_SQL_DML_SELECT_ROW_TYPE.equals(sourceType)) {
+      final TabularQuerySourceProcessorService processor = sourceProcessors.getTabularSourceProcessorService(sourceType);
+      if(processor.hasRows(condition.getSource().getSource(), 
+              bindVarService.createVarcharBindVarsFromParameterMap(condition.getSource().getSource(), parameterMap))) {
         sResult = new SourceProcessorResult(0L, SourceProcessorResult.STANDARD_SUCCESS_CODE, SourceProcessorResult.STANDARD_SUCCESS_MESSAGE, CodeConditionalType.CODE_CONDITIONAL_TEXT_TRUE_VALUE);
         }
       else {
@@ -64,6 +63,14 @@ public class ConditionalEvaluatorServiceImpl implements ConditionalEvaluatorServ
     }
 
     return evaluateConditionResult(sResult, condition.getCodeConditionalType());
+  }
+
+  /** Whether there are rows does not depend on how many, or on their columns, so these need no single value. */
+  private static String getSourceType(final ConditionalDto condition) {
+    final boolean asksForRows = CodeConditionalType.CODE_CONDITIONAL_EXISTS.equals(condition.getCodeConditionalType())
+            || CodeConditionalType.CODE_CONDITIONAL_NOT_EXISTS.equals(condition.getCodeConditionalType());
+    return asksForRows && SingularSourceProcessorService.BUILT_IN_SQL_DML_SELECT_CELL_TYPE.equals(condition.getSourceTypeCode())
+            ? SQLQuerySourceProcessorServiceImpl.BUILT_IN_SQL_DML_SELECT_ROW_TYPE : condition.getSourceTypeCode();
   }
 
   private boolean evaluateConditionResult(final SourceProcessorResult conditionResult, final String conditionalType) {
@@ -93,17 +100,17 @@ public class ConditionalEvaluatorServiceImpl implements ConditionalEvaluatorServ
   public boolean evaluate(ConditionalDto condition, Collection<PageItem<String>> processedFields)
   {
     final SourceProcessorResult sResult;
+    final String sourceType = getSourceType(condition);
     
-    if(SingularSourceProcessorService.BUILT_IN_SQL_DML_SELECT_CELL_TYPE.equals(condition.getSourceTypeCode())) {
-      final SingularSourceProcessorService processor = sourceProcessors.getSingularSourceProcessorService(condition.getSourceTypeCode());
-      sResult = processor.processSource(condition.getSource().getSource(), condition.getSourceTypeCode(), 
+    if(SingularSourceProcessorService.BUILT_IN_SQL_DML_SELECT_CELL_TYPE.equals(sourceType)) {
+      final SingularSourceProcessorService processor = sourceProcessors.getSingularSourceProcessorService(sourceType);
+      sResult = processor.processSource(condition.getSource().getSource(), sourceType, 
               bindVarService.convertFieldsToBindVars(condition.getSource().getSource(), processedFields));
     }
-    else if(SQLQuerySourceProcessorServiceImpl.BUILT_IN_SQL_DML_SELECT_ROW_TYPE.equals(condition.getSourceTypeCode())) {
-      final TabularQuerySourceProcessorService processor = sourceProcessors.getTabularSourceProcessorService(condition.getSourceTypeCode());
-      final SourceProcessorResultTable qResult = processor.executeQuery(condition.getSource().getSource(), 
-              bindVarService.convertFieldsToBindVars(condition.getSource().getSource(), processedFields));
-      if(qResult.getCount() > 0) {
+    else if(SQLQuerySourceProcessorServiceImpl.BUILT_IN_SQL_DML_SELECT_ROW_TYPE.equals(sourceType)) {
+      final TabularQuerySourceProcessorService processor = sourceProcessors.getTabularSourceProcessorService(sourceType);
+      if(processor.hasRows(condition.getSource().getSource(), 
+              bindVarService.convertFieldsToBindVars(condition.getSource().getSource(), processedFields))) {
         sResult = new SourceProcessorResult(0L, SourceProcessorResult.STANDARD_SUCCESS_CODE, SourceProcessorResult.STANDARD_SUCCESS_MESSAGE, CodeConditionalType.CODE_CONDITIONAL_TEXT_TRUE_VALUE);
         }
       else {

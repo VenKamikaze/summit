@@ -1026,7 +1026,7 @@ values (-26100, -26100, -26100, 1);
 
 insert into source (id, "source") values
   (-26100, 'select p.id as _id, p.name as "Page Name", ap.page_num as "Page Number", a.name as "Application" from application_page ap join page p on p.id = ap.page_id join application a on a.id = ap.application_id where ap.application_id = :applicationId and p.id in (:report_page, :form_page) order by ap.page_num, ap.id'),
-  (-26101, '##__CONTEXTPATH__##/run/-20000/-20102?pageParams=id:'),
+  (-26101, '##__CONTEXTPATH__##/run/-20000/-28000?pageParams=id:'),
   (-26105, 'location.href=''##__CONTEXTPATH__##/run/'' + document.getElementById(''-26102'').value + ''/'' + document.getElementById(''-26103'').value;'),
   (-26106, 'location.href=''##__CONTEXTPATH__##/run/'' + document.getElementById(''-26102'').value + ''/'' + document.getElementById(''-26104'').value + ''?id='';'),
   (-26107, 'location.href=''##__CONTEXTPATH__##/run/-20000/-26000?applicationId='' + document.getElementById(''-26102'').value;'),

@@ -54,6 +54,8 @@ check "limit" dml_selrow "select id from zz_sqlcheck where name = :name limit :n
 check "function" dml_selrow "select round(:x)" 'Function round(character varying) does not exist. :x is text. If the function needs a number'
 check "field that is not a number, in a region" dml_report "select 1 from zz_sqlcheck where id = :id" \
   'Operator does not exist: bigint = character varying. :id is text. If it is a number, give the field id the data type Number' "'{}'" "'{id}', true"
+check "a column that is neither a number nor text" dml_report "select 1 from zz_sqlcheck where born = :born" \
+  'Operator does not exist: date = character varying. :born is text, unlike the column. Compare CAST(column as VARCHAR) = :born.' "'{}'" "'{born}', true"
 check "number field compared with text" dml_report "select 1 from zz_sqlcheck where name = :id" 'Operator does not exist: text = numeric. :id is a number, because its field' "'{id}'"
 check "misplaced bind" dml_selrow "select id from zz_sqlcheck order :x" 'Syntax error at or near ":x".'
 check "jsonb operator" dml_selrow "select 1 from zz_sqlcheck where tags ? 'a'" 'The operators ?, ?| and ?& cannot be used here'

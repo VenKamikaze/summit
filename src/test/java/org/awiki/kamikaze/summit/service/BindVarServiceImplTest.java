@@ -6,10 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import java.util.List;
 import java.util.Map;
 
+import org.awiki.kamikaze.summit.dto.render.FieldDto;
 import org.awiki.kamikaze.summit.dto.render.PageProcessingSourceSelectDto;
+import org.awiki.kamikaze.summit.mapper.BindVarMapper;
 import org.awiki.kamikaze.summit.service.processor.bindvars.BindVar;
 import org.awiki.kamikaze.summit.service.processor.result.SourceProcessorResult;
 import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -37,6 +40,23 @@ class BindVarServiceImplTest {
     void apostrophesInCommentsAndAliasesHideNothing() {
         assertEquals(List.of("id"), names("select name -- the customer's name\n from customer where id = :id"));
         assertEquals(List.of("id"), names("select name as \"Customer's name\" /* don't */ from customer where id = :id"));
+    }
+
+    @Test
+    void blankFiltersOfAReportAreNull() {
+        BindVarServiceImpl service = new BindVarServiceImpl();
+        service.setMapper(Mappers.getMapper(BindVarMapper.class));
+        FieldDto field = new FieldDto();
+        field.setName("person");
+        FieldDto.PostProcessedFieldContentDto blank = field.new PostProcessedFieldContentDto();
+        blank.setPostProcessedContent("");
+        field.setPostProcessedSource(blank);
+        String query = "select :person";
+
+        assertNull(service.createBindVarsFromFields(query, Map.of("person", field)).get(0).getValue());
+        assertEquals("", service.convertFieldsToBindVars(query, List.of(field)).get(0).getValue());
+        MultiValueMap<String, String> params = new LinkedMultiValueMap<>(Map.of("person", List.of("")));
+        assertEquals("", service.createVarcharBindVarsFromParameterMap(query, params).get(0).getValue());
     }
 
     @Test

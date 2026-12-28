@@ -85,7 +85,7 @@ class IdeLoginTest
 
         assertEquals(new TreeSet<>(Set.of(
                 // depends on the page or region
-                "/run/{applicationId}/{pageId}", "/api/filter/json/{regionId}", "/api/filter/json/{applicationId}/{pageId}",
+                "/run/{applicationId}", "/run/{applicationId}/{pageId}", "/api/filter/json/{regionId}", "/api/filter/json/{applicationId}/{pageId}",
                 "/api/filter/{applicationId}/{pageId}/{columnName}", "/api/filter/csv/{regionId}",
                 // always metadata
                 "/edit/{applicationId}/{pageId}", "/api/field/{fieldId}",
@@ -95,6 +95,7 @@ class IdeLoginTest
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "/run/-20000", "/run/%2D20000", "/run/-020000", "/run/-1", // the start of the IDE
             "/run/-20000/-21000", "/run/-20000/-21100?pageParams=id:0", "/run/-20000/99", // IDE, whether or not the page exists
             "/run/-30050/-21000", "/run/1/-21000", // an IDE page through another application
             "/run/-30050/-30051", // a page with one of the IDE's regions
@@ -104,6 +105,13 @@ class IdeLoginTest
     void pagesOfTheIdeLeadToTheLogin(final String url) throws Exception {
         mvc.perform(get(URI.create(url))).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
         mvc.perform(head(URI.create(url))).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
+    }
+
+    @Test
+    void theStartOfTheIdeIsForDevelopers() throws Exception {
+        mvc.perform(submit("/run/-20000")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/run/-20000").cookie(logIn(null))).andExpect(status().isFound()).andExpect(redirectedUrl("/run/-20000/-21000"));
+        mvc.perform(get("/run/-30050")).andExpect(status().isFound()).andExpect(redirectedUrl("/run/-30050/-30050")).andExpect(content().string(""));
     }
 
     @ParameterizedTest

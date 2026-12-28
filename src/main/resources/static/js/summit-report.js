@@ -106,11 +106,11 @@ Summit.Report = Summit.Report || {
       this.resetPagination(reportInstance.regionId);
     }
     if(newSearch || reportInstance.search == null) {
-      reportInstance.search = reportInstance.formId != null ? this.getSearchForm(reportInstance).serializeArray() : [];
+      reportInstance.search = (reportInstance.formId != null ? this.getSearchForm(reportInstance).serializeArray() : []).concat(this.getFilterValues(reportInstance));
     }
     var page = $("#searchPage-" + reportInstance.regionId).val();
     var formData = $.param(this.getSearch(reportInstance, ["page"]).concat(page ? [{ name: "page", value: page }] : []));
-    var pageParams = Summit.Page.getPageParameterQuery();
+    var pageParams = Summit.Page.getPageParameterQuery(this.getFilterNames(reportInstance));
     if (pageParams) {
       formData = (formData ? formData + "&" : "") + pageParams;
     }
@@ -164,9 +164,11 @@ Summit.Report = Summit.Report || {
     });
     $("#clearSearchButton-" + regionId).on("click", function() {
       searchForm[0].reset();
+      that.clearFilters(instance);
       that.startSearch(instance);
     });
     $("#searchRows-" + regionId).on("change", function() { that.startSearch(instance); });
+    this.getFilters(instance).on("change", function() { that.startSearch(instance); });
     $("#mustacheReportRegion-" + regionId)
       .on("click", ".report-sort", function() { that.toggleSort(instance, $(this).attr("data-column")); })
       .on("click", ".report-more", function() {
@@ -184,6 +186,54 @@ Summit.Report = Summit.Report || {
   addToolElements : function(regionId) {
     $("<div class=\"report-status\" role=\"status\"></div>").attr("id", "reportStatus-" + regionId).insertBefore("#mustacheReportRegion-" + regionId);
     $("<div class=\"report-tools\"></div>").attr("id", "reportTools-" + regionId).insertAfter("#mustacheReportNav-" + regionId);
+  },
+
+  /* The fields of the region that the user can fill in. They filter the report, whose query has them as :name. */
+  getFilters : function(reportInstance) {
+    return $("#regionFields-" + reportInstance.regionId).find("select, textarea, input:not([type='hidden'], [type='button'], [type='submit'], [type='reset'])")
+      .filter("[name]").filter(function() { return Summit.Page.RESERVED_API_PARAMETERS.indexOf(this.name) < 0; });
+  },
+
+  getFilterNames : function(reportInstance) {
+    return $.makeArray(this.getFilters(reportInstance).map(function() { return this.name; }));
+  },
+
+  /* A blank filter is left out, so that its value is null in the query. */
+  getFilterValues : function(reportInstance) {
+    var names = this.getFilterNames(reportInstance);
+    return $("#regionFields-" + reportInstance.regionId).find(":input").serializeArray()
+      .filter(function(item) { return item.value !== "" && names.indexOf(item.name) >= 0; });
+  },
+
+  clearFilters : function(reportInstance) {
+    this.getFilters(reportInstance).each(function() {
+      if(this.type === "checkbox" || this.type === "radio") {
+        this.checked = this.type === "radio" && this.value === "";
+      }
+      else {
+        this.value = "";
+        if(this.tagName === "SELECT" && this.selectedIndex < 0) {
+          this.selectedIndex = 0;
+        }
+      }
+    });
+  },
+
+  restoreFilters : function(reportInstance, search) {
+    this.clearFilters(reportInstance);
+    this.getFilters(reportInstance).each(function() {
+      var that = this;
+      var item = search.find(function(each) { return each.name === that.name; });
+      if(item == null) {
+        return;
+      }
+      if(this.type === "checkbox" || this.type === "radio") {
+        this.checked = this.value === item.value;
+      }
+      else {
+        this.value = item.value;
+      }
+    });
   },
 
   getSearchForm : function(reportInstance) {
@@ -245,6 +295,7 @@ Summit.Report = Summit.Report || {
       });
       $("#searchPage-" + reportInstance.regionId).val(state.page);
     }
+    this.restoreFilters(reportInstance, state.search || []);
     reportInstance.sort = state.sort;
   },
 
@@ -269,7 +320,7 @@ Summit.Report = Summit.Report || {
     this.linkRowsToViewPage(reportInstance, container);
     var searchText = this.getSearchValue(reportInstance, "search");
     if(reportInstance.data.count == 0) {
-      container.append($("<div role=\"status\"></div>").addClass("report-empty").text(searchText ? "No rows match your search." : "No rows to show."));
+      container.append($("<div role=\"status\"></div>").addClass("report-empty").text(searchText || this.getFilterValues(reportInstance).length > 0 ? "No rows match your search." : "No rows to show."));
     }
     this.buildStatus(reportInstance, searchText);
     this.buildPagination(reportInstance, true);
@@ -302,7 +353,7 @@ Summit.Report = Summit.Report || {
     if(data.count == 0 || path === reportInstance.filterPath) {
       return;
     }
-    var query = [$.param(this.getSearch(reportInstance, ["page", "rows"])), Summit.Page.getPageParameterQuery()].filter(Boolean).join("&");
+    var query = [$.param(this.getSearch(reportInstance, ["page", "rows"])), Summit.Page.getPageParameterQuery(this.getFilterNames(reportInstance))].filter(Boolean).join("&");
     var total = data.totalCount != null ? data.totalCount : data.count;
     $("<a></a>").attr("href", path + (query ? "?" + query : "")).text("Download CSV").appendTo(tools);
     if(data.csvMaxRows != null && total > data.csvMaxRows) {

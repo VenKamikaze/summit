@@ -48,6 +48,14 @@ class NavigationServiceImplTest {
     }
 
     @Test
+    void anApplicationStartsWithAPage() {
+        assertTrue(NavigationServiceImpl.isPage("/app/run/-1/2?x=1", "/app"));
+        for(String other : new String[] {"/run/1/2", "/app/run/1", "https://example.org/run/1/2", "//example.org/run/1/2", "?a=b"}) {
+            assertFalse(NavigationServiceImpl.isPage(other, "/app"), other);
+        }
+    }
+
+    @Test
     void aLongDefaultListIsGrouped() {
         List<Entry> entries = new ArrayList<>(Collections.nCopies(NavigationServiceImpl.MAX_DEFAULT_ENTRIES, HOME));
         assertEquals(entries, NavigationServiceImpl.groupLongList(entries));

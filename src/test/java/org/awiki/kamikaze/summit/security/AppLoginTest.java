@@ -132,6 +132,38 @@ class AppLoginTest
         }
     }
 
+    /** /run/{applicationId} shows nothing, and what it leads to asks for the login or can be opened. */
+    @ParameterizedTest
+    @CsvSource({
+            "-32500, nobody, /app-login/-32500", "-32500, Ann, /run/-32500/-32500", "-32500, bob, /run/-32500/-32500",
+            "-32500, other, /app-login/-32500", "-32500, dev, /app-login/-32500", "-32501, other, /run/-32501/-32506",
+            "-32501, nobody, /app-login/-32501", // its only pages are protected
+    })
+    void theStartLeadsToAPageOrTheLogin(final long application, final String who, final String target) throws Exception {
+        final Cookie session = session(who);
+        for(final String url : List.of("/run/" + application, "/run/%2D0" + -application)) {
+            mvc.perform(get(URI.create(url)).cookie(session)).andExpect(status().isFound()).andExpect(redirectedUrl(target)).andExpect(content().string(""));
+        }
+        mvc.perform(get(target).cookie(session)).andExpect(status().isOk());
+        mvc.perform(submit("/run/" + application).cookie(session, CSRF)).andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    void theStartIsAlwaysAPage() throws Exception {
+        final Cookie bob = session("bob");
+        jdbc.execute("""
+            insert into navigation_entry (id, application_id, parent_id, navigation_num, label, page_id, url) values
+              (-32500, -32500, null, 1, 'Elsewhere', null, 'https://example.org/'), (-32501, -32500, null, 2, 'Again', null, '/run/-32500'),
+              (-32502, -32500, null, 3, 'Admin', -32501, null), (-32503, -32500, null, 4, 'Front', -32502, null)""");
+        mvc.perform(get("/run/-32500").cookie(bob)).andExpect(redirectedUrl("/run/-32500/-32502"));
+        mvc.perform(get("/run/-32500").cookie(session("Ann"))).andExpect(redirectedUrl("/run/-32500/-32501"));
+        mvc.perform(get("/run/-32500")).andExpect(redirectedUrl("/app-login/-32500"));
+        jdbc.update("delete from navigation_entry where id in (-32502, -32503)");
+        mvc.perform(get("/run/-32500").cookie(bob)).andExpect(status().isNotFound());
+        mvc.perform(get("/run/-99999999")).andExpect(status().isNotFound());
+        mvc.perform(get("/run/x")).andExpect(status().isNotFound());
+    }
+
     @ParameterizedTest
     @CsvSource({
             "-32500, login, nobody, 401", "-32500, ok, Ann, 200", "-32500, other, other, 401", "-32500, dev, dev, 401",

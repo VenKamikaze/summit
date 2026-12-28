@@ -41,7 +41,7 @@ APPLICATION
 TEMPLATEs are HTML fragments with `##__VAR__##` substitution variables;
 each PAGE/REGION/FIELD/LABEL row points at the template that renders it.
 CONDITIONALs wrap a SOURCE (a SQL query) with a type: `TEXT_TRUE` (single
-value equals the string `true`), `EXISTS` / `NOTEXISTS` (row count).
+value equals the string `true`), `EXISTS` / `NOTEXISTS` (row count; the query may find several rows).
 
 A **report page** is a region with `source_type_code = 'dml_report'` whose
 SOURCE is a SELECT; the table renders client-side via `/api/filter/json/{regionId}`.
@@ -251,6 +251,19 @@ If the source has binds, they resolve from the region's own fields (typed —
 see §2), so a parameterised report needs a hidden field in the same region
 populated from a page param.
 
+**Filters** — a field in the region that the user can fill in filters the report as soon as it is
+changed, and with Go; Clear empties it. The query uses it like any field of the region, and
+a blank filter is null:
+
+```sql
+select id as _id, item as "Item", due_on as "Due" from loan
+ where (:department is null or CAST(department as VARCHAR) = :department) order by due_on, id
+```
+
+Give a drop-down a blank option: `select '', '- All -' union all select distinct ...`. A default
+value applies again when the user empties the filter, so add an option for all rows instead.
+Because of its binds the page is not in the default menu: add a navigation entry (§6).
+
 **Row link** — a template -50 field whose static default is the URL prefix;
 the JS appends the clicked row's `id`:
 
@@ -334,7 +347,7 @@ itself fails, the region is hidden as well, and developers (`summit.show-error-d
 
 - Its binds are the page parameters, as text: `CAST(id as VARCHAR) = :id`. Not the region's fields, nor what
   `RENDER_PG1` selected, because neither has run when it is evaluated.
-- After a submit that is refused or has no branch, only the submitted values are known. So every form of the page
+- After a submit that is refused or has no branch, only the submitted values are known (a value that the submit changed: the new one, if the form has the field and the page loads it). So every form of the page
   needs a hidden field for every parameter that any condition on the page uses, or those regions vanish then, and a
   form whose own condition lacks one is refused. The page overview of the IDE names the missing fields.
 - Processings belong to the page, not to a form. A processing for a form with a condition needs a condition of its own
@@ -520,7 +533,9 @@ BRANCH1 processings evaluate after all POST1, in processing_num order; the
 first whose conditional passes wins. A `'static'` source is a URL template
 whose `:name` variables substitute (URL-encoded) from the post-write-back form;
 a `'dml_selcel'` source is a query returning the URL. No branch → redirect back
-to the same page with the form values as query params.
+to the same page with the form values as query params. Values that the page itself
+loads (RENDER_PG1), and loads differently after the processing than before it, are left out: the page
+shows what the button changed, and all other input stays.
 
 ```sql
 insert into source (id, "source") values

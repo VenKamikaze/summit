@@ -86,10 +86,16 @@ Summit.Page = Summit.Page || {
   },
 
   /* The parameters of the current page as a query string for API requests. Pages accept both the
-   * pageParams=key:value format and plain query parameters (e.g. after a post-submit branch). */
-  getPageParameterQuery : function() {
+   * pageParams=key:value format and plain query parameters (e.g. after a post-submit branch).
+   * without: names of parameters to leave out */
+  getPageParameterQuery : function(without) {
     var params = new URLSearchParams(window.location.search);
-    this.RESERVED_API_PARAMETERS.forEach(function(name) { params.delete(name); });
+    var names = without || [];
+    this.RESERVED_API_PARAMETERS.concat(names).forEach(function(name) { params.delete(name); });
+    if(names.length > 0 && params.has(this.PAGE_PARAMETER_KEY)) {
+      params.set(this.PAGE_PARAMETER_KEY, params.get(this.PAGE_PARAMETER_KEY).split(",")
+        .filter(function(pair) { return names.indexOf(pair.split(":")[0]) < 0; }).join(","));
+    }
     return params.toString();
   },
 
